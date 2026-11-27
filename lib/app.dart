@@ -87,7 +87,12 @@ class ElderCareApp extends StatelessWidget {
         child: StaffRoot(session: session, queue: queue, push: push),
       ),
       AccountType.familyMember => FamilyRoot(session: session, push: push),
-      AccountType.resident => ResidentRoot(api: session.api, push: push, store: session.store),
+      AccountType.resident => ResidentRoot(
+        api: session.api,
+        push: push,
+        store: session.store,
+        onSignOut: () => session.signOut(),
+      ),
     },
   };
 }
