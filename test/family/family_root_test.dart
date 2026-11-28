@@ -8,10 +8,10 @@ import 'package:mobile/family/family_root.dart';
 import '../support/fake_backend.dart';
 import 'portal/portal_screen_test.dart' show resident;
 
-// Khung người thân (spec 2026-11-20 điều hướng theo vai trò mục 6, anh chốt): thanh dưới cố định 5 tab cho mọi người
-// thân, kể cả khi thiếu quyền; người thân của nhiều người cao tuổi chọn người ở đầu màn.
+// Khung người thân cùng bố cục app nhân viên (Figma "Trang chủ nhân viên · Điều hướng ba tab"): thanh dưới cố định 3 tab
+// cho mọi người thân, kể cả khi thiếu quyền; người thân của nhiều người cao tuổi chọn người ở đầu Trang chủ.
 
-const _tabs = ['Hôm nay', 'Lịch thăm', 'Chi phí', 'Thông báo', 'Thêm'];
+const _tabs = ['Trang chủ', 'Thông báo', 'Tài khoản'];
 
 Future<FakeBackend> _pump(WidgetTester tester, List<Map<String, dynamic>> residents) async {
   final store = MemoryStore();
@@ -37,15 +37,24 @@ List<String> _labels(WidgetTester tester) => [
 ];
 
 void main() {
-  testWidgets('nguoiThan_luonDu5Tab', (tester) async {
+  testWidgets('nguoiThan_luonDu3Tab', (tester) async {
     await _pump(tester, [resident()]);
     expect(_labels(tester), _tabs);
   });
 
-  testWidgets('khongCoNguoiCaoTuoi_van5Tab_baoChuaCo', (tester) async {
+  testWidgets('khongCoNguoiCaoTuoi_van3Tab_baoChuaCo', (tester) async {
     await _pump(tester, []);
     expect(_labels(tester), _tabs);
     expect(find.text('Chưa có người cao tuổi nào có quan hệ Hiệu lực với tài khoản này.'), findsOneWidget);
+  });
+
+  testWidgets('trangChu_dauManCoTenNguoiDung_taiKhoanCoDangXuat', (tester) async {
+    await _pump(tester, [resident()]);
+    expect(find.text('Người thân'), findsOneWidget);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Tài khoản'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đổi mật khẩu'), findsOneWidget);
+    expect(find.text('Đăng xuất'), findsOneWidget);
   });
 
   testWidgets('motNguoiCaoTuoi_khongCoOChon', (tester) async {

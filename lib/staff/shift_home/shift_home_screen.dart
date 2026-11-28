@@ -172,26 +172,8 @@ class _ShiftHomeScreenState extends State<ShiftHomeScreen> {
     ),
   );
 
-  Widget _section(BuildContext context, String title, List<StaffShortcut> shortcuts) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
-      const SizedBox(height: 8),
-      for (var i = 0; i < shortcuts.length; i += 2) ...[
-        if (i > 0) const SizedBox(height: 12),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _tile(shortcuts[i])),
-              const SizedBox(width: 10),
-              Expanded(child: i + 1 < shortcuts.length ? _tile(shortcuts[i + 1]) : const SizedBox.shrink()),
-            ],
-          ),
-        ),
-      ],
-    ],
-  );
+  Widget _section(BuildContext context, String title, List<StaffShortcut> shortcuts) =>
+      ShortcutSection(title: title, tiles: [for (final shortcut in shortcuts) _tile(shortcut)]);
 
   Widget _tile(StaffShortcut shortcut) {
     final subtitle = switch (shortcut.summary) {
@@ -200,7 +182,7 @@ class _ShiftHomeScreenState extends State<ShiftHomeScreen> {
         '$_medicationCount liều chờ ghi nhận',
       _ => shortcut.subtitle,
     };
-    return _ShortcutCard(shortcut: shortcut, subtitle: subtitle, onTap: () => _open(shortcut));
+    return ShortcutCard(shortcut: shortcut, subtitle: subtitle, onTap: () => _open(shortcut));
   }
 
   Widget _shiftCard(BuildContext context) {
@@ -288,8 +270,39 @@ class _ShiftHomeScreenState extends State<ShiftHomeScreen> {
   }
 }
 
-class _ShortcutCard extends StatelessWidget {
-  const _ShortcutCard({required this.shortcut, required this.subtitle, required this.onTap});
+/// Nhóm ô hai cột có tiêu đề trên Trang chủ (Figma "Trang chủ nhân viên"); phần người thân dùng chung.
+class ShortcutSection extends StatelessWidget {
+  const ShortcutSection({super.key, required this.title, required this.tiles});
+
+  final String title;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+      const SizedBox(height: 8),
+      for (var i = 0; i < tiles.length; i += 2) ...[
+        if (i > 0) const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: tiles[i]),
+              const SizedBox(width: 10),
+              Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox.shrink()),
+            ],
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+/// Ô lối vào: biểu tượng trên nền màu, tên, dòng phụ.
+class ShortcutCard extends StatelessWidget {
+  const ShortcutCard({super.key, required this.shortcut, required this.subtitle, required this.onTap});
 
   final StaffShortcut shortcut;
   final String? subtitle;
