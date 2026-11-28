@@ -198,6 +198,14 @@ class SessionController extends ChangeNotifier {
       }
     }
     await _clear();
+    // Người cao tuổi tự đăng xuất thì backend gỡ thiết bị (FR-070, chủ dự án chốt 2026-11-29): máy quên token thiết bị
+    // và cài đặt vân tay để về màn đăng nhập chung như máy chưa gắn
+    if (boundToResident) {
+      await store.delete(deviceTokenKey);
+      await store.delete(biometricKey);
+      await store.delete(biometricOfferedKey);
+      boundToResident = false;
+    }
     this.notice = notice;
     _set(SessionStatus.signedOut);
   }
