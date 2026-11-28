@@ -6,8 +6,18 @@ import '../api/api_client.dart';
 import 'biometric_auth.dart';
 import 'secure_store.dart';
 
-/// Loại tài khoản (api-002 `UserInfo.type`).
+/// Loại tài khoản (api-002 `UserInfo.type`); cũng là cổng của phiên (`UserInfo.portal`, Q-462).
 enum AccountType { staff, familyMember, resident }
+
+AccountType? _accountType(Object? code) => switch (code) {
+  'STAFF' => AccountType.staff,
+  'FAMILY_MEMBER' => AccountType.familyMember,
+  'RESIDENT' => AccountType.resident,
+  _ => null,
+};
+
+/// Mã cổng gửi `PUT /me/portal` (api-002, Q-462).
+String portalCode(AccountType portal) => portal == AccountType.familyMember ? 'FAMILY_MEMBER' : 'STAFF';
 
 /// Người dùng đang đăng nhập (api-002 `UserInfo`).
 class UserInfo {
@@ -20,21 +30,21 @@ class UserInfo {
     required this.mustChangePassword,
     this.sessionIdleTimeoutSeconds,
     this.roles = const {},
+    this.portal,
+    this.portals = const {},
   });
 
   factory UserInfo.fromJson(Map<String, dynamic> json) => UserInfo(
     accountId: (json['accountId'] as num).toInt(),
-    type: switch (json['type']) {
-      'STAFF' => AccountType.staff,
-      'FAMILY_MEMBER' => AccountType.familyMember,
-      _ => AccountType.resident,
-    },
+    type: _accountType(json['type']) ?? AccountType.resident,
     fullName: json['fullName'] as String?,
     phoneNumber: json['phoneNumber'] as String?,
     email: json['email'] as String?,
     mustChangePassword: json['mustChangePassword'] == true,
     sessionIdleTimeoutSeconds: (json['sessionIdleTimeoutSeconds'] as num?)?.toInt(),
     roles: {...?(json['roles'] as List?)?.whereType<String>()},
+    portal: _accountType(json['portal']),
+    portals: {...?(json['portals'] as List?)?.map(_accountType).whereType<AccountType>()},
   );
 
   final int accountId;
@@ -50,6 +60,18 @@ class UserInfo {
   /// Mã actor của các vai trò (`AC-04`…; api-002 `UserInfo.roles`); app nhân viên chọn điều hướng theo đây (spec
   /// 2026-11-20 điều hướng theo vai trò).
   final Set<String> roles;
+
+  /// Cổng của phiên (Q-462); `null` khi tài khoản có hai cổng mà chưa chọn. [type], [roles] theo cổng này.
+  final AccountType? portal;
+
+  /// Cổng tài khoản dùng được (Q-462).
+  final Set<AccountType> portals;
+
+  /// Tài khoản vừa là nhân viên vừa là người thân: chọn cổng sau đăng nhập, đổi được trong phiên (Q-462).
+  bool get hasBothPortals => portals.contains(AccountType.staff) && portals.contains(AccountType.familyMember);
+
+  /// Phải chọn cổng trước khi dùng (backend trả 409 `PORTAL_REQUIRED` cho lệnh khác).
+  bool get needsPortal => hasBothPortals && portal == null;
 }
 
 enum SessionStatus {
@@ -65,6 +87,10 @@ enum SessionStatus {
 
   /// Đã bật mở khóa sinh trắc học: chờ vân tay hoặc khuôn mặt (002 FR-074).
   locked,
+
+  /// Tài khoản vừa là nhân viên vừa là người thân chọn "Nhân viên của viện" hay "Người thân" (Q-462): sau mỗi lần đăng
+  /// nhập, và khi đổi cổng trong phiên.
+  choosePortal,
   signedIn,
 }
 
@@ -134,6 +160,9 @@ class SessionController extends ChangeNotifier {
     }
     if (user!.mustChangePassword) {
       return _set(SessionStatus.mustChangePassword);
+    }
+    if (user!.needsPortal) {
+      return _set(SessionStatus.choosePortal);
     }
     _set(await store.read(biometricKey) == 'on' ? SessionStatus.locked : SessionStatus.signedIn);
   }
@@ -226,12 +255,32 @@ class SessionController extends ChangeNotifier {
         roles: current.roles,
         sessionIdleTimeoutSeconds: current.sessionIdleTimeoutSeconds,
         mustChangePassword: false,
+        portal: current.portal,
+        portals: current.portals,
       );
-      return _set(SessionStatus.signedIn);
+      return _set(user!.needsPortal ? SessionStatus.choosePortal : SessionStatus.signedIn);
     }
     await _clear();
     notice = 'Đã đổi mật khẩu. Quét mã mới hoặc dùng mật khẩu mới để vào.';
     _set(SessionStatus.signedOut);
+  }
+
+  /// Chọn cổng cho phiên (Q-462, `PUT /me/portal`): người dùng theo cổng mới (loại, vai trò); không cần đăng nhập lại.
+  Future<void> choosePortal(AccountType portal) async {
+    final body = await api.requestJson('PUT', '/me/portal', body: {'portal': portalCode(portal)});
+    user = UserInfo.fromJson(body! as Map<String, dynamic>);
+    await _remember(user!);
+    _set(SessionStatus.signedIn);
+  }
+
+  /// Mở lại màn chọn cổng để đổi cổng trong phiên (Q-462); chỉ tài khoản có hai cổng.
+  void switchPortal() {
+    if (user?.hasBothPortals == true) _set(SessionStatus.choosePortal);
+  }
+
+  /// Ở màn chọn cổng mà đã có cổng thì quay lại cổng đang dùng.
+  void keepPortal() {
+    if (user?.portal != null) _set(SessionStatus.signedIn);
   }
 
   Future<void> answerBiometricOffer({required bool enable}) async {
@@ -261,6 +310,9 @@ class SessionController extends ChangeNotifier {
     await _remember(user!);
     if (user!.mustChangePassword || body['mustChangePassword'] == true) {
       return _set(SessionStatus.mustChangePassword);
+    }
+    if (user!.needsPortal) {
+      return _set(SessionStatus.choosePortal);
     }
     // Mở bằng sinh trắc học chỉ cho người cao tuổi (002 FR-074); máy dùng chung của nhân viên không giữ khóa riêng
     if (user!.type != AccountType.resident) {

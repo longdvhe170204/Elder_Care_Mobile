@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'common/api/problem_message.dart';
 import 'common/auth/change_password_screen.dart';
+import 'common/auth/choose_portal_screen.dart';
 import 'common/auth/login_screen.dart';
 import 'common/auth/session_controller.dart';
 import 'common/auth/session_guard.dart';
@@ -80,6 +81,7 @@ class ElderCareApp extends StatelessWidget {
     ),
     SessionStatus.offerBiometric => BiometricOfferScreen(session: session),
     SessionStatus.locked => LockedScreen(session: session),
+    SessionStatus.choosePortal => ChoosePortalScreen(session: session),
     SessionStatus.signedIn => switch (session.user!.type) {
       // Báo trước khi hết phiên, đăng nhập lại giữ phần đang nhập (002 T047c)
       AccountType.staff => SessionGuard(
