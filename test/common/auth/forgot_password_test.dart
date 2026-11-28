@@ -70,17 +70,17 @@ void main() {
 
     await tester.tap(find.text('Quên mật khẩu?'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(ForgotPasswordScreen.usernameKey), ' nt-a ');
+    await tester.enterText(find.byKey(ForgotPasswordScreen.phoneKey), ' 0912 000 111 ');
     await tester.tap(find.text('Xác nhận'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Nếu tài khoản có số điện thoại đã đăng ký'), findsOneWidget);
+    expect(find.textContaining('Nếu số điện thoại đã đăng ký với viện'), findsOneWidget);
     await fillConfirm(tester, '123456');
 
     expect(find.text('Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới.'), findsOneWidget);
     final bodies = sent.where((r) => r.method == 'POST').map((r) => jsonDecode(r.body)).toList();
     expect(bodies, [
-      {'username': 'nt-a'},
-      {'username': 'nt-a', 'code': '123456', 'newPassword': 'moi12345'},
+      {'phoneNumber': '0912 000 111'},
+      {'phoneNumber': '0912 000 111', 'code': '123456', 'newPassword': 'moi12345'},
     ]);
   });
 
@@ -89,7 +89,7 @@ void main() {
 
     await tester.tap(find.text('Quên mật khẩu?'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(ForgotPasswordScreen.usernameKey), 'nt-a');
+    await tester.enterText(find.byKey(ForgotPasswordScreen.phoneKey), '0912000111');
     await tester.tap(find.text('Xác nhận'));
     await tester.pumpAndSettle();
     await fillConfirm(tester, '000000');
