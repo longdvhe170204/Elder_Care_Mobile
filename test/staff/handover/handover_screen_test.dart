@@ -196,6 +196,41 @@ void main() {
     });
   }
 
+  testWidgets('chỉ chọn ca gần nhất (ca trước, ca đang làm, ca sau), không có nút đổi tháng', (tester) async {
+    final now = DateTime.now().toUtc();
+    Map<String, dynamic> row(int id, Duration from) => {
+      'id': id,
+      'scopeType': 'FLOOR',
+      'scopeId': 1,
+      'startsAt': now.add(from).toIso8601String(),
+      'endsAt': now.add(from + const Duration(hours: 8)).toIso8601String(),
+    };
+    final b = backend()
+      ..on('GET', '/me/shifts', 200, [
+        row(1, const Duration(days: -3)),
+        row(2, const Duration(hours: -20)),
+        row(12, const Duration(hours: -1)),
+        row(4, const Duration(hours: 20)),
+        row(5, const Duration(days: 3)),
+      ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: HandoverScreen(api: b.client())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tháng trước'), findsNothing);
+    expect(find.text('Tháng sau'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    final ids = tester
+        .widgetList<DropdownMenuItem<int>>(find.byType(DropdownMenuItem<int>))
+        .map((item) => item.value)
+        .toSet();
+    expect(ids, {2, 12, 4});
+  });
+
   testWidgets('FR_060_bản lưu có hạn phạm vi xem được khi mất mạng, không có lệnh', (tester) async {
     final store = MemoryStore();
     final b = backend(commands: ['confirm'])

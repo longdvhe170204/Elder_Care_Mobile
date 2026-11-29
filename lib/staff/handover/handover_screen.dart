@@ -42,6 +42,25 @@ const _nextMarker = '\nViệc ca sau cần làm: ';
 
 String joinNote(String reason, String next) => next.isEmpty ? reason : '$reason$_nextMarker$next';
 
+/// Chủ dự án 2026-11-29: chỉ chọn ca gần nhất, không đổi tháng. Mỗi phạm vi (tầng, khu) giữ ca đã bắt đầu muộn nhất
+/// cùng ca liền trước và liền sau; chưa có ca nào bắt đầu thì giữ ca sắp tới đầu tiên.
+List<Map<String, dynamic>> nearestShifts(List<Map<String, dynamic>> rows, DateTime now) {
+  DateTime start(Map<String, dynamic> row) => DateTime.parse(row['startsAt'] as String);
+  final groups = <String, List<Map<String, dynamic>>>{};
+  for (final row in rows.where((r) => r['startsAt'] is String)) {
+    groups.putIfAbsent('${row['scopeType']}:${row['scopeId']}', () => []).add(row);
+  }
+  final result = <Map<String, dynamic>>[];
+  for (final group in groups.values) {
+    group.sort((a, b) => start(a).compareTo(start(b)));
+    final latest = group.lastIndexWhere((row) => !start(row).isAfter(now));
+    result.addAll(
+      group.sublist(latest < 0 ? 0 : (latest - 1).clamp(0, group.length), (latest + 2).clamp(1, group.length)),
+    );
+  }
+  return result..sort((a, b) => start(a).compareTo(start(b)));
+}
+
 class _HandoverScreenState extends State<HandoverScreen> {
   static const _states = {
     'DRAFT': 'Chờ bàn giao',
@@ -60,7 +79,6 @@ class _HandoverScreenState extends State<HandoverScreen> {
     'FOLLOW_UP_ISSUE': 'Vấn đề cần theo dõi',
   };
 
-  late DateTime month;
   List<Map<String, dynamic>> shifts = [], sources = [];
   Map<String, dynamic>? shift, record;
   Map<int, String> names = {};
@@ -80,8 +98,6 @@ class _HandoverScreenState extends State<HandoverScreen> {
   @override
   void initState() {
     super.initState();
-    final vn = DateTime.now().toUtc().add(const Duration(hours: 7));
-    month = DateTime.utc(vn.year, vn.month);
     selected = widget.initialShiftId;
     load();
   }
@@ -100,7 +116,8 @@ class _HandoverScreenState extends State<HandoverScreen> {
   }
 
   List<Map<String, dynamic>> maps(Object? data) => (data as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
-  String day(DateTime value) => '${value.year}-${value.month.toString().padLeft(2, '0')}-01';
+  String date(DateTime value) =>
+      '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
   bool allowed(String command) =>
       offline == null && (record?['allowedCommands'] as List<dynamic>? ?? []).contains(command);
 
@@ -118,11 +135,9 @@ class _HandoverScreenState extends State<HandoverScreen> {
     return started.firstOrNull?['id'] as int?;
   }
 
-  Future<void> load({int move = 0, int? shiftId}) async {
+  Future<void> load({int? shiftId}) async {
     final request = ++generation;
     setState(() {
-      month = DateTime.utc(month.year, month.month + move);
-      if (move != 0) selected = null;
       selected = shiftId ?? selected;
       loading = true;
       error = null;
@@ -145,16 +160,24 @@ class _HandoverScreenState extends State<HandoverScreen> {
         final manage = grants.any(
           (p) => p['function'] == 'SHIFT_SCHEDULE' && ['CREATE', 'UPDATE', 'APPROVE'].contains(p['operation']),
         );
-        final rows = maps(
-          await widget.api.getList(
-            manage
-                ? '/shift-schedules?month=${day(month).substring(0, 7)}'
-                : '/me/shifts?from=${day(month)}&to=${day(DateTime.utc(month.year, month.month + 1))}',
-          ),
-        );
+        // Đủ rộng để có ca liền trước, liền sau của mình kể cả khi nghỉ vài ngày; lịch tháng thì lấy cả hai tháng chạm
+        final now = DateTime.now().toUtc();
+        final today = now.add(const Duration(hours: 7));
+        final from = today.subtract(const Duration(days: 14)), to = today.add(const Duration(days: 15));
+        final List<Map<String, dynamic>> rows;
+        if (manage) {
+          final months = {date(from).substring(0, 7), date(to).substring(0, 7)};
+          rows = [
+            for (final month in months)
+              for (final schedule in maps(await widget.api.getList('/shift-schedules?month=$month')))
+                ...maps(schedule['shifts']),
+          ];
+        } else {
+          rows = maps(await widget.api.getList('/me/shifts?from=${date(from)}&to=${date(to)}'));
+        }
         if (!mounted || request != generation) return;
-        shifts = manage ? [for (final schedule in rows) ...maps(schedule['shifts'])] : rows;
-        if (!shifts.any((row) => row['id'] == selected)) selected = move == 0 ? latestStarted() : null;
+        shifts = nearestShifts(rows, now);
+        if (!shifts.any((row) => row['id'] == selected)) selected = latestStarted();
       }
       if (selected == null) return;
       final current = await widget.api.get('/shifts/$selected');
@@ -521,10 +544,10 @@ class _HandoverScreenState extends State<HandoverScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<int>(
-          key: ValueKey('shift:$selected:${day(month)}'),
+          key: ValueKey('shift:$selected:${shifts.length}'),
           initialValue: shifts.any((row) => row['id'] == selected) ? selected : null,
           isExpanded: true,
-          decoration: InputDecoration(labelText: 'Ca tháng ${month.month}/${month.year}', isDense: true),
+          decoration: const InputDecoration(labelText: 'Ca gần nhất', isDense: true),
           items: [
             for (final row in shifts)
               DropdownMenuItem(
@@ -537,14 +560,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
           ],
           onChanged: busy || loading ? null : (id) => id == null ? null : load(shiftId: id),
         ),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          children: [
-            TextButton(onPressed: busy || loading ? null : () => load(move: -1), child: const Text('Tháng trước')),
-            TextButton(onPressed: busy || loading ? null : () => load(move: 1), child: const Text('Tháng sau')),
-            TextButton(onPressed: busy || loading ? null : load, child: const Text('Tải lại')),
-          ],
-        ),
+        _reloadRow(context),
       ],
     ),
   );
