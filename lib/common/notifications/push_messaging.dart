@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Nhận đẩy của thiết bị (009 FR-016, Q-305); test và máy chưa cấu hình Firebase dùng bản khác.
 abstract class PushMessaging {
@@ -50,19 +54,91 @@ class NoPushMessaging implements PushMessaging {
 
 int? _notificationId(RemoteMessage message) => int.tryParse(message.data['notificationId'] as String? ?? '');
 
+/// Kênh Android của thông báo (backend `FcmPushGateway` ghi cùng mã): Khẩn cấp hiện banner, có tiếng; còn lại mức thường.
+const _urgentChannel = AndroidNotificationChannel(
+  'urgent',
+  'Khẩn cấp',
+  description: 'Thông báo Khẩn cấp: hiện banner, có tiếng',
+  importance: Importance.max,
+);
+const _generalChannel = AndroidNotificationChannel(
+  'general',
+  'Thông báo',
+  description: 'Thông báo khác',
+  importance: Importance.high,
+);
+
 /// Firebase Cloud Messaging (research B-05). Cấu hình `google-services.json`, `GoogleService-Info.plist` không có trong kho
-/// mã; thiếu thì [start] trả `false` và app chạy không có đẩy.
+/// mã; thiếu thì [start] trả `false` và app chạy không có đẩy. Khi app đang mở, FCM không tự hiện thông báo: lớp này hiện
+/// banner bằng thông báo cục bộ, bấm vào thì mở thông báo như bấm thông báo đẩy.
 class FirebasePushMessaging implements PushMessaging {
   FirebaseMessaging get _messaging => FirebaseMessaging.instance;
+  final _local = FlutterLocalNotificationsPlugin();
+  final _opened = StreamController<int>.broadcast();
+  int? _launchedFromBanner;
 
   @override
   Future<bool> start() async {
     try {
       await Firebase.initializeApp();
-      return true;
     } on Object {
       return false;
     }
+    await _local.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+      ),
+      onDidReceiveNotificationResponse: (response) {
+        final id = int.tryParse(response.payload ?? '');
+        if (id != null) _opened.add(id);
+      },
+    );
+    final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(_urgentChannel);
+    await android?.createNotificationChannel(_generalChannel);
+    final launch = await _local.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) {
+      _launchedFromBanner = int.tryParse(launch!.notificationResponse?.payload ?? '');
+    }
+    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      final id = _notificationId(message);
+      if (id != null) _opened.add(id);
+    });
+    if (Platform.isIOS) {
+      // iOS tự hiện banner khi app đang mở nếu bật tùy chọn này; không hiện thêm thông báo cục bộ để khỏi trùng
+      await _messaging.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
+    } else {
+      FirebaseMessaging.onMessage.listen(_showBanner);
+    }
+    return true;
+  }
+
+  Future<void> _showBanner(RemoteMessage message) async {
+    final notification = message.notification;
+    if (notification == null) return;
+    final id = _notificationId(message);
+    final channel = message.data['level'] == 'URGENT' ? _urgentChannel : _generalChannel;
+    await _local.show(
+      id: id ?? message.hashCode,
+      title: notification.title,
+      body: notification.body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: channel.importance,
+          priority: channel == _urgentChannel ? Priority.max : Priority.high,
+          category: channel == _urgentChannel ? AndroidNotificationCategory.alarm : null,
+        ),
+      ),
+      payload: id?.toString(),
+    );
   }
 
   @override
@@ -83,13 +159,13 @@ class FirebasePushMessaging implements PushMessaging {
   @override
   Stream<String?> get onMessage => FirebaseMessaging.onMessage.map((message) => message.data['level'] as String?);
 
+  /// Thông báo đẩy (app chạy nền) hoặc banner (app đang mở) được bấm.
   @override
-  Stream<int> get onOpened =>
-      FirebaseMessaging.onMessageOpenedApp.map(_notificationId).where((id) => id != null).cast();
+  Stream<int> get onOpened => _opened.stream;
 
   @override
   Future<int?> initialOpened() async {
     final message = await _messaging.getInitialMessage();
-    return message == null ? null : _notificationId(message);
+    return message == null ? _launchedFromBanner : _notificationId(message);
   }
 }
