@@ -86,7 +86,7 @@ class ElderCareApp extends StatelessWidget {
       // Báo trước khi hết phiên, đăng nhập lại giữ phần đang nhập (002 T047c)
       AccountType.staff => SessionGuard(
         session: session,
-        child: StaffRoot(session: session, queue: queue, push: push),
+        child: StaffRoot(session: session, queue: queue, push: push, pollInterval: const Duration(seconds: 10)),
       ),
       AccountType.familyMember => FamilyRoot(session: session, push: push),
       AccountType.resident => ResidentRoot(

@@ -48,11 +48,15 @@ import 'staff_navigation.dart';
 
 /// Ba tab của app nhân viên. Các lối vào nghiệp vụ trên Trang chủ lọc theo vai trò và quyền.
 class StaffRoot extends StatefulWidget {
-  const StaffRoot({super.key, required this.session, required this.queue, this.push});
+  const StaffRoot({super.key, required this.session, required this.queue, this.push, this.pollInterval});
 
   final SessionController session;
   final OfflineQueue queue;
   final PushCoordinator? push;
+
+  /// Chu kỳ tự tải hộp thông báo khi app đang mở, để thấy thông báo Khẩn cấp (SOS) khi chưa có thông báo đẩy; `null` là không
+  /// tự tải (test).
+  final Duration? pollInterval;
 
   @override
   State<StaffRoot> createState() => _StaffRootState();
@@ -65,6 +69,9 @@ class _StaffRootState extends State<StaffRoot> {
   int _urgent = 0;
   bool _urgentBand = false;
   bool _urgentDialogOpen = false;
+  Timer? _poll;
+  final Set<int> _seenUrgent = {};
+  bool _polled = false;
   Future<void>? _syncing;
 
   /// Quyền hiện hành dạng `CHUC_NANG:THAO_TAC` từ `/me/permissions`; chưa tải được thì rỗng, mục theo quyền không hiện.
@@ -86,6 +93,11 @@ class _StaffRootState extends State<StaffRoot> {
   void initState() {
     super.initState();
     widget.push?.addListener(_onPush);
+    final interval = widget.pollInterval;
+    if (interval != null) {
+      unawaited(_pollUrgent());
+      _poll = Timer.periodic(interval, (_) => unawaited(_pollUrgent()));
+    }
     unawaited(_loadPermissions());
     if (_nav.primary != null) unawaited(_retryOfflineRecords());
     // Thông báo không còn là tab mở mặc định: tải số Khẩn cấp chưa xác nhận cho huy hiệu ngay khi vào (009 T022).
@@ -142,6 +154,7 @@ class _StaffRootState extends State<StaffRoot> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     widget.push?.removeListener(_onPush);
     unawaited(_medicationCache?.close());
     super.dispose();
@@ -165,18 +178,48 @@ class _StaffRootState extends State<StaffRoot> {
   }
 
   /// Thông báo Khẩn cấp (gồm SOS của người cao tuổi) tới khi app đang mở: hộp thoại giữa màn hình để nhân viên thấy ngay.
-  Future<void> _showUrgentDialog() async {
+  /// Tự tải thông báo Khẩn cấp chưa xác nhận: lần đầu chỉ ghi nhận số có sẵn; thông báo mới sau đó thì hiện hộp thoại giữa màn
+  /// hình và dải đỏ đầu màn (không cần thông báo đẩy).
+  Future<void> _pollUrgent() async {
+    try {
+      final page = await NotificationApi(_session.api).page(filter: const NotificationFilter(level: 'URGENT'));
+      if (!mounted) return;
+      _setUrgent(page.urgentCount);
+      final open = page.items.where((n) => n['level'] == 'URGENT' && n['acknowledgedAt'] == null).toList();
+      final fresh = open.where((n) => _seenUrgent.add(n['id'] as int)).toList();
+      if (!_polled) {
+        _polled = true;
+        return;
+      }
+      if (fresh.isEmpty) return;
+      if (_tab != StaffTab.inbox) setState(() => _urgentBand = true);
+      final first = fresh.first;
+      final content = (first['content'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>();
+      unawaited(
+        _showUrgentDialog(
+          title: first['title'] as String?,
+          detail: content.map((c) => c['content']).whereType<String>().firstOrNull,
+        ),
+      );
+    } on Exception {
+      // Mất mạng: lần sau tải lại
+    }
+  }
+
+  Future<void> _showUrgentDialog({String? title, String? detail}) async {
     if (_urgentDialogOpen || !mounted) return;
     _urgentDialogOpen = true;
-    var title = 'Có thông báo khẩn cấp mới';
-    try {
-      final page = await NotificationApi(
-        _session.api,
-      ).page(filter: const NotificationFilter(level: 'URGENT', unread: true));
-      final first = page.items.firstOrNull;
-      if (first != null && first['title'] is String) title = first['title'] as String;
-    } on Exception {
-      // Không tải được nội dung: vẫn hiện hộp thoại với câu chung
+    if (title == null) {
+      title = 'Có thông báo khẩn cấp mới';
+      try {
+        final page = await NotificationApi(
+          _session.api,
+        ).page(filter: const NotificationFilter(level: 'URGENT', unread: true));
+        final first = page.items.firstOrNull;
+        if (first != null && first['title'] is String) title = first['title'] as String;
+      } on Exception {
+        // Không tải được nội dung: vẫn hiện hộp thoại với câu chung
+      }
     }
     if (!mounted) {
       _urgentDialogOpen = false;
@@ -195,7 +238,16 @@ class _StaffRootState extends State<StaffRoot> {
             textAlign: TextAlign.center,
             style: TextStyle(color: theme.colorScheme.error),
           ),
-          content: Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title!, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              if (detail != null && detail != title) ...[
+                const SizedBox(height: 8),
+                Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+              ],
+            ],
+          ),
           actionsAlignment: MainAxisAlignment.center,
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Để sau')),
