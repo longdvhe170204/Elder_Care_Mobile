@@ -277,11 +277,9 @@ class _ResidentPortalScreenState extends State<ResidentPortalScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton(
                     onPressed: () => Navigator.of(context).push(
+                      // Màn đã có thanh tiêu đề riêng (góp ý demo BF-10 2026-11-29)
                       MaterialPageRoute<void>(
-                        builder: (_) => Scaffold(
-                          appBar: AppBar(title: const Text('Đề nghị mua hộ')),
-                          body: PurchaseConsentScreen(api: widget.api, residentId: _residentId),
-                        ),
+                        builder: (_) => PurchaseConsentScreen(api: widget.api, residentId: _residentId),
                       ),
                     ),
                     child: const Text('Đề nghị mua hộ'),

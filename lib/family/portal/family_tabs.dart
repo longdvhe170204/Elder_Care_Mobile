@@ -297,7 +297,13 @@ class FamilyCostsTab extends StatelessWidget {
               _row(
                 LucideIcons.shoppingCart,
                 'Đề nghị mua hộ',
-                () => _push(context, 'Đề nghị mua hộ', PurchaseConsentScreen(api: api, residentId: resident.id)),
+                // Màn đã có thanh tiêu đề riêng (góp ý demo BF-10 2026-11-29: trước đây hiện hai thanh)
+                () => _push(
+                  context,
+                  'Đề nghị mua hộ',
+                  PurchaseConsentScreen(api: api, residentId: resident.id),
+                  scaffold: false,
+                ),
                 subtitle: 'Đồng ý hoặc từ chối đề nghị vượt hạn mức',
               ),
             ]),
