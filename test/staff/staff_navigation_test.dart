@@ -70,4 +70,12 @@ void main() {
     expect(_nav({'AC-07'}, {'INCIDENT_EMERGENCY:VIEW'}).work, contains(StaffFeature.incidents));
     expect(_nav({'AC-07'}).work, isNot(contains(StaffFeature.incidents)));
   });
+
+  test('phieuBuaAn_nguoiNhanTaiTang_truongTangDieuDuongChamSoc', () {
+    for (final role in ['AC-02', 'AC-04', 'AC-05']) {
+      expect(_nav({role}).work, contains(StaffFeature.mealSlipFloor), reason: role);
+    }
+    expect(_nav({'AC-03'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
+    expect(_nav({'AC-07'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
+  });
 }

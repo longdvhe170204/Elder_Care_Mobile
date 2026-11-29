@@ -89,7 +89,8 @@ final Map<StaffFeature, (Set<String>, bool Function(_Grants)?)> _features = {
     (g) => g.has('ALERT_HANDLING:VIEW') || g.has('ALERT_HANDLING:UPDATE'),
   ),
   StaffFeature.sharedMenu: (_appRoles, (g) => g.has('DISH_MENU:VIEW')),
-  StaffFeature.mealSlipFloor: ({_caregiver}, null),
+  // Người nhận tại tầng (BF-04): Trưởng tầng, Điều dưỡng, Nhân viên chăm sóc; quyền nhận theo ca nên lọc ở máy chủ
+  StaffFeature.mealSlipFloor: ({_floorManager, _nurse, _caregiver}, null),
   StaffFeature.activitySessions: ({_floorManager, _caregiver}, (g) => g.has('ACTIVITY_OUTING:VIEW')),
   StaffFeature.trips: ({_floorManager, _caregiver}, (g) => g.has('ACTIVITY_OUTING:VIEW')),
   StaffFeature.assignments: ({_floorManager}, (g) => g.has('SHIFT_SCHEDULE:VIEW')),
