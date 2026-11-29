@@ -165,8 +165,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           const AuthTitle('Nhập mã xác nhận'),
           const SizedBox(height: 12),
           Text(
-            'Nếu số điện thoại đã đăng ký với viện, mã gồm 6 chữ số đã được gửi tới số đó. Không nhận được mã thì liên '
-            'hệ viện để được cấp lại mật khẩu.',
+            'Nhập mã OTP đã được gửi về số điện thoại để hoàn tất đặt lại mật khẩu',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),

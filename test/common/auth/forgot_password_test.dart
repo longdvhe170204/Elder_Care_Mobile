@@ -80,7 +80,7 @@ void main() {
     await tester.enterText(find.byKey(ForgotPasswordScreen.phoneKey), ' 0912 000 111 ');
     await tester.tap(find.text('Xác nhận'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Nếu số điện thoại đã đăng ký với viện'), findsOneWidget);
+    expect(find.text('Nhập mã OTP đã được gửi về số điện thoại để hoàn tất đặt lại mật khẩu'), findsOneWidget);
     expect(find.byKey(ForgotPasswordScreen.newPasswordKey), findsNothing);
     await enterCode(tester, '123456');
     expect(find.byKey(ForgotPasswordScreen.codeKey), findsNothing);
