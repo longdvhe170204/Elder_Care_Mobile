@@ -111,4 +111,28 @@ void main() {
     expect(find.byKey(ForgotPasswordScreen.newPasswordKey), findsNothing);
     expect(sent.where((r) => r.url.path.endsWith('/confirm')), isEmpty);
   });
+
+  testWidgets('FR_052a_soSaiDinhDang_baoLoi_khongGoiMayChu', (tester) async {
+    final sent = <http.Request>[];
+    await open(tester, backend(true, sent));
+
+    await tester.tap(find.text('Quên mật khẩu?'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(ForgotPasswordScreen.phoneKey), '11');
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Số điện thoại chưa đúng, ví dụ 0912 345 678'), findsOneWidget);
+    expect(find.byKey(ForgotPasswordScreen.codeKey), findsNothing);
+    expect(sent.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  test('FR_052a_isPhoneNumber_diDong10So_coDinh11So_dau84', () {
+    for (final ok in ['0912345678', '0912 345 678', '+84 912-345-678', '84912345678', '(028) 3822.1234']) {
+      expect(isPhoneNumber(ok), isTrue, reason: ok);
+    }
+    for (final bad in ['11', '091234567', '912345678', '0912abc678', '091234567890']) {
+      expect(isPhoneNumber(bad), isFalse, reason: bad);
+    }
+  });
 }

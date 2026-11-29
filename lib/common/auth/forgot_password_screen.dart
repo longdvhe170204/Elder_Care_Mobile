@@ -13,6 +13,14 @@ import 'auth_layout.dart';
 ///
 /// Bố cục theo Figma "Quên mật khẩu · Mobile" (94:259) trên khung chung [AuthLayout]: tiêu đề, một ô "Số điện thoại", nút
 /// "Xác nhận" 176, liên kết "Quay lại trang đăng nhập" căn phải. Bước nhập mã chưa có mẫu, dùng cùng khung và tỷ lệ.
+/// Số di động 10 chữ số hoặc cố định 11 chữ số bắt đầu bằng 0; cho phép +84/84, khoảng trắng, dấu chấm, gạch, ngoặc như
+/// máy chủ so (`PhoneNumbers.key`). Báo sai định dạng trước khi gọi máy chủ không lộ số nào có tài khoản.
+bool isPhoneNumber(String value) {
+  if (!RegExp(r'^[\d\s.()+-]+$').hasMatch(value)) return false;
+  final digits = value.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^84(?=\d{9}$)'), '0');
+  return RegExp(r'^0\d{9,10}$').hasMatch(digits);
+}
+
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key, required this.api});
 
@@ -64,6 +72,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Future<void> _request() async {
     if (_phone.text.trim().isEmpty) {
       setState(() => _error = 'Nhập số điện thoại');
+      return;
+    }
+    if (!isPhoneNumber(_phone.text.trim())) {
+      setState(() => _error = 'Số điện thoại chưa đúng, ví dụ 0912 345 678');
       return;
     }
     await _run(() async {
