@@ -42,16 +42,13 @@ void main() {
     expect(_nav({}).primary, isNull);
   });
 
-  test('congCu_luonCoDongBoChoXemLai', () {
-    for (final role in ['AC-02', 'AC-03', 'AC-04', 'AC-05', 'AC-07']) {
-      expect(_nav({role}).tools.take(2), [StaffFeature.syncResults, StaffFeature.pendingReview], reason: role);
+  test('congCu_theoVaiTroChiHienMaDangNhapCuaDieuDuong', () {
+    final nurse = _nav({'AC-04'});
+    expect(nurse.tools, [StaffFeature.residentLoginQr]);
+    expect(nurse.work, isNot(contains(StaffFeature.residentLoginQr)));
+    for (final role in ['AC-02', 'AC-03', 'AC-05', 'AC-07']) {
+      expect(_nav({role}).tools, isEmpty, reason: role);
     }
-  });
-
-  test('moKhoaSom_chiTruongTangDieuDuong', () {
-    expect(_nav({'AC-02'}).tools, contains(StaffFeature.earlyUnlock));
-    expect(_nav({'AC-04'}).tools, contains(StaffFeature.earlyUnlock));
-    expect(_nav({'AC-05'}).tools, isNot(contains(StaffFeature.earlyUnlock)));
   });
 
   test('giuong_truongTang_theoQuyenHoacNhiemVu', () {
@@ -69,5 +66,13 @@ void main() {
   test('suCo_theoQuyen', () {
     expect(_nav({'AC-07'}, {'INCIDENT_EMERGENCY:VIEW'}).work, contains(StaffFeature.incidents));
     expect(_nav({'AC-07'}).work, isNot(contains(StaffFeature.incidents)));
+  });
+
+  test('phieuBuaAn_nguoiNhanTaiTang_truongTangDieuDuongChamSoc', () {
+    for (final role in ['AC-02', 'AC-04', 'AC-05']) {
+      expect(_nav({role}).work, contains(StaffFeature.mealSlipFloor), reason: role);
+    }
+    expect(_nav({'AC-03'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
+    expect(_nav({'AC-07'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
   });
 }

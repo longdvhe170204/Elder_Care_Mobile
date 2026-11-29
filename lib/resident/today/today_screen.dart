@@ -25,9 +25,12 @@ String _todayDate(DateTime now) {
 /// và mở màn tương ứng (Lịch hôm nay, Bữa ăn, Hoạt động, Người đến thăm, Đồ của tôi, Góp ý với viện, Thông báo của 009
 /// T042); nút "Gọi người giúp" cố định ở đáy. Không có thẻ sức khỏe, thuốc, chi phí (FR-084).
 class TodayScreen extends StatefulWidget {
-  const TodayScreen({super.key, required this.api, this.push, this.now, this.store});
+  const TodayScreen({super.key, required this.api, this.push, this.now, this.store, this.onSignOut});
 
   final ApiClient api;
+
+  /// Người cao tuổi tự đăng xuất (002 FR-070); không truyền thì không có nút (màn dựng riêng trong test cũ).
+  final Future<void> Function()? onSignOut;
 
   /// Kho trên máy: token thiết bị cho nút SOS, số của viện đã lưu, đã xem giới thiệu (012 FR-085).
   final SecureStore? store;
@@ -234,6 +237,34 @@ class _TodayScreenState extends State<TodayScreen> {
     await _loadUnread();
   }
 
+  /// Hỏi lại trước khi đăng xuất vì dễ chạm nhầm (DESIGN.md 15.6); vào lại cần mã QR hoặc mật khẩu.
+  Future<void> _confirmSignOut() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        const tall = Size.fromHeight(56);
+        return AlertDialog(
+          title: const Text('Đăng xuất khỏi máy này?'),
+          content: const Text('Muốn vào lại thì cần quét mã QR hoặc nhập mật khẩu do viện đưa.'),
+          actionsOverflowDirection: VerticalDirection.up,
+          actions: [
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: tall),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Ở lại'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: tall),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Đăng xuất'),
+            ),
+          ],
+        );
+      },
+    );
+    if (yes == true) await widget.onSignOut?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -313,6 +344,16 @@ class _TodayScreenState extends State<TodayScreen> {
                         unread == null ? null : (unread > 0 ? '$unread thông báo chưa xem' : 'Không có thông báo mới'),
                         _openNotifications,
                       ),
+                      if (widget.onSignOut != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8, bottom: 12),
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                            onPressed: _confirmSignOut,
+                            icon: const Icon(LucideIcons.logOut),
+                            label: const Text('Đăng xuất'),
+                          ),
+                        ),
                     ],
                   ),
                 ),

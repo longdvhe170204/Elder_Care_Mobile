@@ -101,13 +101,16 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
         clock: widget.clock,
       ),
     );
-    if (result == null || !mounted) return;
-    setState(() {
-      message = [
-        if (result.online > 0) 'Đã lưu ${result.online} liều.',
-        if (result.queued > 0) 'Đã ghi trên máy ${result.queued} liều, sẽ đồng bộ khi có mạng.',
-      ].join(' ');
-    });
+    if (!mounted) return;
+    // Đóng khung mà không lưu vẫn tải lại: Nhận thuốc, Trả lại thuốc đã đổi liều (Q-463)
+    if (result != null) {
+      setState(() {
+        message = [
+          if (result.online > 0) 'Đã lưu ${result.online} liều.',
+          if (result.queued > 0) 'Đã ghi trên máy ${result.queued} liều, sẽ đồng bộ khi có mạng.',
+        ].join(' ');
+      });
+    }
     await load();
   }
 
@@ -261,6 +264,8 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                       ),
                       if ((item['dose'] as Map)['requiresOnline'] == true)
                         Text('Kiểm soát đặc biệt, phải trực tuyến', style: theme.textTheme.bodySmall),
+                      if (receiptLabel(item['dose'] as Map, widget.accountId) case final receipt?)
+                        Text(receipt, style: theme.textTheme.bodySmall),
                       if (MedicationRoundRepository.lateResultId(item) != null)
                         TextButton(
                           onPressed: busy ? null : () => lateDose(item),

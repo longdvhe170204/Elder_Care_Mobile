@@ -1,3 +1,4 @@
+import '../../common/format/date_time.dart';
 import '../../common/widgets/status_pill.dart';
 
 /// Trạng thái liều (api-006 `DoseStatus`) → chữ và tông theo DESIGN.md 3.5, cùng chữ với web.
@@ -62,3 +63,15 @@ String doseLine(Map<String, dynamic> item) {
 }
 
 String _number(num value) => value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+
+/// Dòng người nhận thuốc của liều (Q-463): "Đã nhận: Bạn · 07:52" hoặc tên người khác; chưa nhận thì `null`.
+String? receiptLabel(Map<dynamic, dynamic> dose, int accountId) {
+  final by = dose['receivedBy'];
+  if (by == null) return null;
+  final who = (by as num).toInt() == accountId ? 'Bạn' : (dose['receivedByName'] as String? ?? 'tài khoản mã $by');
+  final at = dose['receivedAt'] as String?;
+  return 'Đã nhận: $who${at == null ? '' : ' · ${formatTime(DateTime.parse(at))}'}';
+}
+
+/// Liều chính mình đã Nhận thuốc (Q-463).
+bool receivedBy(Map<dynamic, dynamic> dose, int accountId) => dose['receivedBy'] != null && (dose['receivedBy'] as num).toInt() == accountId;

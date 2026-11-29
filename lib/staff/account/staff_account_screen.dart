@@ -152,6 +152,18 @@ class _StaffAccountScreenState extends State<StaffAccountScreen> {
                     iconColor: scheme.onSurfaceVariant,
                     onTap: _signingOut ? null : _openPassword,
                   ),
+                  // Tài khoản vừa là nhân viên vừa là người thân đổi cổng, không cần đăng nhập lại (Q-462)
+                  if (widget.session.user?.hasBothPortals == true) ...[
+                    const Divider(height: 1, indent: 13, endIndent: 13),
+                    _AccountRow(
+                      icon: 'sync',
+                      title: widget.session.user?.portal == AccountType.familyMember
+                          ? 'Chuyển sang nhân viên của viện'
+                          : 'Chuyển sang người thân',
+                      iconColor: scheme.secondary,
+                      onTap: _signingOut ? null : widget.session.switchPortal,
+                    ),
+                  ],
                 ],
               ),
             ),

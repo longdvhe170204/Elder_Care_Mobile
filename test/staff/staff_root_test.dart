@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/common/auth/secure_store.dart';
@@ -86,8 +88,12 @@ void main() {
 
   testWidgets('trangChu_coTienIch_vaTaiKhoanCoNutDangXuatCanGiua', (tester) async {
     await _pump(tester, ['AC-04']);
-    expect(find.text('Đồng bộ'), findsOneWidget);
-    expect(find.text('Chờ xem lại'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Mã đăng nhập'), 160);
+    expect(find.text('Tra cứu'), findsOneWidget);
+    expect(find.text('Phê duyệt'), findsOneWidget);
+    expect(find.text('Đồng bộ'), findsNothing);
+    expect(find.text('Chờ xem lại'), findsNothing);
+    expect(find.text('Mở khóa sớm'), findsNothing);
     expect(find.text('Phát thuốc'), findsNothing);
     expect(find.text('Đăng xuất'), findsNothing);
 
@@ -187,5 +193,42 @@ void main() {
     ], routes: (b) => b.on('GET', '/bed-readiness/beds', 403, {'detail': 'Không có quyền'}));
     await tester.scrollUntilVisible(find.text('Báo sự cố'), 160);
     expect(find.text('Giường'), findsNothing);
+  });
+
+  testWidgets('BR_M15_20_vaoTrangChuVaLamMoi_guiLaiBanGhiNgoaiTuyen', (tester) async {
+    final backend = FakeBackend()..on('GET', '/me', 200, user('STAFF'));
+    final store = MemoryStore();
+    await store.write(SessionController.tokenKey, 'session-1');
+    final staff = session(backend, store, FakeBiometric());
+    await staff.start();
+    final queue = memoryQueue(staff);
+    final accountId = staff.user!.accountId;
+    final key = await queue.enqueue(accountId: accountId, recordType: 'M04.CARE_TASK_RESULT', content: {'taskId': 8});
+    backend.on('POST', '/sync', 200, {
+      'results': [
+        {'idempotencyKey': key, 'result': 'ACCEPTED'},
+      ],
+    });
+    backend.down = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: StaffRoot(session: staff, queue: queue),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(backend.calls('POST', '/sync'), hasLength(1));
+    expect((await queue.unsynced(accountId)).single.idempotencyKey, key);
+
+    backend.down = false;
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+
+    final attempts = backend.calls('POST', '/sync');
+    expect(attempts, hasLength(2));
+    final records = (jsonDecode(attempts.last.body) as Map)['records'] as List;
+    expect((records.single as Map)['idempotencyKey'], key);
+    expect(await queue.unsynced(accountId), isEmpty);
   });
 }

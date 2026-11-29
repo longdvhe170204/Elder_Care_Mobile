@@ -1,17 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/auth/session_controller.dart';
 import '../common/notifications/push_coordinator.dart';
+import '../common/theme/app_theme.dart';
 import '../common/widgets/header_app_bar.dart';
+import '../staff/account/staff_account_screen.dart';
+import '../staff/shift_home/shift_home_screen.dart';
+import '../staff/staff_dashboard_style.dart';
+import '../staff/staff_navigation.dart' show StaffTab;
+import 'admissions/change_request_screen.dart';
+import 'admissions/contract_screen.dart';
+import 'admissions/ending_request_screen.dart';
+import 'belongings/family_belongings_screen.dart';
+import 'feedback/feedback_screen.dart';
 import 'notifications/family_inbox_screen.dart';
 import 'portal/family_selection.dart';
 import 'portal/family_tabs.dart';
+import 'profile/family_profile_screen.dart';
+import 'right_change_requests/right_change_requests_screen.dart';
 
-/// Gốc phần người thân (000 T007; 002 T047; Q-346, Q-305; spec docs/superpowers/specs/2026-11-20-role-based-navigation-
-/// design.md mục 6): thanh dưới cố định 5 tab Hôm nay · Lịch thăm · Chi phí · Thông báo · Thêm cho mọi người thân, kể cả
-/// khi thiếu quyền (tab thiếu quyền nói rõ lý do). Người thân của nhiều người cao tuổi chọn người ở đầu màn; mọi tab tính
-/// theo người đang chọn.
+/// Gốc phần người thân, cùng bố cục với app nhân viên (Figma "Trang chủ nhân viên · Điều hướng ba tab"): đầu màn tối có
+/// tên người dùng, ba tab Trang chủ · Thông báo · Tài khoản. Trang chủ là lưới ô lối vào tính theo người cao tuổi đang chọn;
+/// người thân của nhiều người cao tuổi chọn người ở đầu Trang chủ. Lối vào thiếu quyền vẫn hiện và nói rõ lý do khi mở.
 class FamilyRoot extends StatefulWidget {
   const FamilyRoot({super.key, required this.session, this.push});
 
@@ -23,19 +35,19 @@ class FamilyRoot extends StatefulWidget {
 }
 
 class _FamilyRootState extends State<FamilyRoot> {
-  int _index = 0;
+  StaffTab _tab = StaffTab.home;
   late final FamilySelection _selection = FamilySelection(widget.session.api)..addListener(_changed);
-
-  static const _inboxIndex = 3;
 
   @override
   void initState() {
     super.initState();
+    widget.push?.addListener(_onPush);
     _selection.load();
   }
 
   @override
   void dispose() {
+    widget.push?.removeListener(_onPush);
     _selection.dispose();
     super.dispose();
   }
@@ -44,20 +56,87 @@ class _FamilyRootState extends State<FamilyRoot> {
     if (mounted) setState(() {});
   }
 
-  static const _tabs = [
-    ('Hôm nay', LucideIcons.heartHandshake),
-    ('Lịch thăm', LucideIcons.calendarDays),
-    ('Chi phí', LucideIcons.wallet),
-    ('Thông báo', LucideIcons.bell),
-    ('Thêm', LucideIcons.ellipsis),
-  ];
+  /// Chạm vào thông báo đẩy khi đang ở tab khác thì mở hộp thông báo.
+  void _onPush() {
+    if (_tab != StaffTab.inbox && widget.push!.hasOpened) setState(() => _tab = StaffTab.inbox);
+  }
 
-  Widget _body(BuildContext context) {
-    if (_index == _inboxIndex) return FamilyInboxScreen(api: widget.session.api, push: widget.push);
+  String get _name {
+    final fullName = widget.session.user?.fullName?.trim() ?? '';
+    return fullName.isNotEmpty ? fullName : widget.session.username ?? 'Người thân';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tones = theme.extension<Tones>()!;
+    final extraTextHeight = (MediaQuery.textScalerOf(context).scale(16) - 16).clamp(0.0, double.infinity).toDouble();
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
+        toolbarHeight: 70 + extraTextHeight * 2,
+        backgroundColor: tones.header,
+        foregroundColor: tones.headerInkStrong,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        title: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: _tab == StaffTab.home
+              ? StaffIdentity(name: _name, role: 'Người thân', inHeader: true)
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _tab.label,
+                    style: theme.textTheme.headlineMedium?.copyWith(fontSize: 28, color: tones.headerInkStrong),
+                  ),
+                ),
+        ),
+      ),
+      body: KeyedSubtree(
+        key: ValueKey(_tab),
+        child: switch (_tab) {
+          StaffTab.home => _home(context),
+          StaffTab.inbox => FamilyInboxScreen(api: widget.session.api, push: widget.push),
+          StaffTab.account => StaffAccountScreen(session: widget.session, name: _name, role: 'Người thân'),
+        },
+      ),
+      bottomNavigationBar: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
+        child: NavigationBarTheme(
+          data: theme.navigationBarTheme.copyWith(
+            labelTextStyle: WidgetStatePropertyAll(theme.textTheme.labelMedium?.copyWith(color: tones.headerInkStrong)),
+            backgroundColor: tones.header,
+            indicatorColor: scheme.brightness == Brightness.light ? scheme.primary : scheme.secondaryContainer,
+          ),
+          child: NavigationBar(
+            height: 68,
+            selectedIndex: _tab.index,
+            onDestinationSelected: (index) => setState(() => _tab = StaffTab.values[index]),
+            destinations: [
+              for (final tab in StaffTab.values)
+                NavigationDestination(
+                  icon: StaffDashboardIcon(tab.icon, color: tones.headerInk),
+                  label: tab.label,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _home(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final residents = _selection.residents;
     if (_selection.error != null) {
-      return Padding(padding: const EdgeInsets.all(16), child: Text(_selection.error!, style: text.bodyMedium));
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(_selection.error!, style: text.bodyMedium),
+      );
     }
     if (residents == null) return const Center(child: CircularProgressIndicator());
     final current = _selection.current;
@@ -67,56 +146,190 @@ class _FamilyRootState extends State<FamilyRoot> {
         child: Text('Chưa có người cao tuổi nào có quan hệ Hiệu lực với tài khoản này.', style: text.bodyMedium),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (residents.length > 1)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              children: [
-                for (final r in residents)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(r.fullName),
-                      selected: r.id == current.id,
-                      onSelected: (_) => _selection.select(r.id),
-                    ),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: RefreshIndicator(
+          onRefresh: _selection.load,
+          child: ListView(
+            key: const PageStorageKey('family-home'),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              if (residents.length > 1) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final r in residents)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(r.fullName),
+                            selected: r.id == current.id,
+                            onSelected: (_) => _selection.select(r.id),
+                          ),
+                        ),
+                    ],
                   ),
+                ),
+                const SizedBox(height: 10),
               ],
-            ),
+              _ResidentCard(resident: current),
+              ..._sections(context, current),
+            ],
           ),
-        Expanded(
-          child: KeyedSubtree(key: ValueKey((_index, current.id)), child: _tab(current)),
         ),
-      ],
+      ),
     );
   }
 
-  Widget _tab(FamilyResident resident) {
+  List<Widget> _sections(BuildContext context, FamilyResident resident) {
     final api = widget.session.api;
-    return switch (_index) {
-      0 => FamilyTodayTab(api: api, resident: resident),
-      1 => FamilyVisitsTab(api: api, resident: resident),
-      2 => FamilyCostsTab(api: api, resident: resident),
-      _ => FamilyMoreTab(api: api, resident: resident, onSignOut: () => widget.session.signOut()),
-    };
+    final secondary = Theme.of(context).colorScheme.secondary;
+    ShortcutCard tile(String title, Widget icon, StaffShortcutTone tone, Widget Function() body, {String? subtitle}) =>
+        ShortcutCard(
+          shortcut: StaffShortcut(title, icon, tone, () => _open(title, body), subtitle: subtitle),
+          subtitle: subtitle,
+          onTap: () => _open(title, body),
+        );
+    final follow = [
+      tile(
+        'Hôm nay',
+        const Icon(LucideIcons.heartHandshake),
+        StaffShortcutTone.blue,
+        () => FamilyTodayTab(api: api, resident: resident),
+        subtitle: 'Lịch, bữa ăn, sức khỏe',
+      ),
+      tile(
+        'Lịch thăm',
+        StaffDashboardIcon('calendar', color: secondary),
+        StaffShortcutTone.violet,
+        () => FamilyVisitsTab(api: api, resident: resident),
+        subtitle: 'Đăng ký thăm',
+      ),
+      tile(
+        'Chi phí',
+        const Icon(LucideIcons.wallet),
+        StaffShortcutTone.green,
+        () => FamilyCostsTab(api: api, resident: resident),
+        subtitle: 'Số dư, bảng chi phí',
+      ),
+      if (resident.belongings)
+        tile(
+          'Đồ gửi',
+          const Icon(LucideIcons.package),
+          StaffShortcutTone.gold,
+          () => FamilyBelongingsScreen(api: api, residentId: resident.id),
+        ),
+    ];
+    final representative = [
+      tile(
+        'Yêu cầu chờ xác nhận',
+        const Icon(LucideIcons.clipboardCheck),
+        StaffShortcutTone.paleBlue,
+        () => RightChangeRequestsScreen(api: api),
+      ),
+      tile(
+        'Yêu cầu thay đổi dịch vụ',
+        const Icon(LucideIcons.arrowLeftRight),
+        StaffShortcutTone.paleViolet,
+        () => ChangeRequestScreen(api: api, residentId: resident.id),
+      ),
+      tile('Hợp đồng', const Icon(LucideIcons.fileText), StaffShortcutTone.paleGreen, () => ContractScreen(api: api)),
+      tile(
+        'Kết thúc lưu trú',
+        const Icon(LucideIcons.doorOpen),
+        StaffShortcutTone.paleGold,
+        () => EndingRequestScreen(api: api, residentId: resident.id),
+        subtitle: 'Gửi yêu cầu, theo dõi',
+      ),
+    ];
+    final tools = [
+      tile('Phản hồi', const Icon(LucideIcons.messageSquare), StaffShortcutTone.sky, () => FeedbackScreen(api: api)),
+      tile(
+        'Hồ sơ',
+        StaffDashboardIcon('people', color: secondary),
+        StaffShortcutTone.indigo,
+        () => FamilyProfileScreen(api: api),
+        subtitle: 'Người thân, người cao tuổi',
+      ),
+    ];
+    return [
+      const SizedBox(height: 16),
+      ShortcutSection(title: 'Theo dõi người thân', tiles: follow),
+      if (resident.representative) ...[
+        const SizedBox(height: 24),
+        ShortcutSection(title: 'Việc của người đại diện', tiles: representative),
+      ],
+      const SizedBox(height: 24),
+      ShortcutSection(title: 'Tiện ích', tiles: tools),
+    ];
   }
+
+  Future<void> _open(String title, Widget Function() body) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (context) => Scaffold(
+        appBar: headerAppBar(context, title: title),
+        body: body(),
+      ),
+    ),
+  );
+}
+
+/// Thẻ người cao tuổi đang chọn ở đầu Trang chủ.
+class _ResidentCard extends StatelessWidget {
+  const _ResidentCard({required this.resident});
+
+  final FamilyResident resident;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: headerAppBar(context, title: _tabs[_index].$1),
-      body: _body(context),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          for (final (label, icon) in _tabs) NavigationDestination(icon: Icon(icon), label: label),
-        ],
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return staffDashboardCard(
+      context,
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(resident.fullName, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Người cao tuổi bạn đang theo dõi',
+                      style: theme.textTheme.labelMedium?.copyWith(fontSize: 13, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              if (resident.representative) ...[
+                const SizedBox(width: 8),
+                DecoratedBox(
+                  decoration: ShapeDecoration(color: scheme.secondaryContainer, shape: const StadiumBorder()),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Text(
+                      'Người đại diện',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
+      radius: 14,
     );
   }
 }

@@ -10,7 +10,8 @@ import 'medication_round_repository.dart';
 
 /// Khung xác nhận liều (DESIGN.md `dose-sheet`): họ tên, dị ứng; mỗi liều một khối Đã dùng / Từ chối / Không thực
 /// hiện / Hoãn; Đã dùng có thời điểm dùng (điền sẵn giờ hiện tại), chỉ số đo trước khi dùng nếu đơn yêu cầu và phản
-/// ứng; Từ chối, Không thực hiện, Hoãn bắt buộc lý do (FR-021, BR-M07-26). Nút Nhận liều giữ liều 15 phút. Một nút lưu, mỗi liều lưu riêng. Trả số liều đã lưu và số liều đưa vào hàng đợi.
+/// ứng; Từ chối, Không thực hiện, Hoãn bắt buộc lý do (FR-021, BR-M07-26). Đã dùng, Từ chối cần Nhận thuốc trước (Q-463); người nhận
+/// Trả lại được kèm lý do. Một nút lưu, mỗi liều lưu riêng. Trả số liều đã lưu và số liều đưa vào hàng đợi.
 class DoseSheet extends StatefulWidget {
   const DoseSheet({
     super.key,
@@ -48,6 +49,9 @@ class _Draft {
   final TextEditingController reaction = TextEditingController();
   final TextEditingController reason = TextEditingController();
   final TextEditingController note = TextEditingController();
+  final TextEditingController returnReason = TextEditingController();
+  bool returning = false;
+  String? returnError;
   final Map<String, TextEditingController> measures;
   String? measureError;
   bool afterDisconnect = false;
@@ -59,7 +63,7 @@ class _Draft {
   String? key;
 
   void dispose() {
-    for (final c in [time, reaction, reason, note, ...measures.values]) {
+    for (final c in [time, reaction, reason, note, returnReason, ...measures.values]) {
       c.dispose();
     }
   }
@@ -118,6 +122,51 @@ class _DoseSheetState extends State<DoseSheet> {
     return {'reason': reason, if (note.isNotEmpty) 'note': note};
   }
 
+  /// Nhận thuốc các liều theo chỉ số (Q-463); mất mạng thì ghi trên máy, thuốc kiểm soát đặc biệt phải có mạng.
+  Future<void> receive(List<int> indexes) async {
+    setState(() => busy = true);
+    for (final i in indexes) {
+      final d = drafts[i];
+      try {
+        await widget.repository.receive(accountId: widget.accountId, item: widget.items[i], key: widget.newKey());
+        // Q-463: cho uống sau khi nhận, giờ dùng điền sẵn lấy lúc nhận thay cho lúc mở khung
+        d.time.text = formatDateTime(widget.clock());
+        d.error = null;
+      } on RequiresOnline {
+        d.error = 'Thuốc kiểm soát đặc biệt phải Nhận thuốc khi có mạng.';
+      } on ApiProblem catch (problem) {
+        d.error = problem.errorCode == 'DOSE_RECEIVED_BY_OTHER' ? 'Liều đã có Điều dưỡng khác nhận.' : problem.detail;
+      }
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  /// Trả lại thuốc đã nhận (Q-463): bắt buộc lý do, cần có mạng.
+  Future<void> giveBack(int i) async {
+    final d = drafts[i];
+    final reason = d.returnReason.text.trim();
+    if (reason.isEmpty) {
+      setState(() => d.returnError = 'Nhập lý do trả lại.');
+      return;
+    }
+    setState(() {
+      d.returnError = null;
+      busy = true;
+    });
+    try {
+      await widget.repository.returnDose(item: widget.items[i], reason: reason, key: widget.newKey());
+      d.returning = false;
+      d.returnReason.clear();
+      if (d.outcome == DoseOutcome.administered || d.outcome == DoseOutcome.refused) d.outcome = null;
+      d.error = null;
+    } on ApiProblem catch (problem) {
+      d.error = problem.detail;
+    } on ApiUnreachable {
+      d.error = 'Chưa gửi được. Trả lại thuốc cần có mạng.';
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
   Future<void> save() async {
     final chosen = [
       for (var i = 0; i < drafts.length; i++)
@@ -172,6 +221,11 @@ class _DoseSheetState extends State<DoseSheet> {
     }
   }
 
+  List<int> get _unreceived => [
+    for (var i = 0; i < drafts.length; i++)
+      if (!drafts[i].saved && (widget.items[i]['dose'] as Map)['receivedBy'] == null) i,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -188,6 +242,13 @@ class _DoseSheetState extends State<DoseSheet> {
             children: [
               Text(resident['fullName'] as String? ?? 'Người cao tuổi', style: theme.textTheme.titleLarge),
               if (allergies != null) ...[const SizedBox(height: 8), _AllergyNote(allergies.cast<String>())],
+              if (_unreceived.length > 1) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: busy ? null : () => receive(_unreceived),
+                  child: const Text('Nhận tất cả thuốc giờ này'),
+                ),
+              ],
               for (final (i, item) in widget.items.indexed) _block(context, item, drafts[i], i),
               const SizedBox(height: 16),
               FilledButton(
@@ -214,6 +275,10 @@ class _DoseSheetState extends State<DoseSheet> {
     final late = d.outcome == DoseOutcome.administered && at != null && at.isAfter(windowTo);
     final instruction = (item['prescription'] as Map)['instructionNote'] as String?;
     final enabled = !busy && !d.saved;
+    final receipt = receiptLabel(dose, widget.accountId);
+    final mine = receivedBy(dose, widget.accountId);
+    final locked = receipt != null && !mine;
+    final outcomes = mine ? DoseOutcome.values : [DoseOutcome.notAdministered, DoseOutcome.postponed];
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: DecoratedBox(
@@ -240,13 +305,41 @@ class _DoseSheetState extends State<DoseSheet> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text('Đã lưu: ${d.outcome!.label}', style: theme.textTheme.titleSmall),
                 )
-              else ...[
+              else if (locked) ...[
+                const SizedBox(height: 8),
+                Text(receipt, style: theme.textTheme.titleSmall),
+                Text('Liều đã có người khác nhận; chỉ người nhận ghi được kết quả.', style: theme.textTheme.bodySmall),
+              ] else ...[
+                const SizedBox(height: 8),
+                if (receipt == null)
+                  OutlinedButton(onPressed: enabled ? () => receive([index]) : null, child: const Text('Nhận thuốc'))
+                else ...[
+                  Row(
+                    children: [
+                      Expanded(child: Text(receipt, style: theme.textTheme.titleSmall)),
+                      if (!d.returning)
+                        TextButton(
+                          onPressed: enabled ? () => setState(() => d.returning = true) : null,
+                          child: const Text('Trả lại'),
+                        ),
+                    ],
+                  ),
+                  if (d.returning) ...[
+                    TextField(
+                      controller: d.returnReason,
+                      enabled: enabled,
+                      maxLength: 2000,
+                      decoration: InputDecoration(labelText: 'Lý do trả lại', errorText: d.returnError),
+                    ),
+                    OutlinedButton(onPressed: enabled ? () => giveBack(index) : null, child: const Text('Xác nhận trả lại')),
+                  ],
+                ],
                 const SizedBox(height: 8),
                 SegmentedButton<DoseOutcome>(
                   emptySelectionAllowed: true,
                   showSelectedIcon: false,
-                  segments: [for (final o in DoseOutcome.values) ButtonSegment(value: o, label: Text(o.label))],
-                  selected: {?d.outcome},
+                  segments: [for (final o in outcomes) ButtonSegment(value: o, label: Text(o.label))],
+                  selected: {if (d.outcome != null && outcomes.contains(d.outcome)) d.outcome!},
                   onSelectionChanged: enabled
                       ? (s) => setState(() {
                           d.outcome = s.isEmpty ? null : s.first;

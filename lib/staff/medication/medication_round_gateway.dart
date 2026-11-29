@@ -27,6 +27,12 @@ abstract interface class MedicationRoundGateway {
   Future<Map<String, dynamic>> resident(int id);
   Future<void> record(String doseKey, DoseOutcome outcome, Map<String, dynamic> body, String key);
 
+  /// Nhận thuốc của liều trước khi cho uống (Q-463, BR-M07-26).
+  Future<void> receive(String doseKey, String key);
+
+  /// Trả lại thuốc đã nhận, bắt buộc lý do (Q-463).
+  Future<void> returnDose(String doseKey, String reason, String key);
+
   /// Ghi "đã dùng muộn" cho liều Bỏ lỡ bằng bản đính chính của api-000 (Q-327, BR-M07-26).
   Future<void> correctLate(int resultId, DateTime administeredAt, String reason, String key);
   Future<List<Map<String, dynamic>>> pendingReviews();
@@ -61,6 +67,16 @@ class ApiMedicationRoundGateway implements MedicationRoundGateway {
   @override
   Future<void> record(String doseKey, DoseOutcome outcome, Map<String, dynamic> body, String key) async {
     await api.post('/medication-doses/$doseKey/${outcome.command}', body, headers: {'Idempotency-Key': key});
+  }
+
+  @override
+  Future<void> receive(String doseKey, String key) async {
+    await api.post('/medication-doses/$doseKey/receive', const {}, headers: {'Idempotency-Key': key});
+  }
+
+  @override
+  Future<void> returnDose(String doseKey, String reason, String key) async {
+    await api.post('/medication-doses/$doseKey/return', {'reason': reason}, headers: {'Idempotency-Key': key});
   }
 
   @override
