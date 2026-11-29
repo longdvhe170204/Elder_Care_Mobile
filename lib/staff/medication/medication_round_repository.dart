@@ -168,9 +168,45 @@ class MedicationRoundRepository {
           'adverseReaction': ?body['adverseReaction'],
           'note': ?body['note'],
           'measurements': ?body['measurements'],
+          'receivedAt': ?dose['receivedAt'],
         },
       );
       return RecordSaved.queued;
     }
+  }
+
+  /// Nhận thuốc (Q-463): có mạng thì gọi lệnh; mất mạng thì ghi giờ nhận trên máy, gửi kèm kết quả liều khi đồng bộ
+  /// (`receivedAt` của `M07.DOSE_RESULT`). Thuốc kiểm soát đặc biệt mất mạng thì [RequiresOnline].
+  Future<RecordSaved> receive({
+    required int accountId,
+    required Map<String, dynamic> item,
+    required String key,
+  }) async {
+    final dose = item['dose'] as Map;
+    final at = clock().toUtc();
+    try {
+      await gateway.receive(dose['doseKey'] as String, key);
+      _markReceived(dose, accountId, at);
+      return RecordSaved.online;
+    } on ApiUnreachable {
+      if (dose['requiresOnline'] == true) throw RequiresOnline();
+      _markReceived(dose, accountId, at);
+      return RecordSaved.queued;
+    }
+  }
+
+  /// Trả lại thuốc đã nhận (Q-463): chỉ trực tuyến, bắt buộc lý do.
+  Future<void> returnDose({required Map<String, dynamic> item, required String reason, required String key}) async {
+    final dose = item['dose'] as Map;
+    await gateway.returnDose(dose['doseKey'] as String, reason, key);
+    dose
+      ..remove('receivedBy')
+      ..remove('receivedByName')
+      ..remove('receivedAt');
+  }
+
+  static void _markReceived(Map<dynamic, dynamic> dose, int accountId, DateTime at) {
+    dose['receivedBy'] = accountId;
+    dose['receivedAt'] = at.toIso8601String();
   }
 }

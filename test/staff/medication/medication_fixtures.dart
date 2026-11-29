@@ -8,16 +8,18 @@ import 'package:mobile/staff/medication/medication_round_repository.dart';
 import '../../support/fake_backend.dart';
 
 /// Dữ liệu minh họa theo hình dạng api-006 `Dose`, `Prescription`, `Medication` và api-001 `Profile` (họ tên hư cấu,
-/// DESIGN.md 8). Liều 10 nguồn viện Đến giờ; liều 11 thuốc kiểm soát đặc biệt Trễ; liều 12 Chưa đến giờ.
+/// DESIGN.md 8). Liều 10 nguồn viện Đến giờ; liều 11 thuốc kiểm soát đặc biệt Trễ; liều 12 Chưa đến giờ. Liều 10, 11 đã được
+/// tài khoản 7 Nhận thuốc lúc 07:52 (Q-463).
 void serveRound(FakeBackend backend) {
   backend.on('GET', '/medication-doses/rounds', 200, [
-    dose('10-202611050800', prescriptionId: 10, status: 'DUE', scheduled: '2026-11-05T01:00:00Z'),
+    dose('10-202611050800', prescriptionId: 10, status: 'DUE', scheduled: '2026-11-05T01:00:00Z', receivedBy: 7),
     dose(
       '11-202611050730',
       prescriptionId: 11,
       status: 'LATE',
       scheduled: '2026-11-05T00:30:00Z',
       requiresOnline: true,
+      receivedBy: 7,
     ),
     dose('10-202611051200', prescriptionId: 10, status: 'UPCOMING', scheduled: '2026-11-05T05:00:00Z'),
   ]);
@@ -63,6 +65,8 @@ Map<String, dynamic> dose(
   required String status,
   required String scheduled,
   bool requiresOnline = false,
+  int? receivedBy,
+  String? receivedByName,
 }) {
   final at = DateTime.parse(scheduled);
   return {
@@ -76,6 +80,11 @@ Map<String, dynamic> dose(
     'requiresOnline': requiresOnline,
     'medicationSource': 'FACILITY',
     'floorShared': false,
+    if (receivedBy != null) ...{
+      'receivedBy': receivedBy,
+      'receivedByName': ?receivedByName,
+      'receivedAt': '2026-11-05T00:52:00Z',
+    },
   };
 }
 

@@ -261,6 +261,8 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                       ),
                       if ((item['dose'] as Map)['requiresOnline'] == true)
                         Text('Kiểm soát đặc biệt, phải trực tuyến', style: theme.textTheme.bodySmall),
+                      if (receiptLabel(item['dose'] as Map, widget.accountId) case final receipt?)
+                        Text(receipt, style: theme.textTheme.bodySmall),
                       if (MedicationRoundRepository.lateResultId(item) != null)
                         TextButton(
                           onPressed: busy ? null : () => lateDose(item),

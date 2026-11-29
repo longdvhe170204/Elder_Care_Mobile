@@ -97,8 +97,40 @@ void main() {
       'resultType': 'ADMINISTERED',
       'administeredAt': '2026-11-05T08:05:00+07:00',
       'note': 'Uống hết',
+      'receivedAt': '2026-11-05T00:52:00Z',
     });
     expect((await f.repository.load(7)).queued, {'10-202611050800': 'ADMINISTERED'});
+  });
+
+  test('Q_463_nhanKhiMatMang_roiGhiDaDung_noiDungCoReceivedAt', () async {
+    f.backend.on('GET', '/medication-doses/rounds', 200, [
+      dose('10-202611050800', prescriptionId: 10, status: 'DUE', scheduled: '2026-11-05T01:00:00Z'),
+    ]);
+    final load = await f.repository.load(7);
+    final item = itemOf(load, '10-202611050800');
+    f.backend.down = true;
+
+    expect(await f.repository.receive(accountId: 7, item: item, key: 'r1'), RecordSaved.queued);
+    await f.repository.record(
+      accountId: 7,
+      item: item,
+      outcome: DoseOutcome.administered,
+      body: {'administeredAt': '2026-11-05T08:05:00+07:00', 'basis': 'REGULAR'},
+      key: 'k1',
+    );
+
+    final content = jsonDecode((await f.queue.unsynced(7)).single.content) as Map;
+    expect(content['receivedAt'], '2026-11-05T01:05:00.000Z');
+  });
+
+  test('Q_463_thuocKiemSoatDacBiet_nhanKhiMatMang_baoCanMang', () async {
+    final load = await f.repository.load(7);
+    f.backend.down = true;
+
+    await expectLater(
+      f.repository.receive(accountId: 7, item: itemOf(load, '11-202611050730'), key: 'r2'),
+      throwsA(isA<RequiresOnline>()),
+    );
   });
 
   test('BR_M07_20_thuocKiemSoatDacBiet_matMang_khongVaoHangDoi', () async {
