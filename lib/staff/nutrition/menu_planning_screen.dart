@@ -809,10 +809,17 @@ class _PlanningScreenState extends State<_PlanningScreen> {
     final text = Theme.of(context).textTheme;
     final rows = _rows;
     return Scaffold(
-      appBar: AppBar(title: Text('Số suất và dị ứng tuần ${_dmy(_date(widget.menu['weekStart'] as String))}')),
+      appBar: AppBar(title: const Text('Số suất và dị ứng')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Tuần ${_dmy(_date(widget.menu['weekStart'] as String))}. Số dự kiến, không tên, phòng, tầng.',
+              style: text.bodySmall,
+            ),
+          ),
           if (_error != null)
             Text(_error!, style: text.bodyMedium)
           else if (rows == null)
