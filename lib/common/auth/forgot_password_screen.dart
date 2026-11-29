@@ -6,9 +6,10 @@ import '../api/problem_message.dart';
 import 'auth_layout.dart';
 
 /// Tự đặt lại mật khẩu (002 T105; US3 #12 → #14; FR-052a, BR-M15-25; api-002 `/auth/password-reset/*`): nhập số điện
-/// thoại đã đăng ký (sửa 2026-11-29, trước đó nhập tên đăng nhập), nhận mã 6 chữ số qua tin nhắn tới số đó, nhập mã và
-/// mật khẩu mới. Máy chủ trả như nhau dù số có khớp tài khoản hay không, nên màn không nói mã đã được gửi hay chưa. Đặt
-/// xong thì đóng màn, trả `true` cho màn đăng nhập.
+/// thoại đã đăng ký (sửa 2026-11-29, trước đó nhập tên đăng nhập), nhận mã 6 chữ số qua tin nhắn tới số đó. Ba bước
+/// (2026-11-29, chủ dự án yêu cầu): số điện thoại → mã, máy chủ kiểm ngay (`/verify`) → mật khẩu mới (`/confirm` kiểm lại
+/// mã). Máy chủ trả như nhau dù số có khớp tài khoản hay không, nên màn không nói mã đã được gửi hay chưa. Đặt xong thì
+/// đóng màn, trả `true` cho màn đăng nhập.
 ///
 /// Bố cục theo Figma "Quên mật khẩu · Mobile" (94:259) trên khung chung [AuthLayout]: tiêu đề, một ô "Số điện thoại", nút
 /// "Xác nhận" 176, liên kết "Quay lại trang đăng nhập" căn phải. Bước nhập mã chưa có mẫu, dùng cùng khung và tỷ lệ.
@@ -31,7 +32,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _code = TextEditingController();
   final _next = TextEditingController();
   final _again = TextEditingController();
-  bool _codeStep = false;
+
+  /// 0: số điện thoại, 1: mã, 2: mật khẩu mới.
+  int _step = 0;
   bool _busy = false;
   String? _error;
 
@@ -65,13 +68,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
     await _run(() async {
       await widget.api.post('/auth/password-reset/request', {'phoneNumber': _phone.text.trim()});
-      if (mounted) setState(() => _codeStep = true);
+      if (mounted) setState(() => _step = 1);
+    });
+  }
+
+  Future<void> _verify() async {
+    if (_code.text.trim().isEmpty) {
+      setState(() => _error = 'Nhập mã trong tin nhắn');
+      return;
+    }
+    await _run(() async {
+      await widget.api.post('/auth/password-reset/verify', {
+        'phoneNumber': _phone.text.trim(),
+        'code': _code.text.trim(),
+      });
+      if (mounted) setState(() => _step = 2);
     });
   }
 
   Future<void> _confirm() async {
-    if (_code.text.trim().isEmpty || _next.text.isEmpty) {
-      setState(() => _error = 'Nhập mã trong tin nhắn và mật khẩu mới');
+    if (_next.text.isEmpty) {
+      setState(() => _error = 'Nhập mật khẩu mới');
       return;
     }
     if (_next.text != _again.text) {
@@ -119,7 +136,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final theme = Theme.of(context);
     return AuthLayout(
       children: [
-        if (!_codeStep) ...[
+        if (_step == 0) ...[
           const AuthTitle('Quên mật khẩu'),
           const SizedBox(height: 24),
           _field(
@@ -132,8 +149,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             autofill: const [AutofillHints.telephoneNumber],
             action: TextInputAction.done,
           ),
-        ] else ...[
-          const AuthTitle('Nhập mã và mật khẩu mới'),
+        ] else if (_step == 1) ...[
+          const AuthTitle('Nhập mã xác nhận'),
           const SizedBox(height: 12),
           Text(
             'Nếu số điện thoại đã đăng ký với viện, mã gồm 6 chữ số đã được gửi tới số đó. Không nhận được mã thì liên '
@@ -142,21 +159,23 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 24),
+          _field(
+            'Mã trong tin nhắn',
+            ForgotPasswordScreen.codeKey,
+            _code,
+            'Nhập mã gồm 6 chữ số',
+            LucideIcons.messageSquare,
+            keyboard: TextInputType.number,
+            autofill: const [AutofillHints.oneTimeCode],
+            action: TextInputAction.done,
+          ),
+        ] else ...[
+          const AuthTitle('Đặt mật khẩu mới'),
+          const SizedBox(height: 24),
           AutofillGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _field(
-                  'Mã trong tin nhắn',
-                  ForgotPasswordScreen.codeKey,
-                  _code,
-                  'Nhập mã gồm các chữ số',
-                  LucideIcons.messageSquare,
-                  keyboard: TextInputType.number,
-                  autofill: const [AutofillHints.oneTimeCode],
-                  action: TextInputAction.next,
-                ),
-                const SizedBox(height: 16),
                 _field(
                   'Mật khẩu mới',
                   ForgotPasswordScreen.newPasswordKey,
@@ -185,11 +204,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         if (_error != null) ...[const SizedBox(height: 12), AuthMessage(_error!, error: true)],
         const SizedBox(height: 24),
         AuthPrimaryButton(
-          label: _codeStep ? 'Đặt mật khẩu mới' : 'Xác nhận',
-          width: _codeStep ? 216 : 176,
+          label: _step == 2 ? 'Đặt mật khẩu mới' : 'Xác nhận',
+          width: _step == 2 ? 216 : 176,
           busy: _busy,
           busyLabel: 'Đang gửi',
-          onPressed: _codeStep ? _confirm : _request,
+          onPressed: switch (_step) {
+            0 => _request,
+            1 => _verify,
+            _ => _confirm,
+          },
         ),
         const SizedBox(height: 4),
         AuthLink(label: 'Quay lại trang đăng nhập', onPressed: () => Navigator.of(context).pop()),
