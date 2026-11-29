@@ -64,6 +64,7 @@ class _StaffRootState extends State<StaffRoot> {
   StaffTab _tab = StaffTab.home;
   int _urgent = 0;
   bool _urgentBand = false;
+  bool _urgentDialogOpen = false;
   Future<void>? _syncing;
 
   /// Quyền hiện hành dạng `CHUC_NANG:THAO_TAC` từ `/me/permissions`; chưa tải được thì rỗng, mục theo quyền không hiện.
@@ -153,6 +154,7 @@ class _StaffRootState extends State<StaffRoot> {
   void _onPush() {
     final push = widget.push!;
     final urgent = push.takeUrgent();
+    if (urgent) unawaited(_showUrgentDialog());
     if (_tab == StaffTab.inbox) return;
     if (push.hasOpened) {
       _selectTab(StaffTab.inbox);
@@ -160,6 +162,50 @@ class _StaffRootState extends State<StaffRoot> {
     }
     if (urgent) setState(() => _urgentBand = true);
     _refreshUrgent();
+  }
+
+  /// Thông báo Khẩn cấp (gồm SOS của người cao tuổi) tới khi app đang mở: hộp thoại giữa màn hình để nhân viên thấy ngay.
+  Future<void> _showUrgentDialog() async {
+    if (_urgentDialogOpen || !mounted) return;
+    _urgentDialogOpen = true;
+    var title = 'Có thông báo khẩn cấp mới';
+    try {
+      final page = await NotificationApi(
+        _session.api,
+      ).page(filter: const NotificationFilter(level: 'URGENT', unread: true));
+      final first = page.items.firstOrNull;
+      if (first != null && first['title'] is String) title = first['title'] as String;
+    } on Exception {
+      // Không tải được nội dung: vẫn hiện hộp thoại với câu chung
+    }
+    if (!mounted) {
+      _urgentDialogOpen = false;
+      return;
+    }
+    unawaited(HapticFeedback.heavyImpact());
+    final open = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        final theme = Theme.of(context);
+        return AlertDialog(
+          icon: Icon(LucideIcons.siren, size: 48, color: theme.colorScheme.error),
+          title: Text(
+            'KHẨN CẤP',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+          content: Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Để sau')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Xem ngay')),
+          ],
+        );
+      },
+    );
+    _urgentDialogOpen = false;
+    if (open == true && mounted) _selectTab(StaffTab.inbox);
   }
 
   Future<void> _refreshUrgent() async {

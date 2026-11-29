@@ -417,6 +417,8 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
                         : 'Chưa chọn nơi',
                     style: text.titleMedium?.copyWith(color: onColor),
                   ),
+                if (pressed && a['placeNote'] != null)
+                  Text('Vị trí: ${a['placeNote']}', style: text.titleMedium?.copyWith(color: onColor)),
                 if (a['eventType'] != null)
                   Text(
                     assistEvents.where((e) => e.$1 == a['eventType']).map((e) => e.$2).firstOrNull ??

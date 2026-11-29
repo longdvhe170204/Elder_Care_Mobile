@@ -91,10 +91,8 @@ String _uuid() {
 
 Future<void> _call(String number) => launchUrl(Uri(scheme: 'tel', path: number));
 
-/// Số giây đếm ngược trước khi gửi; người cao tuổi tay run cần thời gian hủy (Android Emergency SOS cũng dùng 5 giây).
-const _countdownSeconds = 5;
-
-/// Nút ở đáy màn đầu: rộng hết màn, cao 72, nền đỏ chữ trắng (DESIGN.md 15.6, chỗ duy nhất đỏ là màu nền).
+/// Nút nhỏ ở góc trên bên phải màn đầu, xa chỗ ngón cái hay chạm (tránh bấm nhầm). Chạm mở màn SOS đỏ; chưa gửi gì cho đến
+/// khi chạm nút to trên màn đó.
 class SosButton extends StatelessWidget {
   const SosButton({super.key, required this.api, required this.store, this.location});
 
@@ -105,83 +103,52 @@ class SosButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return SafeArea(
-      minimum: const EdgeInsets.all(16),
-      child: Semantics(
-        button: true,
-        label: 'Gọi người giúp. Chạm để gửi, có năm giây để hủy.',
-        excludeSemantics: true,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 72),
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.error,
-              foregroundColor: colors.onError,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-            ),
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) =>
-                    _CountdownScreen(api: api, store: store, location: location ?? const GeolocatorLocationSource()),
-              ),
-            ),
-            icon: const Icon(LucideIcons.siren),
-            label: const Text('Gọi người giúp'),
+    return Semantics(
+      button: true,
+      label: 'Gọi người giúp. Chạm để mở màn gọi, chưa gửi ngay.',
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: colors.error,
+            foregroundColor: colors.onError,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            minimumSize: const Size(56, 56),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
           ),
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  _SosScreen(api: api, store: store, location: location ?? const GeolocatorLocationSource()),
+            ),
+          ),
+          icon: const Icon(LucideIcons.siren),
+          label: const Text('SOS'),
         ),
       ),
     );
   }
 }
 
-/// Đếm ngược 3 giây, nút Hủy lớn; chạm "Gọi ngay" thì gửi ngay (Q-372).
-class _CountdownScreen extends StatefulWidget {
-  const _CountdownScreen({required this.api, required this.store, required this.location});
+/// Màn SOS toàn đỏ: một nút trắng rất to, chạm là gửi ngay; "Bấm nhầm" ở dưới, nhỏ hơn nhiều (Q-372).
+class _SosScreen extends StatefulWidget {
+  const _SosScreen({required this.api, required this.store, required this.location});
 
   final ApiClient api;
   final SecureStore store;
   final SosLocationSource location;
 
   @override
-  State<_CountdownScreen> createState() => _CountdownScreenState();
+  State<_SosScreen> createState() => _SosScreenState();
 }
 
-class _CountdownScreenState extends State<_CountdownScreen> {
-  int _left = _countdownSeconds;
-  bool _cancelled = false;
+class _SosScreenState extends State<_SosScreen> {
   bool _sending = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_left <= 1) {
-        HapticFeedback.lightImpact();
-        _send();
-      } else {
-        setState(() => _left--);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _cancel() {
-    _timer?.cancel();
-    setState(() => _cancelled = true);
-    _timer = Timer(const Duration(seconds: 3), () {
-      if (mounted) Navigator.of(context).pop();
-    });
-  }
 
   Future<void> _send() async {
-    if (_sending || _cancelled) return;
-    _timer?.cancel();
+    if (_sending) return;
+    unawaited(HapticFeedback.heavyImpact());
     setState(() => _sending = true);
     final saved = await widget.store.read(sosFacilityPhoneKey);
     final token = await widget.store.read(SessionController.deviceTokenKey);
@@ -233,47 +200,76 @@ class _CountdownScreenState extends State<_CountdownScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              if (_cancelled)
+    const red = Color(0xFFC62828);
+    // Chữ phóng to quá thì nút tròn bị ép nhỏ; giới hạn 1,3 lần để nút luôn to và chạm được (chữ đã lớn sẵn)
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(textScaler: media.textScaler.clamp(maxScaleFactor: 1.3)),
+      child: Scaffold(
+        backgroundColor: red,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Semantics(
-                  liveRegion: true,
-                  child: Text('Đã hủy, chưa gửi.', style: text.headlineMedium, textAlign: TextAlign.center),
-                )
-              else ...[
-                Semantics(
+                  header: true,
                   liveRegion: true,
                   child: Text(
-                    'Đang gọi người giúp sau $_left…',
-                    style: text.headlineMedium,
+                    _sending ? 'Đang gửi…' : 'Chạm nút trắng để gọi nhân viên',
+                    style: text.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
                     textAlign: TextAlign.center,
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text('$_left', style: text.displayLarge, textAlign: TextAlign.center),
-              ],
-              if (!_cancelled) ...[
-                const SizedBox(height: 8),
-                Text('Chạm Hủy nếu bấm nhầm', style: text.titleMedium, textAlign: TextAlign.center),
-              ],
-              const Spacer(),
-              // Một nút duy nhất và to: bấm nhầm thì chỉ có việc hủy; không nhấn nút nào thì hết giờ tự gửi.
-              if (!_cancelled)
-                SizedBox(
-                  height: 96,
-                  child: FilledButton.icon(
-                    onPressed: _sending ? null : _cancel,
-                    icon: const Icon(LucideIcons.x, size: 32),
-                    label: const Text('Hủy'),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: 'Gọi người giúp. Chạm để gửi ngay.',
+                    excludeSemantics: true,
+                    child: Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _sending ? null : _send,
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(LucideIcons.siren, size: 96, color: red),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'GỌI NGƯỜI GIÚP',
+                                    style: text.displaySmall?.copyWith(color: red, fontWeight: FontWeight.w800),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-            ],
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white, width: 2),
+                    minimumSize: const Size.fromHeight(56),
+                  ),
+                  onPressed: _sending ? null : () => Navigator.of(context).pop(),
+                  child: const Text('Bấm nhầm, quay lại'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -310,7 +306,11 @@ class _StatusScreenState extends State<_StatusScreen> {
   Timer? _poll;
   Timer? _locationTimer;
   String? _chosenPlace;
+  ({String code, String label})? _pickedPlace;
+  String? _floor;
+  final _noteController = TextEditingController();
   bool _stopLocation = false;
+  bool _locationStarted = false;
 
   Map<String, String> get _headers => {'X-Device-Token': widget.token};
 
@@ -325,6 +325,7 @@ class _StatusScreenState extends State<_StatusScreen> {
   void dispose() {
     _poll?.cancel();
     _locationTimer?.cancel();
+    _noteController.dispose();
     super.dispose();
   }
 
@@ -333,14 +334,21 @@ class _StatusScreenState extends State<_StatusScreen> {
       final body = await widget.api.requestJson('GET', '/sos/current', headers: _headers);
       if (!mounted || body is! Map<String, dynamic>) return;
       setState(() => _status = body);
-      if (body['sendLocation'] != true) _locationTimer?.cancel();
+      if (body['sendLocation'] != true) {
+        _locationTimer?.cancel();
+        _locationStarted = false;
+      } else {
+        // Backend bật gửi vị trí sau lần đầu: bắt đầu gửi
+        unawaited(_startLocation());
+      }
     } on Exception {
       // Mất kết nối giữa chừng: giữ trạng thái cuối, lần sau hỏi lại
     }
   }
 
   Future<void> _startLocation() async {
-    if (_status['sendLocation'] != true) return;
+    if (_status['sendLocation'] != true || _locationStarted || _stopLocation) return;
+    _locationStarted = true;
     _locationGranted ??= await widget.location.requestPermission();
     if (_locationGranted != true || !mounted) return;
     await _sendLocation();
@@ -365,10 +373,20 @@ class _StatusScreenState extends State<_StatusScreen> {
     }
   }
 
-  Future<void> _choosePlace(String place, String label) async {
-    setState(() => _chosenPlace = label);
+  /// Bước 2 sau khi chọn nơi: tầng và ghi chú (không bắt buộc), gửi một lần cùng nơi đã chọn.
+  Future<void> _submitPlace() async {
+    final picked = _pickedPlace;
+    if (picked == null) return;
+    final extra = _noteController.text.trim();
+    final note = [?_floor, if (extra.isNotEmpty) extra].join(', ');
+    setState(() => _chosenPlace = note.isEmpty ? picked.label : '${picked.label}, $note');
     try {
-      await widget.api.requestJson('POST', '/sos/$_pressId/place', body: {'place': place}, headers: _headers);
+      await widget.api.requestJson(
+        'POST',
+        '/sos/$_pressId/place',
+        body: {'place': picked.code, if (note.isNotEmpty) 'note': note},
+        headers: _headers,
+      );
     } on Exception {
       // Không bắt buộc (007 FR-047f): không gửi được thì thôi
     }
@@ -403,7 +421,27 @@ class _StatusScreenState extends State<_StatusScreen> {
               ),
             ),
             const SizedBox(height: 32),
-            if (_chosenPlace == null) ...[
+            if (_chosenPlace == null && _pickedPlace != null) ...[
+              Text('Ở ${_pickedPlace!.label}. Tầng mấy?', style: text.titleLarge),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final f in const ['Tầng 1', 'Tầng 2', 'Tầng 3', 'Tầng 4'])
+                    ChoiceChip(label: Text(f), selected: _floor == f, onSelected: (_) => setState(() => _floor = f)),
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _noteController,
+                maxLength: 100,
+                decoration: const InputDecoration(labelText: 'Ghi thêm nếu muốn (ví dụ: phòng 204)'),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _submitPlace, child: Text(_floor == null ? 'Gửi, không ghi tầng' : 'Gửi vị trí')),
+              const SizedBox(height: 24),
+            ] else if (_chosenPlace == null) ...[
               Text('Bạn đang ở đâu?', style: text.titleLarge),
               const SizedBox(height: 12),
               // Hai cột, hình trên chữ dưới; chiều cao theo nội dung (IntrinsicHeight) để chữ phóng 200% không bị tràn, và
@@ -421,7 +459,7 @@ class _StatusScreenState extends State<_StatusScreen> {
                               minimumSize: const Size(56, 96),
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                             ),
-                            onPressed: () => _choosePlace(p.$1, p.$2),
+                            onPressed: () => setState(() => _pickedPlace = (code: p.$1, label: p.$2)),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [

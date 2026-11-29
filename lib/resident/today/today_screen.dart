@@ -284,18 +284,31 @@ class _TodayScreenState extends State<TodayScreen> {
                 bottom: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Semantics(
-                        header: true,
-                        child: Text('Hôm nay', style: text.headlineMedium?.copyWith(color: tones.headerInkStrong)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Hôm nay',
+                                style: text.headlineMedium?.copyWith(color: tones.headerInkStrong),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _todayDate(widget.now ?? DateTime.now()),
+                              style: text.bodySmall?.copyWith(color: tones.headerInk),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _todayDate(widget.now ?? DateTime.now()),
-                        style: text.bodySmall?.copyWith(color: tones.headerInk),
-                      ),
+                      const SizedBox(width: 12),
+                      // Góc trên bên phải, xa chỗ ngón cái hay chạm, để cụ đỡ bấm nhầm
+                      SosButton(api: api, store: _store),
                     ],
                   ),
                 ),
@@ -362,7 +375,6 @@ class _TodayScreenState extends State<TodayScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: SosButton(api: api, store: _store),
     );
     // Giới thiệu lần đầu cần kho trên máy; không có kho (màn dựng riêng trong test cũ) thì không chặn
     return widget.store == null ? screen : SosIntroGate(store: widget.store!, child: screen);

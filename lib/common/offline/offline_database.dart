@@ -38,7 +38,13 @@ class OfflineDatabase extends _$OfflineDatabase {
   OfflineDatabase(super.executor);
 
   /// Cơ sở dữ liệu trên máy (SQLite qua `drift_flutter`).
-  factory OfflineDatabase.onDevice() => OfflineDatabase(driftDatabase(name: 'offline_queue'));
+  factory OfflineDatabase.onDevice() => OfflineDatabase(
+    driftDatabase(
+      name: 'offline_queue',
+      // Chạy thử trên Chrome: cần web/sqlite3.wasm và web/drift_worker.js (máy thật không dùng tới)
+      web: DriftWebOptions(sqlite3Wasm: Uri.parse('sqlite3.wasm'), driftWorker: Uri.parse('drift_worker.js')),
+    ),
+  );
 
   @override
   int get schemaVersion => 1;

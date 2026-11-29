@@ -86,6 +86,10 @@ void main() {
     await toOtherTab(tester);
 
     await arrive(tester, 'URGENT');
+    // Hộp thoại giữa màn hình để nhân viên thấy ngay; "Để sau" thì còn dải báo ở đầu màn
+    expect(find.text('KHẨN CẤP'), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
     expect(find.text('Có thông báo khẩn cấp mới'), findsOneWidget);
 
     await tapButton(tester, 'Mở hộp thông báo');
@@ -114,6 +118,9 @@ void main() {
     );
 
     await arrive(tester, 'URGENT');
+    expect(find.text('KHẨN CẤP'), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Có thông báo khẩn cấp mới'), findsNothing);
     expect(find.text('Sự cố vừa tới'), findsOneWidget);
