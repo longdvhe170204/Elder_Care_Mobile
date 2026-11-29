@@ -22,7 +22,6 @@ import 'beds/beds_screen.dart';
 import 'care_tasks/care_api_gateways.dart';
 import 'care_tasks/care_tasks_home_screen.dart';
 import 'care_tasks/day_care_attendance_screen.dart';
-import 'early_unlock/early_unlock_screen.dart';
 import 'handover/handover_cache.dart';
 import 'handover/handover_screen.dart';
 import 'incidents/incidents_screen.dart';
@@ -38,7 +37,6 @@ import 'notifications/staff_inbox_screen.dart';
 import 'nutrition/family_food_screen.dart';
 import 'nutrition/meal_slip_screen.dart';
 import 'nutrition/shared_menu_screen.dart';
-import 'pending_review/pending_review_screen.dart';
 import 'resident_login_qr/resident_login_qr_screen.dart';
 import 'residents/resident_lookup_screen.dart';
 import 'shift_home/shift_home_screen.dart';
@@ -47,7 +45,6 @@ import 'shifts/assignments_screen.dart';
 import 'shifts/my_shifts_screen.dart';
 import 'staff_dashboard_style.dart';
 import 'staff_navigation.dart';
-import 'sync_results/sync_results_screen.dart';
 
 /// Ba tab của app nhân viên. Các lối vào nghiệp vụ trên Trang chủ lọc theo vai trò và quyền.
 class StaffRoot extends StatefulWidget {
@@ -67,7 +64,7 @@ class _StaffRootState extends State<StaffRoot> {
   StaffTab _tab = StaffTab.home;
   int _urgent = 0;
   bool _urgentBand = false;
-  int _unsynced = 0;
+  Future<void>? _syncing;
 
   /// Quyền hiện hành dạng `CHUC_NANG:THAO_TAC` từ `/me/permissions`; chưa tải được thì rỗng, mục theo quyền không hiện.
   Set<String> _grants = const {};
@@ -89,7 +86,7 @@ class _StaffRootState extends State<StaffRoot> {
     super.initState();
     widget.push?.addListener(_onPush);
     unawaited(_loadPermissions());
-    unawaited(_loadUnsynced());
+    if (_nav.primary != null) unawaited(_retryOfflineRecords());
     // Thông báo không còn là tab mở mặc định: tải số Khẩn cấp chưa xác nhận cho huy hiệu ngay khi vào (009 T022).
     unawaited(_refreshUrgent());
   }
@@ -125,14 +122,20 @@ class _StaffRootState extends State<StaffRoot> {
     }
   }
 
-  Future<void> _loadUnsynced() async {
-    final accountId = _session.user?.accountId;
-    if (accountId == null) return;
+  Future<void> _retryOfflineRecords() => _syncing ??= _syncOfflineRecords().whenComplete(() => _syncing = null);
+
+  Future<void> _syncOfflineRecords() async {
+    final token = _session.api.token;
     try {
-      final count = (await widget.queue.unsynced(accountId)).length;
-      if (mounted) setState(() => _unsynced = count);
+      final report = await widget.queue.sync(_accountId);
+      if (mounted && report.sessionEnded && _session.api.token == token) {
+        await _session.signOut(
+          notice: 'Tài khoản không còn hoạt động nên phiên đã kết thúc. Liên hệ Quản lý viện.',
+          callBackend: false,
+        );
+      }
     } on Object {
-      // Không đọc được hàng đợi thì không hiện số.
+      // Bản ghi chưa có kết quả vẫn ở trên máy để thử lại lần sau.
     }
   }
 
@@ -177,11 +180,10 @@ class _StaffRootState extends State<StaffRoot> {
       _tab = tab;
       if (tab == StaffTab.inbox) _urgentBand = false;
     });
-    if (tab == StaffTab.home) unawaited(_loadUnsynced());
   }
 
   Future<void> _refreshDashboard() async {
-    await Future.wait([_loadPermissions(), _loadUnsynced(), _refreshUrgent()]);
+    await Future.wait([_loadPermissions(), _retryOfflineRecords(), _refreshUrgent()]);
   }
 
   int get _accountId => _session.user!.accountId;
@@ -264,24 +266,6 @@ class _StaffRootState extends State<StaffRoot> {
         LucideIcons.qrCode,
         () => ResidentLoginQrScreen(api: api),
       ),
-      StaffFeature.syncResults => (
-        'Đồng bộ',
-        _unsynced > 0 ? '$_unsynced bản ghi chưa đồng bộ' : 'Bản ghi trên thiết bị',
-        LucideIcons.refreshCw,
-        () => SyncResultsScreen(queue: widget.queue, session: _session),
-      ),
-      StaffFeature.pendingReview => (
-        'Chờ xem lại',
-        'Bản ghi cần xem lại',
-        LucideIcons.listChecks,
-        () => PendingReviewScreen(api: api),
-      ),
-      StaffFeature.earlyUnlock => (
-        'Mở khóa sớm',
-        'Tài khoản đang khóa tạm',
-        LucideIcons.lockOpen,
-        () => EarlyUnlockScreen(api: api),
-      ),
     };
   }
 
@@ -296,7 +280,6 @@ class _StaffRootState extends State<StaffRoot> {
               ),
       ),
     );
-    if (mounted) await _loadUnsynced();
   }
 
   StaffShortcut _shortcut(
@@ -319,17 +302,11 @@ class _StaffRootState extends State<StaffRoot> {
 
   StaffShortcut _featureShortcut(StaffFeature feature) {
     final (label, subtitle, icon, body) = _feature(feature);
-    final (asset, tone) = switch (feature) {
-      StaffFeature.syncResults => ('sync', StaffShortcutTone.indigo),
-      StaffFeature.pendingReview => ('checklist', StaffShortcutTone.paleBlue),
-      StaffFeature.earlyUnlock => ('unlock', StaffShortcutTone.paleGold),
-      StaffFeature.residentLoginQr => ('qr', StaffShortcutTone.paleViolet),
-      _ => (null, StaffShortcutTone.sky),
-    };
+    final isQr = feature == StaffFeature.residentLoginQr;
     return _shortcut(
       label,
-      asset == null ? Icon(icon) : StaffDashboardIcon(asset, color: Theme.of(context).colorScheme.secondary),
-      tone,
+      isQr ? StaffDashboardIcon('qr', color: Theme.of(context).colorScheme.secondary) : Icon(icon),
+      isQr ? StaffShortcutTone.paleViolet : StaffShortcutTone.sky,
       body,
       subtitle: subtitle,
       standalone: const {
@@ -405,9 +382,8 @@ class _StaffRootState extends State<StaffRoot> {
           subtitle: 'Người cao tuổi',
           pageTitle: primary == StaffPrimary.residents ? 'Người cao tuổi' : null,
         ),
-        for (final feature in nav.tools) _featureShortcut(feature),
         _shortcut('Phê duyệt', icon('approval'), StaffShortcutTone.paleGreen, () => ApprovalInboxScreen(api: api)),
-        if (nav.work.contains(StaffFeature.residentLoginQr)) _featureShortcut(StaffFeature.residentLoginQr),
+        for (final feature in nav.tools) _featureShortcut(feature),
       ],
       other: [
         _shortcut('Báo sự cố', icon('sos'), StaffShortcutTone.paleGold, () => RecordIncidentScreen(api: api)),
@@ -422,9 +398,7 @@ class _StaffRootState extends State<StaffRoot> {
             ),
           ),
         for (final feature in nav.work)
-          if (feature != StaffFeature.residentLoginQr &&
-              (feature != StaffFeature.mealSlipFloor || primary != StaffPrimary.mealSlips))
-            _featureShortcut(feature),
+          if (feature != StaffFeature.mealSlipFloor || primary != StaffPrimary.mealSlips) _featureShortcut(feature),
       ],
     );
   }

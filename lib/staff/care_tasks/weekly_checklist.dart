@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/api/api_client.dart';
 import '../../common/format/date_time.dart';
 import '../../common/theme/app_theme.dart';
+import '../../common/widgets/status_pill.dart';
+import '../medication/medication_labels.dart';
 import 'care_checklist_repository.dart';
 
 const _weekdayShort = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -36,8 +38,7 @@ String shiftLabel(Map<String, dynamic> shift) {
 }
 
 /// Tab Checklist theo tuần (Figma "Prototype · Mobile" 98:1671 "Checklist ca · Lịch tuần"): đổi tuần, chọn ngày; mỗi ca
-/// bắt đầu trong ngày có đầu nhóm ca rồi bảng "Giờ | Công việc" liệt kê thẳng công việc của ca theo giờ (tên việc, người
-/// cao tuổi · phòng, trạng thái). Bấm một dòng mở chi tiết công việc đó ([openTask]) để ghi nhận.
+/// bắt đầu trong ngày có một bảng theo giờ dự kiến. Dòng công việc mở chi tiết và dòng liều thuốc mở khung đối chiếu.
 class WeeklyChecklist extends StatefulWidget {
   const WeeklyChecklist({
     super.key,
@@ -45,6 +46,7 @@ class WeeklyChecklist extends StatefulWidget {
     required this.repository,
     required this.accountId,
     required this.openTask,
+    this.openDose,
     this.clock = DateTime.now,
   });
 
@@ -53,6 +55,7 @@ class WeeklyChecklist extends StatefulWidget {
   final CareChecklistRepository repository;
   final int accountId;
   final Future<void> Function(Map<String, dynamic> shift, Map<String, dynamic> task) openTask;
+  final Future<bool> Function(String doseKey)? openDose;
   final DateTime Function() clock;
 
   @override
@@ -69,6 +72,7 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
   /// Checklist của từng ca trong ngày đang xem: bản tải, hoặc chuỗi lỗi; chưa có khóa là đang tải.
   final Map<int, Object> checklists = {};
   int generation = 0;
+  bool openingDose = false;
 
   @override
   void initState() {
@@ -149,6 +153,17 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
     if (mounted) await selectDay(selectedDay);
   }
 
+  Future<void> showDose(String doseKey) async {
+    if (openingDose) return;
+    openingDose = true;
+    try {
+      final recorded = await widget.openDose!(doseKey);
+      if (recorded && mounted) await selectDay(selectedDay);
+    } finally {
+      openingDose = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -211,11 +226,31 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
     }
     if (result is String) return [_NoteBox(text: result)];
     final load = result as CareChecklistLoad;
-    final tasks =
-        (load.snapshot.content['tasks'] as List? ?? []).map((t) => Map<String, dynamic>.from(t as Map)).toList()
-          ..sort((a, b) => (a['plannedAt'] as String? ?? '').compareTo(b['plannedAt'] as String? ?? ''));
-    if (tasks.isEmpty) return const [_NoteBox(text: 'Chưa có công việc trong ca này.')];
+    final content = load.snapshot.content;
+    final tasks = (content['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+    final doses = (content['medicationDoses'] as List? ?? []).cast<Map<String, dynamic>>();
+    if (tasks.isEmpty && doses.isEmpty) return const [_NoteBox(text: 'Chưa có công việc trong ca này.')];
+    final residentNames = {
+      for (final task in tasks)
+        if ((task['residentCard'] as Map?)?['fullName'] case final String name) task['residentId']: name,
+    };
     final pending = widget.repository.pendingTaskIds;
+    final rows = [
+      for (final task in tasks)
+        (_entryTime(task), _TaskRow(task: task, pending: pending.contains(task['id']), onTap: () => open(shift, task))),
+      for (final dose in doses)
+        (
+          _entryTime(dose),
+          _DoseRow(
+            dose: dose,
+            residentName: residentNames[dose['residentId']],
+            onTap: switch (dose['doseKey']) {
+              final String key when widget.openDose != null => () => showDose(key),
+              _ => null,
+            },
+          ),
+        ),
+    ]..sort((a, b) => (a.$1?.microsecondsSinceEpoch ?? 0).compareTo(b.$1?.microsecondsSinceEpoch ?? 0));
     return [
       if (load.offline)
         Padding(
@@ -228,15 +263,17 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
       _Table(
         children: [
           const _TableHead(),
-          for (final task in tasks) ...[
-            const Divider(height: 1, thickness: 1),
-            _TaskRow(task: task, pending: pending.contains(task['id']), onTap: () => open(shift, task)),
-          ],
+          for (final (_, row) in rows) ...[const Divider(height: 1, thickness: 1), row],
         ],
       ),
     ];
   }
 }
+
+DateTime? _entryTime(Map<String, dynamic> entry) => switch (entry['plannedAt']) {
+  final String at => DateTime.tryParse(at),
+  _ => null,
+};
 
 /// Khối trắng "Lịch tuần": đổi tuần, tháng và khoảng ngày, bảy ngày (đã chọn, có ca, không có ca).
 class _WeekStrip extends StatelessWidget {
@@ -493,7 +530,10 @@ class _TableHead extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 28),
           child: Row(
             children: [
-              SizedBox(width: 64, child: Center(child: Text('Giờ', style: style))),
+              SizedBox(
+                width: 64,
+                child: Center(child: Text('Giờ', style: style)),
+              ),
               Container(width: 1, height: 16, color: scheme.outlineVariant),
               const SizedBox(width: 9),
               Text('Công việc', style: style),
@@ -518,9 +558,7 @@ class _TaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final text = theme.textTheme;
     final status = task['status'] as String?;
-    final overdue = status == 'OVERDUE';
     final card = task['residentCard'] as Map?;
     final who = [
       card?['fullName'] as String? ?? task['location'] as String? ?? 'Công việc tầng/khu',
@@ -532,6 +570,65 @@ class _TaskRow extends StatelessWidget {
       'NOT_YET_DUE' => ('Sắp tới', scheme.surfaceContainerHighest, scheme.secondary),
       _ => (_doneStatus[status] ?? status ?? '', scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
     };
+    return _ChecklistRow(
+      time: _entryTime(task),
+      title: task['taskType'] as String? ?? '',
+      subtitle: who,
+      urgent: status == 'OVERDUE',
+      onTap: onTap,
+      tags: [
+        _Tag(label: label, fill: fill, ink: ink),
+        if (pending) _Tag(label: 'Chưa đồng bộ', fill: scheme.surfaceContainerHighest, ink: scheme.onSurfaceVariant),
+      ],
+    );
+  }
+}
+
+class _DoseRow extends StatelessWidget {
+  const _DoseRow({required this.dose, required this.residentName, required this.onTap});
+
+  final Map<String, dynamic> dose;
+  final String? residentName;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, tone) = doseStatusLabel(dose['status'] as String?);
+    final resident = residentName ?? (dose['residentId'] == null ? null : 'Người cao tuổi #${dose['residentId']}');
+    return _ChecklistRow(
+      time: _entryTime(dose),
+      title: (dose['medication'] as Map?)?['description'] as String? ?? 'Liều thuốc',
+      subtitle: resident == null ? 'Liều thuốc' : 'Liều thuốc · $resident',
+      urgent: tone == StatusTone.urgent,
+      onTap: onTap,
+      tags: [if (label.isNotEmpty) StatusPill(label: label, tone: tone)],
+    );
+  }
+}
+
+class _ChecklistRow extends StatelessWidget {
+  const _ChecklistRow({
+    required this.time,
+    required this.title,
+    required this.subtitle,
+    required this.tags,
+    required this.urgent,
+    required this.onTap,
+  });
+
+  final DateTime? time;
+  final String title;
+  final String subtitle;
+  final List<Widget> tags;
+  final bool urgent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+    final timeLabel = time == null ? '—' : formatTime(time!);
     return Material(
       color: scheme.surface,
       child: InkWell(
@@ -546,13 +643,10 @@ class _TaskRow extends StatelessWidget {
                   width: 64,
                   child: Center(
                     child: Text(
-                      switch (task['plannedAt']) {
-                        final String at => formatTime(DateTime.parse(at)),
-                        _ => '—',
-                      },
+                      timeLabel,
                       style: text.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: overdue ? scheme.error : scheme.onSurface,
+                        color: urgent ? scheme.error : scheme.onSurface,
                       ),
                     ),
                   ),
@@ -565,32 +659,21 @@ class _TaskRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          task['taskType'] as String? ?? '',
-                          style: text.bodyLarge?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
-                        ),
+                        Text(title, style: text.bodyLarge?.copyWith(fontSize: 15, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 2),
-                        Text(who, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                        const SizedBox(height: 2),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 2,
-                          children: [
-                            _Tag(label: label, fill: fill, ink: ink),
-                            if (pending)
-                              _Tag(
-                                label: 'Chưa đồng bộ',
-                                fill: scheme.surfaceContainerHighest,
-                                ink: scheme.onSurfaceVariant,
-                              ),
-                          ],
-                        ),
+                        Text(subtitle, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                        if (tags.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Wrap(spacing: 6, runSpacing: 2, children: tags),
+                        ],
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 9),
-                Icon(LucideIcons.chevronRight, size: 18, color: scheme.onSurfaceVariant),
+                if (onTap != null) ...[
+                  const SizedBox(width: 9),
+                  Icon(LucideIcons.chevronRight, size: 18, color: scheme.onSurfaceVariant),
+                ],
               ],
             ),
           ),

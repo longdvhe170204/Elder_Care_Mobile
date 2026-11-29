@@ -54,7 +54,8 @@ class CareOfflineRecording {
         throw ApiProblem(
           409,
           completed.result,
-          completed.reason ?? 'Bản ghi đang chờ xem lại. Nội dung được giữ trong màn Đồng bộ.',
+          completed.reason ??
+              (completed.result == 'REJECTED' ? 'Bản ghi bị từ chối khi đồng bộ.' : 'Bản ghi đang chờ xem lại.'),
         );
       }
       return false;

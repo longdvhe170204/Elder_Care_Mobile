@@ -30,9 +30,6 @@ enum StaffFeature {
   carePlanApproval,
   familyFood,
   residentLoginQr,
-  syncResults,
-  pendingReview,
-  earlyUnlock,
 }
 
 class StaffNavigation {
@@ -98,12 +95,9 @@ final Map<StaffFeature, (Set<String>, bool Function(_Grants)?)> _features = {
   StaffFeature.carePlanApproval: ({_doctor}, null),
   StaffFeature.familyFood: ({_kitchen}, null),
   StaffFeature.residentLoginQr: ({_nurse}, null),
-  StaffFeature.syncResults: (_appRoles, null),
-  StaffFeature.pendingReview: (_appRoles, null),
-  StaffFeature.earlyUnlock: ({_floorManager, _nurse}, null),
 };
 
-const _toolFeatures = {StaffFeature.syncResults, StaffFeature.pendingReview, StaffFeature.earlyUnlock};
+const _toolFeatures = {StaffFeature.residentLoginQr};
 
 class _Grants {
   const _Grants(this.grants, this.readinessDuty);

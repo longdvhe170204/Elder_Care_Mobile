@@ -28,6 +28,51 @@ String careCommandKey() {
   return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
 }
 
+/// Mở khung ghi liều dùng chung cho checklist theo tuần và checklist đã tải.
+Future<bool> openChecklistDose(
+  BuildContext context, {
+  required MedicationRoundRepository medication,
+  required int accountId,
+  required String doseKey,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  List<Map<String, dynamic>> items;
+  try {
+    final round = await medication.load(accountId);
+    items = round.round.items.where((item) {
+      final dose = item['dose'] as Map;
+      return dose['doseKey'] == doseKey &&
+          doseRecordable(dose['status'] as String?) &&
+          !round.queued.containsKey(doseKey);
+    }).toList();
+  } on Exception {
+    if (context.mounted) {
+      messenger.showSnackBar(const SnackBar(content: Text('Không tải được liều thuốc. Kiểm tra kết nối rồi thử lại.')));
+    }
+    return false;
+  }
+  if (!context.mounted) return false;
+  if (items.isEmpty) {
+    messenger.showSnackBar(const SnackBar(content: Text('Liều này chưa ghi nhận được lúc này.')));
+    return false;
+  }
+  final result = await Navigator.of(context).push<DoseSheetResult>(
+    MaterialPageRoute(
+      builder: (context) => Scaffold(
+        appBar: headerAppBar(context, title: 'Đối chiếu liều thuốc'),
+        body: DoseSheet(
+          repository: medication,
+          accountId: accountId,
+          items: items,
+          newKey: medicationCommandKey,
+          clock: medication.clock,
+        ),
+      ),
+    ),
+  );
+  return result != null;
+}
+
 /// Nhận accountId/shiftId từ shell của A; không tự chọn một ca hoặc một tài khoản giả.
 /// `links`: có thì khung chi tiết công việc có Báo sự cố và dòng bàn giao mở được màn Bàn giao ca.
 class CareChecklistScreen extends StatefulWidget {
@@ -109,43 +154,14 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
     }
   }
 
-  /// Mở "Đối chiếu liều thuốc" (Figma 5:290) cho liều [doseKey] bằng khung ghi liều của vòng phát thuốc (006); liều
-  /// không ghi được lúc này (chưa đến giờ, đã ghi, đang chờ đồng bộ) thì báo, không mở.
   Future<void> openDose(String doseKey) async {
-    final medication = widget.medication!;
-    final messenger = ScaffoldMessenger.of(context);
-    List<Map<String, dynamic>> items;
-    try {
-      final round = await medication.load(widget.accountId);
-      items = round.round.items
-          .where((i) => (i['dose'] as Map)['doseKey'] == doseKey)
-          .where((i) => doseRecordable((i['dose'] as Map)['status'] as String?))
-          .where((i) => !round.queued.containsKey(doseKey))
-          .toList();
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Không tải được liều thuốc. Kiểm tra kết nối rồi thử lại.')));
-      return;
-    }
-    if (!mounted) return;
-    if (items.isEmpty) {
-      messenger.showSnackBar(const SnackBar(content: Text('Liều này chưa ghi nhận được lúc này.')));
-      return;
-    }
-    final result = await Navigator.of(context).push<DoseSheetResult>(
-      MaterialPageRoute(
-        builder: (context) => Scaffold(
-          appBar: headerAppBar(context, title: 'Đối chiếu liều thuốc'),
-          body: DoseSheet(
-            repository: medication,
-            accountId: widget.accountId,
-            items: items,
-            newKey: medicationCommandKey,
-            clock: DateTime.now,
-          ),
-        ),
-      ),
+    final recorded = await openChecklistDose(
+      context,
+      medication: widget.medication!,
+      accountId: widget.accountId,
+      doseKey: doseKey,
     );
-    if (result != null && mounted) await load();
+    if (recorded && mounted) await load();
   }
 
   Future<void> report(int? residentId) => widget.links!.reportIncident(context, residentId);
