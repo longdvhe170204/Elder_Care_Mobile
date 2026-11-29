@@ -209,13 +209,14 @@ class _DishThumbState extends State<DishThumb> {
   }
 }
 
-/// Một món: ảnh, tên, mô tả; bên phải tùy chọn (nút bỏ, nhãn).
+/// Một món: ảnh, tên, mô tả; bên phải tùy chọn (nút bỏ, nhãn); dưới mô tả tùy chọn (nút thêm, đổi ảnh).
 class DishTile extends StatelessWidget {
-  const DishTile({super.key, required this.api, required this.dish, this.trailing, this.faded = false});
+  const DishTile({super.key, required this.api, required this.dish, this.trailing, this.below, this.faded = false});
 
   final ApiClient api;
   final Map<String, dynamic> dish;
   final Widget? trailing;
+  final Widget? below;
   final bool faded;
 
   @override
@@ -228,7 +229,7 @@ class DishTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            DishThumb(api: api, url: dish['imageUrl'] as String?),
+            DishThumb(key: ValueKey(dish['imageUrl']), api: api, url: dish['imageUrl'] as String?),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -237,6 +238,7 @@ class DishTile extends StatelessWidget {
                   Text('${dish['name']}', style: text.bodyLarge),
                   if (description != null && description.isNotEmpty)
                     Text(description, style: text.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ?below,
                 ],
               ),
             ),

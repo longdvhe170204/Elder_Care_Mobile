@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/api/api_client.dart';
@@ -34,6 +35,20 @@ const _statusTones = {
 };
 
 String menuStatusName(Object? s) => menuStatusNames[s] ?? '$s';
+
+/// Chụp (`camera` true) hoặc chọn một ảnh món, trả (nội dung, tên tệp); `null` khi người dùng bỏ. Test truyền bản giả.
+typedef DishPhotoPicker = Future<(List<int>, String)?> Function(bool camera);
+
+/// Máy ảnh, thư viện ảnh của thiết bị qua `image_picker` (gói đã duyệt); thu nhỏ để dưới giới hạn 5 MB của ảnh món.
+Future<(List<int>, String)?> deviceDishPhoto(bool camera) async {
+  final file = await ImagePicker().pickImage(
+    source: camera ? ImageSource.camera : ImageSource.gallery,
+    maxWidth: 1600,
+    imageQuality: 85,
+  );
+  if (file == null) return null;
+  return (await file.readAsBytes(), file.name);
+}
 
 StatusPill _pill(Object? s) => StatusPill(label: menuStatusName(s), tone: _statusTones[s] ?? StatusTone.neutral);
 
@@ -445,10 +460,14 @@ class _ChoiceCard extends StatelessWidget {
 /// Một thực đơn tuần: tiến trình (Xếp món → Chờ duyệt → Công bố), món theo ngày đang chọn và từng bữa; Nháp thì thêm, bỏ
 /// món, lưu, gửi duyệt, hủy; Chờ duyệt thì rút lại; trạng thái khác chỉ xem.
 class MenuWeekScreen extends StatefulWidget {
-  const MenuWeekScreen({super.key, required this.api, required this.id});
+  const MenuWeekScreen({super.key, required this.api, required this.id, DishPhotoPicker? pickPhoto})
+    : pickPhoto = pickPhoto ?? deviceDishPhoto;
 
   final ApiClient api;
   final int id;
+
+  /// Chụp hoặc chọn ảnh món; test truyền bản giả.
+  final DishPhotoPicker pickPhoto;
 
   @override
   State<MenuWeekScreen> createState() => _MenuWeekScreenState();
@@ -576,6 +595,8 @@ class _MenuWeekScreenState extends State<MenuWeekScreen> {
         title: '${dayLabel(day)} · ${meal['name']}',
         existing: {for (final r in _cell(date, meal['id'])) r['dishId']},
         onAdd: (dishId) => _change(() => _rows.add({'date': date, 'mealId': meal['id'], 'dishId': dishId})),
+        pickPhoto: widget.pickPhoto,
+        onDishChanged: () => setState(() {}),
       ),
     );
   }
@@ -1006,7 +1027,9 @@ class _Stepper extends StatelessWidget {
   }
 }
 
-/// Sheet thêm món cho một ngày, bữa: tìm món Hiệu lực, thêm nhiều món liền; món đã có thì mờ, ghi "Đã có".
+/// Sheet thêm món cho một ngày, bữa: tìm món Hiệu lực, thêm nhiều món liền; món đã có thì mờ, ghi "Đã có". Mỗi món có nút
+/// thêm, đổi ảnh (chụp hoặc chọn ảnh có sẵn; `PUT /nutrition/dishes/{id}/image`, JPEG, PNG tối đa 5 MB; FR-004): ảnh gắn
+/// với món trong danh mục nên hiện ở mọi thực đơn có món đó.
 class _AddDishSheet extends StatefulWidget {
   const _AddDishSheet({
     required this.api,
@@ -1014,6 +1037,8 @@ class _AddDishSheet extends StatefulWidget {
     required this.title,
     required this.existing,
     required this.onAdd,
+    required this.pickPhoto,
+    required this.onDishChanged,
   });
 
   final ApiClient api;
@@ -1021,14 +1046,108 @@ class _AddDishSheet extends StatefulWidget {
   final String title;
   final Set<Object?> existing;
   final ValueChanged<int> onAdd;
+  final DishPhotoPicker pickPhoto;
+  final VoidCallback onDishChanged;
 
   @override
   State<_AddDishSheet> createState() => _AddDishSheetState();
 }
 
+/// Giới hạn ảnh món của backend (FR-004).
+const _maxDishImage = 5 * 1024 * 1024;
+
 class _AddDishSheetState extends State<_AddDishSheet> {
   late final Set<Object?> _existing = {...widget.existing};
   String _query = '';
+  Object? _uploading;
+  String? _photoError, _photoNotice;
+
+  Future<void> _changePhoto(Map<String, dynamic> dish) async {
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              minTileHeight: 56,
+              leading: const Icon(LucideIcons.camera),
+              title: const Text('Chụp ảnh'),
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+            ListTile(
+              minTileHeight: 56,
+              leading: const Icon(LucideIcons.image),
+              title: const Text('Chọn ảnh có sẵn'),
+              onTap: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null || !mounted) return;
+    final picked = await widget.pickPhoto(camera);
+    if (picked == null || !mounted) return;
+    final (bytes, name) = picked;
+    setState(() {
+      _photoError = null;
+      _photoNotice = null;
+    });
+    if (bytes.length > _maxDishImage) {
+      setState(() => _photoError = 'Ảnh tối đa 5 MB. Chọn ảnh nhỏ hơn.');
+      return;
+    }
+    setState(() => _uploading = dish['id']);
+    try {
+      final updated = await widget.api.uploadFile(
+        '/nutrition/dishes/${dish['id']}/image',
+        'file',
+        bytes,
+        name,
+        name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg',
+        headers: {'Idempotency-Key': newIdempotencyKey()},
+        method: 'PUT',
+      );
+      if (!mounted) return;
+      final index = widget.catalog.dishes.indexWhere((d) => d['id'] == dish['id']);
+      if (updated != null && index >= 0) widget.catalog.dishes[index] = {...dish, ...updated};
+      widget.onDishChanged();
+      setState(() => _photoNotice = 'Đã cập nhật ảnh ${dish['name']}.');
+    } on Exception catch (e) {
+      if (mounted) setState(() => _photoError = backendMessage(e));
+    } finally {
+      if (mounted) setState(() => _uploading = null);
+    }
+  }
+
+  Widget _photoButton(Map<String, dynamic> dish) {
+    final text = Theme.of(context).textTheme;
+    if (_uploading == dish['id']) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 8),
+            Text('Đang tải ảnh…', style: text.bodySmall),
+          ],
+        ),
+      );
+    }
+    final label = dish['imageUrl'] == null ? 'Thêm ảnh' : 'Đổi ảnh';
+    return Semantics(
+      label: '$label ${dish['name']}',
+      button: true,
+      excludeSemantics: true,
+      child: TextButton.icon(
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+        onPressed: _uploading == null ? () => _changePhoto(dish) : null,
+        icon: const Icon(LucideIcons.camera, size: 16),
+        label: Text(label),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1057,6 +1176,17 @@ class _AddDishSheetState extends State<_AddDishSheet> {
                   prefixIcon: Icon(LucideIcons.search, size: 18),
                 ),
               ),
+              if (_photoError != null || _photoNotice != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _photoError ?? _photoNotice!,
+                      style: _photoError != null ? _errorStyle(context) : text.bodyMedium,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 8),
               Flexible(
                 child: dishes.isEmpty
@@ -1075,6 +1205,7 @@ class _AddDishSheetState extends State<_AddDishSheet> {
                             api: widget.api,
                             dish: d,
                             faded: has,
+                            below: _photoButton(d),
                             trailing: has
                                 ? Row(
                                     mainAxisSize: MainAxisSize.min,

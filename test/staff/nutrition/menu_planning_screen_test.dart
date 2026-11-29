@@ -59,16 +59,24 @@ Future<void> openList(WidgetTester tester, FakeBackend b) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> openWeek(WidgetTester tester, FakeBackend b, Map<String, dynamic> menu) async {
+Future<void> openWeek(
+  WidgetTester tester,
+  FakeBackend b,
+  Map<String, dynamic> menu, {
+  DishPhotoPicker? pickPhoto,
+}) async {
   b.on('GET', '/menus/${menu['id']}', 200, menu, {'etag': '"3"'});
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light(),
-      home: MenuWeekScreen(api: b.client(), id: menu['id'] as int),
+      home: MenuWeekScreen(api: b.client(), id: menu['id'] as int, pickPhoto: pickPhoto),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+/// Widget mang nhãn trợ năng [label].
+Finder labelled(String label) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label);
 
 /// Nút có nhãn trợ năng riêng (ngày, bữa): cuộn tới rồi bấm.
 Future<void> tapLabelled(WidgetTester tester, String label) async {
@@ -269,5 +277,62 @@ void main() {
     expect(find.text('47 suất'), findsOneWidget);
     expect(find.text('40'), findsOneWidget);
     expect(find.text('Hải sản · 3 người'), findsOneWidget);
+  });
+
+  testWidgets('sheet Thêm món: tải ảnh cho món chưa có ảnh (PUT multipart)', (tester) async {
+    final b = backend()
+      ..on('PUT', '/nutrition/dishes/30/image', 200, {
+        'id': 30,
+        'name': 'Cá kho tộ',
+        'status': 'ACTIVE',
+        'imageUrl': '/api/v1/files/77',
+      });
+    bool? usedCamera;
+    await openWeek(
+      tester,
+      b,
+      detail(7, 'DRAFT', rows: [breakfast]),
+      pickPhoto: (camera) async {
+        usedCamera = camera;
+        return (const [1, 2, 3], 'ca.png');
+      },
+    );
+    await tapLabelled(tester, 'Thêm món Thứ Hai, 23/11, Bữa trưa');
+    await tester.tap(labelled('Thêm ảnh Cá kho tộ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn ảnh có sẵn'));
+    await tester.pumpAndSettle();
+    expect(usedCamera, isFalse);
+    final put = b.calls('PUT', '/nutrition/dishes/30/image').single;
+    expect(put.headers['Idempotency-Key'], isNotEmpty);
+    expect(put.headers['content-type'], startsWith('multipart/form-data'));
+    final body = latin1.decode(put.bodyBytes);
+    expect(body, contains('name="file"; filename="ca.png"'));
+    expect(body.toLowerCase(), contains('content-type: image/png'));
+    expect(find.text('Đã cập nhật ảnh Cá kho tộ.'), findsOneWidget);
+    expect(labelled('Đổi ảnh Cá kho tộ'), findsOneWidget);
+  });
+
+  testWidgets('tải ảnh bị từ chối thì hiện câu backend trả', (tester) async {
+    final b = backend()
+      ..on('PUT', '/nutrition/dishes/30/image', 422, {'status': 422, 'detail': 'Chỉ nhận ảnh JPEG hoặc PNG'});
+    await openWeek(tester, b, detail(7, 'DRAFT'), pickPhoto: (_) async => (const [1, 2, 3], 'ca.jpg'));
+    await tapLabelled(tester, 'Thêm món Thứ Hai, 23/11, Bữa trưa');
+    await tester.tap(labelled('Thêm ảnh Cá kho tộ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chụp ảnh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chỉ nhận ảnh JPEG hoặc PNG'), findsOneWidget);
+  });
+
+  testWidgets('bỏ chọn ảnh thì không gửi gì', (tester) async {
+    final b = backend();
+    await openWeek(tester, b, detail(7, 'DRAFT'), pickPhoto: (_) async => null);
+    await tapLabelled(tester, 'Thêm món Thứ Hai, 23/11, Bữa trưa');
+    await tester.tap(labelled('Thêm ảnh Cá kho tộ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chụp ảnh'));
+    await tester.pumpAndSettle();
+    expect(b.calls('PUT', '/nutrition/dishes/30/image'), isEmpty);
   });
 }
