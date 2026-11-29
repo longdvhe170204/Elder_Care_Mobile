@@ -401,6 +401,55 @@ void main() {
     expect(find.text('Về Ca của tôi'), findsOneWidget);
   });
 
+  // Chủ dự án 2026-11-29: nhiều việc thiếu lý do thì điền một lần; vẫn ghi vào từng mục, việc đã có lý do giữ nguyên.
+  testWidgets('BR_M09_06_motLyDoChung_ghiChoMoiViecThieuLyDo', (tester) async {
+    final draft = {
+      ...handover(commands: ['addItem', 'updateItem', 'assess', 'complete']),
+      'status': 'DRAFT',
+      'items': [
+        {'id': 40, 'group': 'TASK', 'sourceType': 'M04.TASK', 'sourceId': '77', 'description': 'Vệ sinh cá nhân'},
+        {
+          'id': 41,
+          'group': 'TASK',
+          'sourceType': 'M04.TASK',
+          'sourceId': '79',
+          'description': 'Đo huyết áp',
+          'note': 'Đã có lý do',
+        },
+      ],
+    };
+    final b = backend()
+      ..on('GET', '/shifts/12/handovers', 200, draft)
+      ..on('GET', '/handovers/21', 200, draft, {'etag': '"5"'})
+      ..on('GET', '/handovers/21/source-records', 200, [
+        {'group': 'TASK', 'sourceType': 'M04.TASK', 'sourceId': '78', 'description': 'Hỗ trợ ăn', 'hasItem': false},
+      ])
+      ..on('PUT', '/handovers/21/items/40', 200)
+      ..on('POST', '/handovers/21/items', 201);
+    await pump(tester, b);
+    expect(find.text('Còn 2 việc thiếu lý do'), findsOneWidget);
+
+    await tester.tap(find.text('Điền một lý do cho 2 việc'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('handover.reason')), 'Thiếu người trong ca');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu lý do'));
+    await tester.pumpAndSettle();
+
+    final put = b.calls('PUT', '/handovers/21/items/40').single;
+    expect(put.headers['If-Match'], '"5"');
+    expect(jsonDecode(put.body)['note'], 'Thiếu người trong ca');
+    final post = b.calls('POST', '/handovers/21/items').single;
+    expect(jsonDecode(post.body), {
+      'group': 'TASK',
+      'sourceType': 'M04.TASK',
+      'sourceId': '78',
+      'description': 'Hỗ trợ ăn',
+      'note': 'Thiếu người trong ca',
+    });
+    expect(b.calls('PUT', '/handovers/21/items/41'), isEmpty);
+  });
+
   test('ghiChuMuc_tachLyDoVaViecCaSau', () {
     expect(splitNote(joinNote('Lý do', 'Bước sau')), ('Lý do', 'Bước sau'));
     expect(splitNote(joinNote('Lý do', '')), ('Lý do', ''));

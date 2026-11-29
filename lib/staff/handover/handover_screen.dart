@@ -403,6 +403,12 @@ class _HandoverScreenState extends State<HandoverScreen> {
       ),
     );
     if (result == null || !mounted) return;
+    final (method, path, body) = reasonRequest(row, joinNote(result.$1, result.$2));
+    await edit(method, path, null, body: body);
+  }
+
+  /// Lệnh ghi lý do cho một việc: thêm mục từ việc chưa đóng, hoặc sửa ghi chú của mục đã có.
+  (String, String, Map<String, dynamic>) reasonRequest(_Leftover row, String note) {
     final base = row.item ?? row.source!;
     final body = {
       'group': 'TASK',
@@ -411,17 +417,56 @@ class _HandoverScreenState extends State<HandoverScreen> {
       if (base['residentId'] != null) 'residentId': base['residentId'],
       if (base['roomId'] != null) 'roomId': base['roomId'],
       'description': base['description'] ?? title(row),
-      'note': joinNote(result.$1, result.$2),
+      'note': note,
     };
     final id = record!['id'];
-    await (row.item == null
-        ? edit('POST', '/handovers/$id/items', null, body: body)
-        : edit(
-            'PUT',
-            '/handovers/$id/items/${row.item!['id']}',
-            null,
-            body: {...body, 'resolved': row.item!['resolved']},
-          ));
+    return row.item == null
+        ? ('POST', '/handovers/$id/items', body)
+        : ('PUT', '/handovers/$id/items/${row.item!['id']}', {...body, 'resolved': row.item!['resolved']});
+  }
+
+  /// Một lý do chung cho mọi việc còn thiếu lý do: vẫn ghi vào từng mục (API ghi chú theo mục), việc đã có lý do giữ
+  /// nguyên. Mỗi lệnh cần ETag mới nên đọc lại bàn giao sau từng lệnh; 412 thì tải lại và dừng.
+  Future<void> writeCommonReason(List<_Leftover> rows) async {
+    final result = await Navigator.of(context).push<(String, String)>(
+      MaterialPageRoute(
+        builder: (_) => _ReasonScreen(
+          title: '${rows.length} việc chưa có lý do',
+          subtitle: 'Lý do và việc ca sau cần làm ghi giống nhau cho cả ${rows.length} việc',
+          tag: null,
+          reason: '',
+          next: '',
+        ),
+      ),
+    );
+    if (result == null || !mounted || busy || loading || etag == null) return;
+    final note = joinNote(result.$1, result.$2);
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    var done = 0;
+    try {
+      for (final row in rows) {
+        final (method, path, body) = reasonRequest(row, note);
+        final key = keys.putIfAbsent(jsonEncode([method, path, body]), newIdempotencyKey);
+        await widget.api.requestJson(method, path, body: body, headers: {'If-Match': etag!, 'Idempotency-Key': key});
+        done++;
+        etag = (await widget.api.requestResponse('GET', '/handovers/${record!['id']}')).headers['etag'];
+      }
+      keys.clear();
+    } on ApiProblem catch (e) {
+      error = e.status == 412
+          ? 'Bàn giao vừa được người khác sửa; đã ghi $done/${rows.length} việc, hãy kiểm tra rồi làm tiếp.'
+          : 'Đã ghi $done/${rows.length} việc. ${backendMessage(e)}';
+    } on Object catch (e) {
+      error = 'Đã ghi $done/${rows.length} việc. ${backendMessage(e)}';
+    }
+    if (!mounted) return;
+    final failure = error;
+    setState(() => busy = false);
+    await load();
+    if (mounted && failure != null) setState(() => error = failure);
   }
 
   Map<String, dynamic>? taskOf(_Leftover row) => tasks['${(row.item ?? row.source)!['sourceId']}'];
@@ -573,6 +618,10 @@ class _HandoverScreenState extends State<HandoverScreen> {
       for (final item in maps(record!['items']))
         if (item['group'] != 'TASK') item,
     ];
+    final missingWritable = [
+      for (final row in rows)
+        if (splitNote(row.item?['note'] as String?).$1.trim().isEmpty && canWriteReason(row)) row,
+    ];
     final otherSources = [
       if (allowed('addItem'))
         for (final source in sources)
@@ -586,6 +635,15 @@ class _HandoverScreenState extends State<HandoverScreen> {
         ],
       ),
       const SizedBox(height: 8),
+      if (missingWritable.length > 1) ...[
+        OutlinedButton.icon(
+          key: const ValueKey('handover.commonReason'),
+          onPressed: busy ? null : () => writeCommonReason(missingWritable),
+          icon: const Icon(LucideIcons.listChecks, size: 18),
+          label: Text('Điền một lý do cho ${missingWritable.length} việc'),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (rows.isEmpty)
         const _Panel(title: 'Không còn việc cần chuyển tiếp', body: 'Ghi chú cho ca sau rồi xác nhận bàn giao.'),
       for (final row in rows) ...[
