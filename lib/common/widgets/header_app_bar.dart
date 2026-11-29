@@ -5,7 +5,14 @@ import '../theme/app_theme.dart';
 
 /// Đầu màn xanh đêm đậm liền với thanh trạng thái (DESIGN.md 15.4; 6.0.0). Màn nào áp bố cục mới thì dùng thanh này; màn
 /// cũ giữ thanh của theme tới khi đổi (15.7).
-AppBar headerAppBar(BuildContext context, {required String title, Widget? leading, List<Widget>? actions}) {
+/// `bottom`: phần nằm trong khối đầu màn dưới tiêu đề (ví dụ dải chọn ngày của màn thực đơn).
+AppBar headerAppBar(
+  BuildContext context, {
+  required String title,
+  Widget? leading,
+  List<Widget>? actions,
+  PreferredSizeWidget? bottom,
+}) {
   final tones = Theme.of(context).extension<Tones>()!;
   return AppBar(
     backgroundColor: tones.header,
@@ -16,5 +23,6 @@ AppBar headerAppBar(BuildContext context, {required String title, Widget? leadin
     leading: leading,
     title: Text(title),
     actions: actions,
+    bottom: bottom,
   );
 }

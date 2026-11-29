@@ -6,25 +6,18 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/notifications/notification_api.dart' show newIdempotencyKey;
+import '../../common/theme/app_theme.dart';
+import '../../common/widgets/header_app_bar.dart';
 import '../../common/widgets/status_pill.dart';
+import 'menu_widgets.dart';
 
-/// Nhân viên bếp lập thực đơn tuần chung trên app (011 T062a; US3, FR-023 → FR-025a, FR-029; Q-454): tạo Nháp (tùy chọn
-/// sao chép thực đơn tuần trước), xếp món theo ngày, bữa, xem số suất dự kiến và số người theo dị ứng, gửi duyệt, rút lại,
-/// hủy. Công bố, trả lại của Quản lý viện và đổi món sau công bố vẫn ở web. Chỉ trực tuyến: sửa nội dung cần `If-Match` theo
-/// phiên bản nên không đưa vào hàng đợi ngoại tuyến. Như web, không kiểm độ phủ, lặp món, dị ứng.
-class MenuPlanningScreen extends StatefulWidget {
-  const MenuPlanningScreen({super.key, required this.api, this.today});
+/// Nhân viên bếp lập thực đơn tuần chung trên app (011 T062a; US3, FR-023 → FR-025a, FR-029; Q-454; thiết kế lại
+/// 2026-11-29 theo Figma "03 · App nhân viên"): tạo Nháp (sao chép tuần trước hoặc bắt đầu trống), xếp món theo ngày, bữa,
+/// xem số suất dự kiến và số người theo dị ứng, gửi duyệt, rút lại, hủy. Công bố, trả lại của Quản lý viện và đổi món sau
+/// công bố vẫn ở web. Chỉ trực tuyến: sửa nội dung cần `If-Match` theo phiên bản nên không đưa vào hàng đợi ngoại tuyến.
+/// Như web, không kiểm độ phủ, lặp món, dị ứng.
 
-  final ApiClient api;
-
-  /// Ngày hôm nay theo giờ Việt Nam; test đặt sẵn.
-  final DateTime? today;
-
-  @override
-  State<MenuPlanningScreen> createState() => _MenuPlanningScreenState();
-}
-
-const _statusNames = {
+const menuStatusNames = {
   'DRAFT': 'Nháp',
   'PENDING_PUBLICATION': 'Chờ duyệt',
   'PUBLISHED': 'Đã công bố',
@@ -40,76 +33,61 @@ const _statusTones = {
   'CANCELLED': StatusTone.neutralOutline,
 };
 
-const _commandNames = {'submit': 'Gửi duyệt', 'cancel': 'Hủy thực đơn…', 'withdraw': 'Rút lại'};
+String menuStatusName(Object? s) => menuStatusNames[s] ?? '$s';
 
-const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+StatusPill _pill(Object? s) => StatusPill(label: menuStatusName(s), tone: _statusTones[s] ?? StatusTone.neutral);
 
-String _two(int v) => v.toString().padLeft(2, '0');
-
-String _iso(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
-
-DateTime _date(String iso) {
-  final d = DateTime.parse(iso);
-  return DateTime.utc(d.year, d.month, d.day);
-}
-
-String _dmy(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
-
-String _dayLabel(String iso) {
-  final d = _date(iso);
-  return '${_weekdays[d.weekday - 1]}, ${_two(d.day)}/${_two(d.month)}';
-}
-
-/// Thời điểm (Instant) hiện theo giờ Việt Nam.
-String _dateTime(String instant) {
-  final d = DateTime.parse(instant).toUtc().add(const Duration(hours: 7));
-  return '${_two(d.hour)}:${_two(d.minute)} ${_dmy(d)}';
-}
-
-DateTime _monday(DateTime d) => DateTime.utc(d.year, d.month, d.day).subtract(Duration(days: d.weekday - 1));
-
-String _status(Object? s) => _statusNames[s] ?? '$s';
-
-StatusPill _pill(Object? s) => StatusPill(label: _status(s), tone: _statusTones[s] ?? StatusTone.neutral);
-
-/// Lệnh hợp lệ của bếp theo trạng thái (như `menuCommands` của web, phía bếp).
-List<String> _commands(Object? status) => switch (status) {
-  'DRAFT' => const ['submit', 'cancel'],
-  'PENDING_PUBLICATION' => const ['withdraw'],
-  _ => const [],
-};
-
-/// Danh mục bữa (đang dùng, theo thứ tự) và món, tải một lần cho các màn con.
-class _Catalog {
-  _Catalog(this.meals, this.dishes);
+/// Danh mục bữa (đang dùng, theo thứ tự) và món (mọi trạng thái, để biết món nào không còn Hiệu lực).
+class MenuCatalog {
+  MenuCatalog(this.meals, this.dishes);
 
   final List<Map<String, dynamic>> meals;
   final List<Map<String, dynamic>> dishes;
 
-  String dishName(Object? id) =>
-      dishes.firstWhere((d) => d['id'] == id, orElse: () => const {})['name'] as String? ?? 'Món mã $id';
+  Map<String, dynamic> dish(Object? id) =>
+      dishes.firstWhere((d) => d['id'] == id, orElse: () => {'id': id, 'name': 'Món mã $id'});
 
-  String mealName(Object? id) =>
-      meals.firstWhere((m) => m['id'] == id, orElse: () => const {})['name'] as String? ?? 'Bữa mã $id';
+  Map<String, dynamic> meal(Object? id) =>
+      meals.firstWhere((m) => m['id'] == id, orElse: () => {'id': id, 'name': 'Bữa mã $id'});
 
-  static Future<_Catalog> load(ApiClient api) async {
+  bool active(Object? dishId) => dish(dishId)['status'] == 'ACTIVE';
+
+  static Future<MenuCatalog> load(ApiClient api) async {
     final results = await Future.wait([api.getList('/nutrition/meals'), api.getList('/nutrition/dishes')]);
     final meals = results[0].cast<Map<String, dynamic>>().where((m) => (m['status'] ?? 'ACTIVE') == 'ACTIVE').toList()
       ..sort((a, b) => ((a['sortOrder'] as int?) ?? 0).compareTo((b['sortOrder'] as int?) ?? 0));
-    return _Catalog(meals, results[1].cast<Map<String, dynamic>>());
+    return MenuCatalog(meals, results[1].cast<Map<String, dynamic>>());
   }
 }
 
+TextStyle? _errorStyle(BuildContext context) =>
+    Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Danh sách thực đơn theo tuần
+
+/// Mọi thực đơn tuần của bếp theo từng tuần; lối vào từ "Tất cả thực đơn tuần" ở màn Thực đơn.
+class MenuPlanningScreen extends StatefulWidget {
+  const MenuPlanningScreen({super.key, required this.api, this.today});
+
+  final ApiClient api;
+
+  /// Ngày hôm nay theo giờ Việt Nam; test đặt sẵn.
+  final DateTime? today;
+
+  @override
+  State<MenuPlanningScreen> createState() => _MenuPlanningScreenState();
+}
+
 class _MenuPlanningScreenState extends State<MenuPlanningScreen> {
-  late DateTime _week = _monday(widget.today ?? DateTime.now().toUtc().add(const Duration(hours: 7)));
+  late DateTime _week = mondayOf(widget.today ?? vietnamNow());
   List<Map<String, dynamic>>? _menus;
-  _Catalog? _catalog;
-  String? _error, _notice;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -118,8 +96,7 @@ class _MenuPlanningScreenState extends State<MenuPlanningScreen> {
       _error = null;
     });
     try {
-      _catalog ??= await _Catalog.load(widget.api);
-      final rows = await widget.api.getList('/menus?week=${_iso(_week)}');
+      final rows = await widget.api.getList('/menus?week=${isoDate(_week)}');
       if (mounted) setState(() => _menus = rows.cast<Map<String, dynamic>>());
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
@@ -127,37 +104,23 @@ class _MenuPlanningScreenState extends State<MenuPlanningScreen> {
   }
 
   void _moveWeek(int days) {
-    setState(() {
-      _week = _week.add(Duration(days: days));
-      _notice = null;
-    });
-    _load();
+    setState(() => _week = _week.add(Duration(days: days)));
+    unawaited(_load());
   }
 
   Future<void> _create() async {
-    final week = await showModalBottomSheet<DateTime>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _CreateMenuSheet(api: widget.api, weekStart: _week),
-    );
-    if (week == null || !mounted) return;
-    setState(() {
-      _week = week;
-      _notice = 'Đã tạo thực đơn Nháp.';
-    });
-    unawaited(_load());
+    final id = await showCreateMenuSheet(context, widget.api, _week);
+    if (id == null || !mounted) return;
+    await _open(id);
   }
 
-  Future<void> _open(Map<String, dynamic> menu) async {
-    final message = await Navigator.of(context).push<String>(
+  Future<void> _open(int id) async {
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => _MenuDetailScreen(api: widget.api, id: menu['id'] as int, catalog: _catalog!),
+        builder: (_) => MenuWeekScreen(api: widget.api, id: id),
       ),
     );
-    if (!mounted) return;
-    setState(() => _notice = message);
-    unawaited(_load());
+    if (mounted) unawaited(_load());
   }
 
   @override
@@ -165,7 +128,7 @@ class _MenuPlanningScreenState extends State<MenuPlanningScreen> {
     final text = Theme.of(context).textTheme;
     final menus = _menus;
     return Scaffold(
-      appBar: AppBar(title: const Text('Lập thực đơn tuần')),
+      appBar: headerAppBar(context, title: 'Thực đơn các tuần'),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -173,49 +136,56 @@ class _MenuPlanningScreenState extends State<MenuPlanningScreen> {
           children: [
             Row(
               children: [
-                OutlinedButton(onPressed: () => _moveWeek(-7), child: const Text('Tuần trước')),
+                IconButton(
+                  tooltip: 'Tuần trước',
+                  onPressed: () => _moveWeek(-7),
+                  icon: const Icon(LucideIcons.chevronLeft),
+                ),
                 Expanded(
                   child: Text(
-                    '${_two(_week.day)}/${_two(_week.month)} → ${_dmy(_week.add(const Duration(days: 6)))}',
+                    '${dm(_week)} → ${dmy(_week.add(const Duration(days: 6)))}',
                     textAlign: TextAlign.center,
-                    style: text.labelLarge,
+                    style: text.titleSmall,
                   ),
                 ),
-                OutlinedButton(onPressed: () => _moveWeek(7), child: const Text('Tuần sau')),
+                IconButton(
+                  tooltip: 'Tuần sau',
+                  onPressed: () => _moveWeek(7),
+                  icon: const Icon(LucideIcons.chevronRight),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: _catalog == null ? null : _create, child: const Text('Tạo thực đơn tuần')),
-            if (_notice != null)
-              Semantics(
-                liveRegion: true,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(_notice!, style: text.bodyMedium),
-                ),
-              ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: _create, child: const Text('Tạo thực đơn tuần')),
+            const SizedBox(height: 16),
             if (_error != null) ...[
-              Text(_error!, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
+              Text(_error!, style: _errorStyle(context)),
               OutlinedButton(onPressed: _load, child: const Text('Tải lại')),
             ] else if (menus == null)
               const Center(child: CircularProgressIndicator())
             else if (menus.isEmpty)
               Text('Tuần này chưa có thực đơn. Tạo thực đơn tuần rồi gửi Quản lý viện duyệt.', style: text.bodyMedium)
             else
-              for (final m in menus)
-                ListTile(
-                  minTileHeight: 64,
-                  title: Text('Thực đơn tuần ${_dmy(_date(m['weekStart'] as String))}'),
-                  subtitle: m['submittedAt'] == null
-                      ? null
-                      : Text(
-                          'Gửi duyệt ${_dateTime(m['submittedAt'] as String)}'
-                          '${m['submittedBy'] == null ? '' : ', ${m['submittedBy']}'}',
-                        ),
-                  trailing: _pill(m['status']),
-                  onTap: () => _open(m),
+              MenuCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (final m in menus)
+                      ListTile(
+                        minTileHeight: 64,
+                        title: Text('Thực đơn tuần ${dmy(parseDate(m['weekStart'] as String))}'),
+                        subtitle: m['submittedAt'] == null
+                            ? null
+                            : Text(
+                                'Gửi duyệt ${vnDateTime(m['submittedAt'] as String)}'
+                                '${m['submittedBy'] == null ? '' : ', ${m['submittedBy']}'}',
+                              ),
+                        trailing: _pill(m['status']),
+                        onTap: () => _open(m['id'] as int),
+                      ),
+                  ],
                 ),
+              ),
           ],
         ),
       ),
@@ -223,7 +193,17 @@ class _MenuPlanningScreenState extends State<MenuPlanningScreen> {
   }
 }
 
-/// Tạo thực đơn Nháp cho một tuần, tùy chọn sao chép thực đơn tuần trước đó (FR-023). Trả tuần đã tạo.
+// ---------------------------------------------------------------------------------------------------------------------
+// Tạo thực đơn tuần
+
+/// Mở sheet tạo thực đơn Nháp (FR-023), mặc định tuần [weekStart]. Trả id thực đơn vừa tạo, `null` khi đóng.
+Future<int?> showCreateMenuSheet(BuildContext context, ApiClient api, DateTime weekStart) => showModalBottomSheet<int>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) => _CreateMenuSheet(api: api, weekStart: weekStart),
+);
+
 class _CreateMenuSheet extends StatefulWidget {
   const _CreateMenuSheet({required this.api, required this.weekStart});
 
@@ -234,10 +214,14 @@ class _CreateMenuSheet extends StatefulWidget {
   State<_CreateMenuSheet> createState() => _CreateMenuSheetState();
 }
 
+/// Lựa chọn "Bắt đầu trống".
+const _empty = -1;
+
 class _CreateMenuSheetState extends State<_CreateMenuSheet> {
   late DateTime _week = widget.weekStart;
   List<Map<String, dynamic>>? _previous;
-  int? _copyFrom;
+  bool _taken = false;
+  int _choice = _empty;
   bool _busy = false;
   String? _error;
   final _key = newIdempotencyKey();
@@ -245,22 +229,36 @@ class _CreateMenuSheetState extends State<_CreateMenuSheet> {
   @override
   void initState() {
     super.initState();
-    _loadPrevious();
+    unawaited(_load());
   }
 
-  Future<void> _loadPrevious() async {
+  Future<void> _load() async {
     setState(() {
       _previous = null;
-      _copyFrom = null;
+      _error = null;
     });
+    List<Map<String, dynamic>> active(List<dynamic> rows) =>
+        rows.cast<Map<String, dynamic>>().where((m) => m['status'] != 'CANCELLED').toList();
     try {
-      final rows = await widget.api.getList('/menus?week=${_iso(_week.subtract(const Duration(days: 7)))}');
-      if (mounted) {
-        setState(() => _previous = rows.cast<Map<String, dynamic>>().where((m) => m['status'] != 'CANCELLED').toList());
-      }
+      final results = await Future.wait([
+        widget.api.getList('/menus?week=${isoDate(_week.subtract(const Duration(days: 7)))}'),
+        widget.api.getList('/menus?week=${isoDate(_week)}'),
+      ]);
+      if (!mounted) return;
+      final previous = active(results[0]);
+      setState(() {
+        _previous = previous;
+        _taken = active(results[1]).isNotEmpty;
+        _choice = previous.isEmpty ? _empty : previous.first['id'] as int;
+      });
     } on Exception {
       if (mounted) setState(() => _previous = const []);
     }
+  }
+
+  void _moveWeek(int days) {
+    setState(() => _week = _week.add(Duration(days: days)));
+    unawaited(_load());
   }
 
   Future<void> _submit() async {
@@ -269,12 +267,14 @@ class _CreateMenuSheetState extends State<_CreateMenuSheet> {
       _error = null;
     });
     try {
-      await widget.api.post(
+      final response = await widget.api.requestResponse(
+        'POST',
         '/menus',
-        {'weekStart': _iso(_week), if (_copyFrom != null) 'copyFromId': _copyFrom},
+        body: {'weekStart': isoDate(_week), if (_choice != _empty) 'copyFromId': _choice},
         headers: {'Idempotency-Key': _key},
       );
-      if (mounted) Navigator.of(context).pop(_week);
+      final id = int.tryParse((response.headers['location'] ?? '').split('/').last);
+      if (mounted) Navigator.of(context).pop(id);
     } on Exception catch (e) {
       if (mounted) {
         setState(() {
@@ -288,6 +288,8 @@ class _CreateMenuSheetState extends State<_CreateMenuSheet> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final tones = Theme.of(context).extension<Tones>()!;
     final previous = _previous;
     return SafeArea(
       child: Padding(
@@ -297,65 +299,85 @@ class _CreateMenuSheetState extends State<_CreateMenuSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('Tạo thực đơn tuần', style: text.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Thực đơn mới ở Nháp. Sao chép từ thực đơn tuần trước thì món không còn Hiệu lực được đánh dấu để thay.',
-                style: text.bodySmall,
+              const SizedBox(height: 2),
+              Text('Thực đơn mới ở Nháp, chỉ bếp thấy cho tới khi Quản lý viện công bố.', style: text.bodySmall),
+              const SizedBox(height: 16),
+              Text('Tuần', style: text.titleSmall),
+              const SizedBox(height: 6),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: scheme.outline),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Tuần trước',
+                      onPressed: () => _moveWeek(-7),
+                      icon: const Icon(LucideIcons.chevronLeft),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text('${dm(_week)} → ${dmy(_week.add(const Duration(days: 6)))}', style: text.titleMedium),
+                          if (previous != null)
+                            Text(
+                              _taken ? 'Tuần này đã có thực đơn' : 'Chưa có thực đơn',
+                              style: text.labelMedium?.copyWith(color: _taken ? tones.attentionInk : tones.settledInk),
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tuần sau',
+                      onPressed: () => _moveWeek(7),
+                      icon: const Icon(LucideIcons.chevronRight),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
-              Text('Tuần bắt đầu (thứ Hai)', style: text.labelLarge),
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Tuần trước',
-                    onPressed: () {
-                      setState(() => _week = _week.subtract(const Duration(days: 7)));
-                      _loadPrevious();
-                    },
-                    icon: const Icon(LucideIcons.chevronLeft),
-                  ),
-                  Expanded(
-                    child: Text(_dmy(_week), textAlign: TextAlign.center, style: text.bodyLarge),
-                  ),
-                  IconButton(
-                    tooltip: 'Tuần sau',
-                    onPressed: () {
-                      setState(() => _week = _week.add(const Duration(days: 7)));
-                      _loadPrevious();
-                    },
-                    icon: const Icon(LucideIcons.chevronRight),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text('Sao chép từ', style: text.labelLarge),
+              Text('Bắt đầu từ', style: text.titleSmall),
+              const SizedBox(height: 6),
               if (previous == null)
                 const Padding(
                   padding: EdgeInsets.all(8),
                   child: Center(child: CircularProgressIndicator()),
                 )
               else
-                RadioGroup<int?>(
-                  groupValue: _copyFrom,
-                  onChanged: (v) => setState(() => _copyFrom = v),
+                RadioGroup<int>(
+                  groupValue: _choice,
+                  onChanged: (v) => setState(() => _choice = v ?? _empty),
                   child: Column(
                     children: [
-                      const RadioListTile<int?>(value: null, title: Text('Không sao chép')),
                       for (final m in previous)
-                        RadioListTile<int?>(
+                        _ChoiceCard(
                           value: m['id'] as int,
-                          title: Text('Tuần ${_dmy(_date(m['weekStart'] as String))}, ${_status(m['status'])}'),
+                          selected: _choice == m['id'],
+                          title: 'Sao chép thực đơn tuần ${dm(parseDate(m['weekStart'] as String))}',
+                          subtitle: '${menuStatusName(m['status'])} · Món Ngừng dùng sẽ được đánh dấu để thay.',
+                          onTap: () => setState(() => _choice = m['id'] as int),
                         ),
+                      _ChoiceCard(
+                        value: _empty,
+                        selected: _choice == _empty,
+                        title: 'Bắt đầu trống',
+                        subtitle: 'Tự thêm món cho từng ngày, từng bữa.',
+                        onTap: () => setState(() => _choice = _empty),
+                      ),
                     ],
                   ),
                 ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
+                  child: Text(_error!, style: _errorStyle(context)),
                 ),
               const SizedBox(height: 16),
-              FilledButton(onPressed: _busy ? null : _submit, child: const Text('Tạo thực đơn')),
+              FilledButton(
+                onPressed: _busy || _taken || previous == null ? null : _submit,
+                child: const Text('Tạo thực đơn Nháp'),
+              ),
             ],
           ),
         ),
@@ -364,30 +386,739 @@ class _CreateMenuSheetState extends State<_CreateMenuSheet> {
   }
 }
 
-/// Chi tiết một thực đơn: trạng thái, mốc gửi duyệt, lý do trả lại, món cần thay; lệnh của bếp theo trạng thái.
-class _MenuDetailScreen extends StatefulWidget {
-  const _MenuDetailScreen({required this.api, required this.id, required this.catalog});
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({
+    required this.value,
+    required this.selected,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final int value;
+  final bool selected;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: selected ? scheme.secondaryContainer : scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 2 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 14, 8),
+            child: Row(
+              children: [
+                Radio<int>(value: value),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: text.titleSmall),
+                      Text(subtitle, style: text.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Thực đơn tuần: xếp món, gửi duyệt
+
+/// Một thực đơn tuần: tiến trình (Xếp món → Chờ duyệt → Công bố), món theo ngày đang chọn và từng bữa; Nháp thì thêm, bỏ
+/// món, lưu, gửi duyệt, hủy; Chờ duyệt thì rút lại; trạng thái khác chỉ xem.
+class MenuWeekScreen extends StatefulWidget {
+  const MenuWeekScreen({super.key, required this.api, required this.id});
 
   final ApiClient api;
   final int id;
-  final _Catalog catalog;
 
   @override
-  State<_MenuDetailScreen> createState() => _MenuDetailScreenState();
+  State<MenuWeekScreen> createState() => _MenuWeekScreenState();
 }
 
-class _MenuDetailScreenState extends State<_MenuDetailScreen> {
+class _MenuWeekScreenState extends State<MenuWeekScreen> {
+  MenuCatalog? _catalog;
   Map<String, dynamic>? _menu;
-  String? _etag, _error, _commandError, _notice;
-  String? _asking;
-  bool _busy = false, _reasonMissing = false;
-  final _reason = TextEditingController();
+  String? _etag;
+  List<Map<String, dynamic>> _rows = [];
+  bool _dirty = false, _busy = false;
+  DateTime? _day;
+  String? _loadError, _actionError, _notice;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
+
+  Future<void> _load() async {
+    try {
+      final results = await Future.wait<Object>([
+        if (_catalog == null) MenuCatalog.load(widget.api),
+        widget.api.requestResponse('GET', '/menus/${widget.id}'),
+      ]);
+      if (!mounted) return;
+      final response = results.last as ApiResponse;
+      final menu = response.body as Map<String, dynamic>;
+      setState(() {
+        if (results.length == 2) _catalog = results.first as MenuCatalog;
+        _menu = menu;
+        _etag = response.headers['etag'];
+        _rows = [
+          for (final r in ((menu['content'] as Map?)?['dishes'] as List?) ?? const [])
+            {'date': (r as Map)['date'], 'mealId': r['mealId'], 'dishId': r['dishId']},
+        ];
+        _dirty = false;
+        _day ??= parseDate(menu['weekStart'] as String);
+        _loadError = null;
+      });
+    } on Exception catch (e) {
+      if (mounted) setState(() => _loadError = backendMessage(e));
+    }
+  }
+
+  String get _status => '${_menu?['status']}';
+
+  bool get _editable => _status == 'DRAFT';
+
+  List<DateTime> get _days => weekOf(parseDate(_menu!['weekStart'] as String));
+
+  List<Map<String, dynamic>> _cell(String date, Object? mealId) =>
+      _rows.where((r) => r['date'] == date && r['mealId'] == mealId).toList();
+
+  void _change(VoidCallback edit) => setState(() {
+    edit();
+    _dirty = true;
+    _notice = null;
+    _actionError = null;
+  });
+
+  Future<bool> _save() async {
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    try {
+      await widget.api.requestJson(
+        'PUT',
+        '/menus/${widget.id}',
+        body: {'dishes': _rows},
+        headers: {'Idempotency-Key': newIdempotencyKey(), 'If-Match': ?_etag},
+      );
+      await _load();
+      if (mounted) setState(() => _notice = 'Đã lưu nội dung.');
+      return true;
+    } on Exception catch (e) {
+      if (mounted) setState(() => _actionError = backendMessage(e));
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _command(String command, String done, {String? reason}) async {
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    try {
+      await widget.api.post(
+        '/menus/${widget.id}/$command',
+        reason == null ? const {} : {'reason': reason},
+        headers: {'Idempotency-Key': newIdempotencyKey()},
+      );
+      await _load();
+      if (mounted) setState(() => _notice = done);
+    } on Exception catch (e) {
+      if (mounted) setState(() => _actionError = backendMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_dirty && !await _save()) return;
+    await _command('submit', 'Đã gửi Quản lý viện duyệt.');
+  }
+
+  Future<void> _cancel() async {
+    final reason = await showDialog<String>(context: context, builder: (_) => const _ReasonDialog());
+    if (reason != null) await _command('cancel', 'Đã hủy thực đơn.', reason: reason);
+  }
+
+  Future<void> _addDishes(DateTime day, Map<String, dynamic> meal) async {
+    final date = isoDate(day);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _AddDishSheet(
+        api: widget.api,
+        catalog: _catalog!,
+        title: '${dayLabel(day)} · ${meal['name']}',
+        existing: {for (final r in _cell(date, meal['id'])) r['dishId']},
+        onAdd: (dishId) => _change(() => _rows.add({'date': date, 'mealId': meal['id'], 'dishId': dishId})),
+      ),
+    );
+  }
+
+  Future<bool> _confirmDiscard() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Bỏ thay đổi chưa lưu?'),
+          content: const Text('Các món vừa thêm, bỏ chưa được lưu sẽ mất.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Ở lại')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Bỏ thay đổi')),
+          ],
+        ),
+      ) ??
+      false;
+
+  @override
+  Widget build(BuildContext context) {
+    final menu = _menu;
+    final catalog = _catalog;
+    if (menu == null || catalog == null) {
+      return Scaffold(
+        appBar: headerAppBar(context, title: 'Thực đơn tuần'),
+        body: Center(
+          child: _loadError == null
+              ? const CircularProgressIndicator()
+              : Padding(padding: const EdgeInsets.all(16), child: Text(_loadError!)),
+        ),
+      );
+    }
+    final tones = Theme.of(context).extension<Tones>()!;
+    final text = Theme.of(context).textTheme;
+    final days = _days;
+    final day = _day!;
+    final start = days.first;
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (await _confirmDiscard()) navigator.pop();
+      },
+      child: Scaffold(
+        appBar: headerAppBar(
+          context,
+          title: 'Thực đơn tuần',
+          actions: [
+            if (_editable)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: tones.headerInk),
+                onPressed: _busy ? null : _cancel,
+                child: const Text('Hủy thực đơn…'),
+              ),
+          ],
+          bottom: DayStrip(
+            days: days,
+            selected: day,
+            onSelect: (d) => setState(() => _day = d),
+            hasDishes: (d) => _rows.any((r) => r['date'] == isoDate(d)),
+            subtitle: '${dm(start)} → ${dmy(days.last)} · ${menuStatusName(_status)}',
+          ),
+        ),
+        body: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            children: [
+              _progress(context, catalog),
+              ..._notices(context, catalog),
+              if (_notice != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(_notice!, style: text.bodyMedium),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: Text(dayLabel(day).toUpperCase(), style: text.labelLarge)),
+                  if (_status != 'CANCELLED')
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              _PlanningScreen(api: widget.api, menu: menu, catalog: catalog, initialDay: day),
+                        ),
+                      ),
+                      child: const Text('Số suất và dị ứng'),
+                    ),
+                ],
+              ),
+              for (final meal in catalog.meals) ...[_mealCard(context, catalog, day, meal), const SizedBox(height: 12)],
+            ],
+          ),
+        ),
+        bottomNavigationBar: _actions(context),
+      ),
+    );
+  }
+
+  /// Thanh 3 bước và tóm tắt theo trạng thái.
+  Widget _progress(BuildContext context, MenuCatalog catalog) {
+    final text = Theme.of(context).textTheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    final menu = _menu!;
+    final step = switch (_status) {
+      'DRAFT' => 1,
+      'PENDING_PUBLICATION' => 2,
+      'PUBLISHED' || 'APPLIED' => 4,
+      _ => 0,
+    };
+    final children = <Widget>[];
+    if (_status == 'DRAFT') {
+      final total = 7 * catalog.meals.length;
+      final filled = {for (final r in _rows) '${r['date']}|${r['mealId']}'}.length;
+      final empty = [
+        for (final d in _days)
+          if (!_rows.any((r) => r['date'] == isoDate(d))) weekdayShort[d.weekday - 1],
+      ];
+      children.addAll([
+        Row(
+          children: [
+            Text('Đã xếp $filled/$total bữa', style: text.labelLarge),
+            const Spacer(),
+            if (empty.isNotEmpty) Text('Còn trống ${empty.length} ngày', style: text.bodySmall),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: total == 0 ? 0 : filled / total,
+            minHeight: 6,
+            color: tones.brandGraphic,
+            semanticsLabel: 'Đã xếp $filled trên $total bữa',
+          ),
+        ),
+      ]);
+    } else if (_status == 'PENDING_PUBLICATION') {
+      children.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(child: Icon(LucideIcons.clock, size: 18, color: tones.attentionInk)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Đang chờ Quản lý viện duyệt', style: text.titleSmall?.copyWith(color: tones.attentionInk)),
+                  if (menu['submittedAt'] != null)
+                    Text(
+                      'Gửi lúc ${vnDateTime(menu['submittedAt'] as String)}'
+                      '${menu['submittedBy'] == null ? '' : ' · ${menu['submittedBy']}'}',
+                      style: text.bodySmall,
+                    ),
+                  Text(
+                    'Không sửa được khi đang chờ. Muốn sửa thì bấm Rút lại, thực đơn về Nháp.',
+                    style: text.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (step == 4) {
+      children.add(
+        Text(
+          '${menuStatusName(_status)}'
+          '${menu['publishedAt'] == null ? '' : ' lúc ${vnDateTime(menu['publishedAt'] as String)}'}. '
+          'Đổi món sau công bố làm trên web.',
+          style: text.bodyMedium,
+        ),
+      );
+    }
+    return MenuCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (step > 0) _Stepper(step: step),
+          if (step > 0 && children.isNotEmpty) const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  /// Lý do trả lại, món không còn Hiệu lực, lý do hủy.
+  List<Widget> _notices(BuildContext context, MenuCatalog catalog) {
+    final text = Theme.of(context).textTheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    final menu = _menu!;
+    final out = <Widget>[];
+    void add(Widget w) => out.addAll([const SizedBox(height: 12), w]);
+    if (_editable && menu['returnReason'] != null) {
+      add(
+        NoticeBlock(
+          icon: LucideIcons.messageCircle,
+          attention: true,
+          children: [
+            Text('Quản lý viện trả lại', style: text.titleSmall?.copyWith(color: tones.attentionInk)),
+            Text('${menu['returnReason']}', style: text.bodyMedium),
+            Text('Sửa theo góp ý rồi gửi duyệt lại.', style: text.bodySmall),
+          ],
+        ),
+      );
+    }
+    final flagged = _rows.where((r) => !catalog.active(r['dishId'])).toList();
+    if (_editable && flagged.isNotEmpty) {
+      add(
+        NoticeBlock(
+          icon: LucideIcons.triangleAlert,
+          attention: true,
+          children: [
+            Text(
+              '${flagged.length} món không còn Hiệu lực',
+              style: text.titleSmall?.copyWith(color: tones.attentionInk),
+            ),
+            for (final r in flagged)
+              Text(
+                '${catalog.dish(r['dishId'])['name']} · ${dayLabel(parseDate(r['date'] as String))}, '
+                '${catalog.meal(r['mealId'])['name']}',
+                style: text.bodyMedium,
+              ),
+            Text('Thay các món này trước khi gửi duyệt.', style: text.bodySmall),
+          ],
+        ),
+      );
+    }
+    if (_status == 'CANCELLED') {
+      add(
+        NoticeBlock(
+          icon: LucideIcons.info,
+          children: [
+            Text('Thực đơn đã hủy', style: text.titleSmall),
+            if (menu['cancelReason'] != null) Text('${menu['cancelReason']}', style: text.bodyMedium),
+          ],
+        ),
+      );
+    }
+    return out;
+  }
+
+  Widget _mealCard(BuildContext context, MenuCatalog catalog, DateTime day, Map<String, dynamic> meal) {
+    final text = Theme.of(context).textTheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    final rows = _cell(isoDate(day), meal['id']);
+    return MenuCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('${meal['name']}', style: text.titleMedium),
+              if (meal['expectedTime'] != null) ...[
+                const SizedBox(width: 8),
+                Text('${meal['expectedTime']}', style: text.bodySmall),
+              ],
+              const Spacer(),
+              Text(
+                rows.isEmpty ? 'Chưa có món' : '${rows.length} món',
+                style: text.labelMedium?.copyWith(color: rows.isEmpty ? tones.attentionInk : null),
+              ),
+            ],
+          ),
+          for (final row in rows)
+            DishTile(
+              api: widget.api,
+              dish: catalog.dish(row['dishId']),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!catalog.active(row['dishId']))
+                    Text('Cần thay', style: text.labelMedium?.copyWith(color: tones.attentionInk)),
+                  if (_editable)
+                    IconButton(
+                      tooltip: 'Bỏ ${catalog.dish(row['dishId'])['name']}, ${dayLabel(day)}, ${meal['name']}',
+                      onPressed: () => _change(() => _rows.remove(row)),
+                      icon: const Icon(LucideIcons.x, size: 20),
+                    ),
+                ],
+              ),
+            ),
+          if (_editable)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                label: 'Thêm món ${dayLabel(day)}, ${meal['name']}',
+                button: true,
+                excludeSemantics: true,
+                child: TextButton.icon(
+                  onPressed: () => _addDishes(day, meal),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: const Text('Thêm món'),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget? _actions(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    final scheme = Theme.of(context).colorScheme;
+    final List<Widget> buttons;
+    if (_editable) {
+      buttons = [
+        Expanded(
+          child: OutlinedButton(onPressed: _busy || !_dirty ? null : _save, child: const Text('Lưu nháp')),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton(onPressed: _busy ? null : _submit, child: const Text('Gửi duyệt')),
+        ),
+      ];
+    } else if (_status == 'PENDING_PUBLICATION') {
+      buttons = [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : () => _command('withdraw', 'Đã rút lại, thực đơn về Nháp.'),
+            icon: const Icon(LucideIcons.undo2, size: 18),
+            label: const Text('Rút lại để sửa'),
+          ),
+        ),
+      ];
+    } else {
+      return null;
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_actionError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(_actionError!, style: _errorStyle(context)),
+                ),
+              if (_dirty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('Có thay đổi chưa lưu', style: text.labelMedium?.copyWith(color: tones.attentionInk)),
+                ),
+              Row(children: buttons),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ba bước của thực đơn: bước đã qua có dấu tích, bước hiện tại nổi bật.
+class _Stepper extends StatelessWidget {
+  const _Stepper({required this.step});
+
+  final int step;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    final text = Theme.of(context).textTheme;
+    const labels = ['Xếp món', 'Chờ duyệt', 'Công bố'];
+    Widget item(int i) {
+      final n = i + 1;
+      final done = n < step;
+      final current = n == step;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: done ? tones.settledInk : (current ? scheme.primary : null),
+              border: done || current ? null : Border.all(color: scheme.outline),
+            ),
+            child: done
+                ? Icon(LucideIcons.check, size: 14, color: scheme.onPrimary)
+                : Text(
+                    '$n',
+                    style: text.labelMedium?.copyWith(color: current ? scheme.onPrimary : scheme.onSurfaceVariant),
+                  ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            labels[i],
+            style: (current ? text.labelLarge : text.bodySmall)?.copyWith(
+              color: current ? scheme.onSurface : scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Semantics(
+      label: 'Bước ${step.clamp(1, 3)} trên 3: ${labels[step.clamp(1, 3) - 1]}',
+      excludeSemantics: true,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            item(i),
+            if (i < 2) SizedBox(width: 14, child: Divider(color: scheme.outlineVariant, height: 1)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Sheet thêm món cho một ngày, bữa: tìm món Hiệu lực, thêm nhiều món liền; món đã có thì mờ, ghi "Đã có".
+class _AddDishSheet extends StatefulWidget {
+  const _AddDishSheet({
+    required this.api,
+    required this.catalog,
+    required this.title,
+    required this.existing,
+    required this.onAdd,
+  });
+
+  final ApiClient api;
+  final MenuCatalog catalog;
+  final String title;
+  final Set<Object?> existing;
+  final ValueChanged<int> onAdd;
+
+  @override
+  State<_AddDishSheet> createState() => _AddDishSheetState();
+}
+
+class _AddDishSheetState extends State<_AddDishSheet> {
+  late final Set<Object?> _existing = {...widget.existing};
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    final q = _query.trim().toLowerCase();
+    final dishes = widget.catalog.dishes
+        .where((d) => d['status'] == 'ACTIVE' && (q.isEmpty || '${d['name']}'.toLowerCase().contains(q)))
+        .toList();
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Thêm món', style: text.titleLarge),
+              Text('${widget.title} · đang có ${_existing.length} món', style: text.bodySmall),
+              const SizedBox(height: 12),
+              TextField(
+                onChanged: (v) => setState(() => _query = v),
+                decoration: const InputDecoration(
+                  labelText: 'Tìm món Hiệu lực',
+                  prefixIcon: Icon(LucideIcons.search, size: 18),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: dishes.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text('Không có món Hiệu lực phù hợp.', style: text.bodyMedium),
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: dishes.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, i) {
+                          final d = dishes[i];
+                          final has = _existing.contains(d['id']);
+                          return DishTile(
+                            api: widget.api,
+                            dish: d,
+                            faded: has,
+                            trailing: has
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(LucideIcons.check, size: 16, color: tones.settledInk),
+                                      const SizedBox(width: 4),
+                                      Text('Đã có', style: text.labelMedium?.copyWith(color: tones.settledInk)),
+                                    ],
+                                  )
+                                : IconButton.filledTonal(
+                                    tooltip: 'Thêm ${d['name']}',
+                                    onPressed: () {
+                                      widget.onAdd(d['id'] as int);
+                                      setState(() => _existing.add(d['id']));
+                                    },
+                                    icon: const Icon(LucideIcons.plus, size: 18),
+                                  ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 8),
+              Text('Chạm dấu + để thêm, thêm được nhiều món liền. Món Ngừng dùng không hiện.', style: text.bodySmall),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Xong')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hỏi lý do hủy thực đơn (bắt buộc).
+class _ReasonDialog extends StatefulWidget {
+  const _ReasonDialog();
+
+  @override
+  State<_ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<_ReasonDialog> {
+  final _reason = TextEditingController();
+  bool _missing = false;
 
   @override
   void dispose() {
@@ -395,404 +1126,60 @@ class _MenuDetailScreenState extends State<_MenuDetailScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    try {
-      final response = await widget.api.requestResponse('GET', '/menus/${widget.id}');
-      if (mounted) {
-        setState(() {
-          _menu = response.body as Map<String, dynamic>?;
-          _etag = response.headers['etag'];
-          _error = null;
-        });
-      }
-    } on Exception catch (e) {
-      if (mounted) setState(() => _error = backendMessage(e));
-    }
-  }
-
-  void _start(String command) {
-    setState(() {
-      _commandError = null;
-      _reasonMissing = false;
-    });
-    if (command == 'cancel') {
-      setState(() => _asking = command);
-    } else {
-      _run(command);
-    }
-  }
-
-  Future<void> _run(String command) async {
-    final reason = _reason.text.trim();
-    if (command == 'cancel' && reason.isEmpty) {
-      setState(() => _reasonMissing = true);
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await widget.api.post(
-        '/menus/${widget.id}/$command',
-        command == 'cancel' ? {'reason': reason} : const {},
-        headers: {'Idempotency-Key': newIdempotencyKey()},
-      );
-      _reason.clear();
-      setState(() {
-        _asking = null;
-        _notice = '${_commandNames[command]!.replaceAll('…', '')}: xong.';
-      });
-      await _load();
-    } on Exception catch (e) {
-      if (mounted) setState(() => _commandError = backendMessage(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _openContent(bool editable) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) =>
-            _MenuContentScreen(api: widget.api, menu: _menu!, etag: _etag, catalog: widget.catalog, editable: editable),
-      ),
-    );
-    if (saved == true && mounted) {
-      setState(() => _notice = 'Đã lưu nội dung.');
-      unawaited(_load());
-    }
-  }
-
-  void _openPlanning() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => _PlanningScreen(api: widget.api, menu: _menu!, catalog: widget.catalog),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final menu = _menu;
-    final status = menu?['status'];
-    final dishes = ((menu?['content'] as Map?)?['dishes'] as List?) ?? const [];
-    final toReplace = ((menu?['dishesToReplace'] as List?) ?? const []).cast<Map<String, dynamic>>();
-    Widget info(String label, String value) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: text.labelMedium),
-          Text(value, style: text.bodyLarge),
-        ],
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Hủy thực đơn tuần?'),
+      content: TextField(
+        controller: _reason,
+        maxLines: 3,
+        decoration: InputDecoration(labelText: 'Lý do', errorText: _missing ? 'Nhập lý do' : null),
       ),
-    );
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) Navigator.of(context).pop(_notice);
-      },
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Chi tiết thực đơn')),
-        body: menu == null
-            ? Center(
-                child: _error == null
-                    ? const CircularProgressIndicator()
-                    : Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(_error!, style: text.bodyMedium),
-                      ),
-              )
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text('Thực đơn tuần ${_dmy(_date(menu['weekStart'] as String))}', style: text.titleLarge),
-                  const SizedBox(height: 4),
-                  Align(alignment: Alignment.centerLeft, child: _pill(status)),
-                  const SizedBox(height: 16),
-                  info('Số món đã xếp', '${dishes.length}'),
-                  if (toReplace.isNotEmpty)
-                    info(
-                      'Món cần thay (không còn Hiệu lực)',
-                      toReplace.map((r) => widget.catalog.dishName(r['dishId'])).toSet().join(', '),
-                    ),
-                  if (menu['submittedAt'] != null)
-                    info(
-                      'Gửi duyệt',
-                      '${_dateTime(menu['submittedAt'] as String)}'
-                          '${menu['submittedBy'] == null ? '' : ', ${menu['submittedBy']}'}',
-                    ),
-                  if (menu['publishedAt'] != null) info('Công bố', _dateTime(menu['publishedAt'] as String)),
-                  if (menu['returnReason'] != null) info('Lý do trả lại', '${menu['returnReason']}'),
-                  if (menu['cancelReason'] != null) info('Lý do hủy', '${menu['cancelReason']}'),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => _openContent(status == 'DRAFT'),
-                        child: Text(status == 'DRAFT' ? 'Sửa nội dung' : 'Xem nội dung'),
-                      ),
-                      if (status != 'CANCELLED')
-                        OutlinedButton(onPressed: _openPlanning, child: const Text('Số suất và dị ứng')),
-                    ],
-                  ),
-                  if (_notice != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(_notice!, style: text.bodyMedium),
-                      ),
-                    ),
-                  if (_commandError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        _commandError!,
-                        style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
-                      ),
-                    ),
-                  const Divider(height: 32),
-                  if (_asking == 'cancel') ...[
-                    TextField(
-                      controller: _reason,
-                      maxLines: 3,
-                      decoration: InputDecoration(labelText: 'Lý do', errorText: _reasonMissing ? 'Nhập lý do' : null),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(onPressed: () => setState(() => _asking = null), child: const Text('Thôi')),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-                          onPressed: _busy ? null : () => _run('cancel'),
-                          child: const Text('Hủy thực đơn'),
-                        ),
-                      ],
-                    ),
-                  ] else
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final command in _commands(status))
-                          command == 'submit'
-                              ? FilledButton(
-                                  onPressed: _busy ? null : () => _start(command),
-                                  child: Text(_commandNames[command]!),
-                                )
-                              : OutlinedButton(
-                                  onPressed: _busy ? null : () => _start(command),
-                                  child: Text(_commandNames[command]!),
-                                ),
-                      ],
-                    ),
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-/// Nội dung thực đơn: mỗi ngày, mỗi bữa một danh sách món dùng chung cả viện (FR-024). Nháp thì thêm, bỏ món Hiệu lực rồi
-/// lưu với `If-Match`; trạng thái khác chỉ xem.
-class _MenuContentScreen extends StatefulWidget {
-  const _MenuContentScreen({
-    required this.api,
-    required this.menu,
-    required this.etag,
-    required this.catalog,
-    required this.editable,
-  });
-
-  final ApiClient api;
-  final Map<String, dynamic> menu;
-  final String? etag;
-  final _Catalog catalog;
-  final bool editable;
-
-  @override
-  State<_MenuContentScreen> createState() => _MenuContentScreenState();
-}
-
-class _MenuContentScreenState extends State<_MenuContentScreen> {
-  late final List<Map<String, dynamic>> _rows = [
-    for (final r in ((widget.menu['content'] as Map?)?['dishes'] as List?) ?? const [])
-      {'date': (r as Map)['date'], 'mealId': r['mealId'], 'dishId': r['dishId']},
-  ];
-  bool _busy = false;
-  String? _error;
-  final _key = newIdempotencyKey();
-
-  Future<void> _add(String date, Map<String, dynamic> meal) async {
-    final active = widget.catalog.dishes.where((d) => d['status'] == 'ACTIVE').toList();
-    final dishId = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  'Thêm món: ${_dayLabel(date)}, ${meal['name']}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              if (active.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Chưa có món Hiệu lực.')),
-              for (final d in active)
-                ListTile(
-                  minTileHeight: 56,
-                  title: Text('${d['name']}'),
-                  onTap: () => Navigator.of(context).pop(d['id'] as int),
-                ),
-            ],
-          ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Thôi')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
+          onPressed: () {
+            final reason = _reason.text.trim();
+            if (reason.isEmpty) {
+              setState(() => _missing = true);
+            } else {
+              Navigator.of(context).pop(reason);
+            }
+          },
+          child: const Text('Hủy thực đơn'),
         ),
-      ),
-    );
-    if (dishId != null) setState(() => _rows.add({'date': date, 'mealId': meal['id'], 'dishId': dishId}));
-  }
-
-  Future<void> _save() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.api.requestJson(
-        'PUT',
-        '/menus/${widget.menu['id']}',
-        body: {'dishes': _rows},
-        headers: {'Idempotency-Key': _key, 'If-Match': ?widget.etag},
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } on Exception catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = backendMessage(e);
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final start = _date(widget.menu['weekStart'] as String);
-    final days = [for (var i = 0; i < 7; i++) _iso(start.add(Duration(days: i)))];
-    return Scaffold(
-      appBar: AppBar(title: Text('Nội dung tuần ${_dmy(start)}')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            widget.editable
-                ? 'Mỗi bữa là các món dùng chung cho cả viện. Chỉ chọn được món Hiệu lực.'
-                : 'Chỉ xem: thực đơn không còn ở Nháp.',
-            style: text.bodySmall,
-          ),
-          for (final date in days) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 8),
-              child: Text(_dayLabel(date), style: text.titleMedium),
-            ),
-            for (final meal in widget.catalog.meals)
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${meal['name']}', style: text.labelLarge),
-                      for (final row in _rows.where((r) => r['date'] == date && r['mealId'] == meal['id']).toList())
-                        Row(
-                          children: [
-                            Expanded(child: Text(widget.catalog.dishName(row['dishId']), style: text.bodyLarge)),
-                            if (widget.editable)
-                              Semantics(
-                                label:
-                                    'Bỏ ${widget.catalog.dishName(row['dishId'])}, ${_dayLabel(date)}, ${meal['name']}',
-                                button: true,
-                                excludeSemantics: true,
-                                child: TextButton(
-                                  onPressed: () => setState(() => _rows.remove(row)),
-                                  child: const Text('Bỏ'),
-                                ),
-                              ),
-                          ],
-                        ),
-                      if (widget.editable)
-                        Semantics(
-                          label: 'Thêm món ${_dayLabel(date)}, ${meal['name']}',
-                          button: true,
-                          excludeSemantics: true,
-                          child: TextButton.icon(
-                            onPressed: () => _add(date, meal),
-                            icon: const Icon(LucideIcons.plus),
-                            label: const Text('Thêm món'),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ],
-      ),
-      bottomNavigationBar: widget.editable
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          _error!,
-                          style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
-                        ),
-                      ),
-                    FilledButton(onPressed: _busy ? null : _save, child: const Text('Lưu nội dung')),
-                  ],
-                ),
-              ),
-            )
-          : null,
+      ],
     );
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Số suất và dị ứng
 
 /// Số suất dự kiến và số người cao tuổi theo loại dị ứng mỗi ngày, bữa (FR-025a): không tên, phòng, tầng; chỉ xem.
 class _PlanningScreen extends StatefulWidget {
-  const _PlanningScreen({required this.api, required this.menu, required this.catalog});
+  const _PlanningScreen({required this.api, required this.menu, required this.catalog, required this.initialDay});
 
   final ApiClient api;
   final Map<String, dynamic> menu;
-  final _Catalog catalog;
+  final MenuCatalog catalog;
+  final DateTime initialDay;
 
   @override
   State<_PlanningScreen> createState() => _PlanningScreenState();
 }
 
 class _PlanningScreenState extends State<_PlanningScreen> {
+  late DateTime _day = widget.initialDay;
   List<Map<String, dynamic>>? _rows;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -807,45 +1194,131 @@ class _PlanningScreenState extends State<_PlanningScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final days = weekOf(parseDate(widget.menu['weekStart'] as String));
     final rows = _rows;
+    final ofDay = (rows ?? const <Map<String, dynamic>>[]).where((r) => r['date'] == isoDate(_day)).toList()
+      ..sort(
+        (a, b) => widget.catalog.meals
+            .indexWhere((m) => m['id'] == a['mealId'])
+            .compareTo(widget.catalog.meals.indexWhere((m) => m['id'] == b['mealId'])),
+      );
     return Scaffold(
-      appBar: AppBar(title: const Text('Số suất và dị ứng')),
+      appBar: headerAppBar(
+        context,
+        title: 'Số suất và dị ứng',
+        bottom: DayStrip(
+          days: days,
+          selected: _day,
+          onSelect: (d) => setState(() => _day = d),
+          subtitle: 'Tuần ${dm(days.first)} → ${dm(days.last)} · số dự kiến',
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Tuần ${_dmy(_date(widget.menu['weekStart'] as String))}. Số dự kiến, không tên, phòng, tầng.',
-              style: text.bodySmall,
-            ),
+          const NoticeBlock(
+            icon: LucideIcons.info,
+            children: [Text('Chỉ là số đếm để lên món, không có tên, phòng, tầng. Không chặn gửi duyệt.')],
           ),
+          const SizedBox(height: 12),
+          Text(dayLabel(_day).toUpperCase(), style: text.labelLarge),
+          const SizedBox(height: 8),
           if (_error != null)
-            Text(_error!, style: text.bodyMedium)
+            Text(_error!, style: _errorStyle(context))
           else if (rows == null)
             const Center(child: CircularProgressIndicator())
-          else if (rows.isEmpty)
-            Text('Chưa có số liệu cho tuần này.', style: text.bodyMedium)
+          else if (ofDay.isEmpty)
+            Text('Chưa có số liệu cho ngày này.', style: text.bodyMedium)
           else
-            for (final r in rows)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${_dayLabel(r['date'] as String)}, ${widget.catalog.mealName(r['mealId'])}',
-                      style: text.titleSmall,
+            for (final r in ofDay) ...[
+              _PlanningCard(row: r, meal: widget.catalog.meal(r['mealId'])),
+              const SizedBox(height: 12),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanningCard extends StatelessWidget {
+  const _PlanningCard({required this.row, required this.meal});
+
+  final Map<String, dynamic> row;
+  final Map<String, dynamic> meal;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    int n(String k) => (row[k] as num?)?.toInt() ?? 0;
+    final total = n('residentPortions') + n('familyPortions') + n('staffPortions');
+    final allergies = ((row['allergyCounts'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    Widget box(String label, int value) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$value', style: text.headlineSmall),
+            Text(label, style: text.labelSmall),
+          ],
+        ),
+      ),
+    );
+    return MenuCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('${meal['name']}', style: text.titleMedium),
+              if (meal['expectedTime'] != null) ...[
+                const SizedBox(width: 8),
+                Text('${meal['expectedTime']}', style: text.bodySmall),
+              ],
+              const Spacer(),
+              Text('$total suất', style: text.labelLarge),
+            ],
+          ),
+          const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                box('Người cao tuổi', n('residentPortions')),
+                const SizedBox(width: 8),
+                box('Người thân', n('familyPortions')),
+                const SizedBox(width: 8),
+                box('Nhân viên', n('staffPortions')),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (allergies.isEmpty)
+            Text('Không có người cao tuổi dị ứng cần lưu ý.', style: text.bodySmall)
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Dị ứng:', style: text.labelMedium),
+                for (final a in allergies)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: tones.attentionWash, borderRadius: BorderRadius.circular(14)),
+                    child: Text(
+                      '${a['name'] ?? 'Dị ứng khác'} · ${a['residentCount']} người',
+                      style: text.labelMedium?.copyWith(color: tones.attentionInk),
                     ),
-                    Text(
-                      'Người cao tuổi ${r['residentPortions']} · Người thân ${r['familyPortions']} · Nhân viên ${r['staffPortions']}',
-                      style: text.bodyMedium,
-                    ),
-                    for (final a in ((r['allergyCounts'] as List?) ?? const []).cast<Map<String, dynamic>>())
-                      Text('${a['name'] ?? 'Dị ứng khác'}: ${a['residentCount']} người', style: text.bodySmall),
-                  ],
-                ),
-              ),
+                  ),
+              ],
+            ),
         ],
       ),
     );
