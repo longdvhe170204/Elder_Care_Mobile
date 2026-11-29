@@ -87,9 +87,52 @@ class _ContractScreenState extends State<ContractScreen> {
     }
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: contracts.length,
+      itemCount: contracts.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (_, i) => _ContractCard(contract: contracts[i]),
+      itemBuilder: (_, i) => i < contracts.length ? _ContractCard(contract: contracts[i]) : const _CareIncludesCard(),
+    );
+  }
+}
+
+/// Q-464 (nghiệp vụ 6.4): những việc đã gồm trong phí chăm sóc theo mức; cùng danh sách với cổng web
+/// (`src/common/careIncludes.js` của kho web). Chăm sóc người yếu (sonde, thay băng, mở khí quản, oxy) là phụ phí riêng.
+const careIncludes = [
+  'Hỗ trợ vệ sinh cá nhân, tắm rửa',
+  'Hỗ trợ ăn, đút ăn',
+  'Ăn 4 bữa mỗi ngày theo chế độ ăn',
+  'Giặt quần áo, ga gối',
+  'Đo chỉ số hằng ngày theo lịch',
+  'Xoa bóp, tập nhẹ và sinh hoạt chung theo lịch của viện',
+];
+
+class _CareIncludesCard extends StatelessWidget {
+  const _CareIncludesCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Phí chăm sóc đã gồm', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            for (final item in careIncludes)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('•  ', style: theme.textTheme.bodyMedium),
+                    Expanded(child: Text(item, style: theme.textTheme.bodyMedium)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

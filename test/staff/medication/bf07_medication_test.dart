@@ -132,7 +132,7 @@ void main() {
       expect(await f.queue.unsynced(7), isEmpty, reason: 'Hoãn chỉ ghi khi có mạng');
     });
 
-    testWidgets('M07_boChucNangNhanLieu_khongHienNutNhanLieu', (tester) async {
+    testWidgets('Q_463_khongConNutNhanLieuCu', (tester) async {
       final load = await f.repository.load(7);
       final item = load.round.items.firstWhere((i) => (i['dose'] as Map)['doseKey'] == '10-202611050800');
       await tester.pumpWidget(MaterialApp(

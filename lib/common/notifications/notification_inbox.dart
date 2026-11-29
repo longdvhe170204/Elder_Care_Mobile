@@ -410,7 +410,7 @@ class _NotificationRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                // Q-462: việc nguồn đã báo xử lý xong
+                // Q-471: việc nguồn đã báo xử lý xong
                 StatusPill(
                   label: handled
                       ? 'Đã xử lý'

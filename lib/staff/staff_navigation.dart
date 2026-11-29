@@ -17,7 +17,6 @@ enum StaffPrimary { checklist, floorToday, residents, mealSlips }
 
 /// Lối vào nghiệp vụ và tiện ích trên Trang chủ.
 enum StaffFeature {
-  medicationIntake,
   familyMedication,
   incidents,
   alerts,
@@ -30,9 +29,6 @@ enum StaffFeature {
   carePlanApproval,
   familyFood,
   residentLoginQr,
-  syncResults,
-  pendingReview,
-  earlyUnlock,
 }
 
 class StaffNavigation {
@@ -78,7 +74,6 @@ String staffRoleLabel(Set<String> roles) {
 
 /// Mỗi mục: vai trò được có, và điều kiện quyền (`null` là chỉ lọc theo vai trò).
 final Map<StaffFeature, (Set<String>, bool Function(_Grants)?)> _features = {
-  StaffFeature.medicationIntake: ({_nurse}, (g) => g.has('MEDICATION_RECEIPT:CREATE')),
   StaffFeature.familyMedication: (
     {_nurse},
     (g) => g.has('MEDICATION_ADMINISTRATION:VIEW') || g.has('MEDICATION_ADMINISTRATION:PROFESSIONAL'),
@@ -89,7 +84,8 @@ final Map<StaffFeature, (Set<String>, bool Function(_Grants)?)> _features = {
     (g) => g.has('ALERT_HANDLING:VIEW') || g.has('ALERT_HANDLING:UPDATE'),
   ),
   StaffFeature.sharedMenu: (_appRoles, (g) => g.has('DISH_MENU:VIEW')),
-  StaffFeature.mealSlipFloor: ({_caregiver}, null),
+  // Người nhận tại tầng (BF-04): Trưởng tầng, Điều dưỡng, Nhân viên chăm sóc; quyền nhận theo ca nên lọc ở máy chủ
+  StaffFeature.mealSlipFloor: ({_floorManager, _nurse, _caregiver}, null),
   StaffFeature.activitySessions: ({_floorManager, _caregiver}, (g) => g.has('ACTIVITY_OUTING:VIEW')),
   StaffFeature.trips: ({_floorManager, _caregiver}, (g) => g.has('ACTIVITY_OUTING:VIEW')),
   StaffFeature.assignments: ({_floorManager}, (g) => g.has('SHIFT_SCHEDULE:VIEW')),
@@ -97,12 +93,9 @@ final Map<StaffFeature, (Set<String>, bool Function(_Grants)?)> _features = {
   StaffFeature.carePlanApproval: ({_doctor}, null),
   StaffFeature.familyFood: ({_kitchen}, null),
   StaffFeature.residentLoginQr: ({_nurse}, null),
-  StaffFeature.syncResults: (_appRoles, null),
-  StaffFeature.pendingReview: (_appRoles, null),
-  StaffFeature.earlyUnlock: ({_floorManager, _nurse}, null),
 };
 
-const _toolFeatures = {StaffFeature.syncResults, StaffFeature.pendingReview, StaffFeature.earlyUnlock};
+const _toolFeatures = {StaffFeature.residentLoginQr};
 
 class _Grants {
   const _Grants(this.grants, this.readinessDuty);

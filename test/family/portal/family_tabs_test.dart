@@ -8,8 +8,8 @@ import 'package:mobile/family/family_root.dart';
 import '../../support/fake_backend.dart';
 import 'portal_screen_test.dart' show resident;
 
-// Nội dung 4 tab người thân (spec 2026-11-20 mục 6): Hôm nay (tình trạng, bữa ăn, sự cố phần chung, sức khỏe theo quyền
-// có tác dụng), Lịch thăm, Chi phí, Thêm; tab thiếu quyền nói rõ lý do, mục chỉ cho người đại diện ẩn với người khác.
+// Lối vào trên Trang chủ người thân: Hôm nay (tình trạng, bữa ăn, sự cố phần chung, sức khỏe theo quyền có tác dụng),
+// Lịch thăm, Chi phí; màn thiếu quyền nói rõ lý do, nhóm chỉ cho người đại diện ẩn với người khác.
 
 String _today() {
   final vn = DateTime.now().toUtc().add(const Duration(hours: 7));
@@ -48,7 +48,9 @@ Future<void> _pump(WidgetTester tester, Map<String, dynamic> r, {Map<String, dyn
 }
 
 Future<void> _openTab(WidgetTester tester, String label) async {
-  await tester.tap(find.widgetWithText(NavigationDestination, label));
+  final tile = find.text(label);
+  await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+  await tester.tap(tile);
   await tester.pumpAndSettle();
 }
 
@@ -80,20 +82,24 @@ void main() {
 
   testWidgets('khongDaiDien_khongCoMucDaiDien', (tester) async {
     await _pump(tester, resident());
-    await _openTab(tester, 'Thêm');
-    for (final t in ['Yêu cầu chờ xác nhận', 'Yêu cầu thay đổi dịch vụ', 'Hợp đồng', 'Đồ gửi']) {
-      expect(find.text(t), findsNothing, reason: t);
+    for (final t in [
+      'Việc của người đại diện',
+      'Yêu cầu chờ xác nhận',
+      'Yêu cầu thay đổi dịch vụ',
+      'Hợp đồng',
+      'Đồ gửi',
+    ]) {
+      expect(find.text(t, skipOffstage: false), findsNothing, reason: t);
     }
-    for (final t in ['Phản hồi', 'Hồ sơ', 'Đăng xuất']) {
-      expect(find.text(t), findsOneWidget, reason: t);
+    for (final t in ['Hôm nay', 'Lịch thăm', 'Chi phí', 'Phản hồi', 'Hồ sơ']) {
+      expect(find.text(t, skipOffstage: false), findsOneWidget, reason: t);
     }
   });
 
   testWidgets('daiDien_coMucDaiDien', (tester) async {
     await _pump(tester, resident(representative: true));
-    await _openTab(tester, 'Thêm');
     for (final t in ['Yêu cầu chờ xác nhận', 'Yêu cầu thay đổi dịch vụ', 'Hợp đồng', 'Đồ gửi']) {
-      expect(find.text(t), findsOneWidget, reason: t);
+      expect(find.text(t, skipOffstage: false), findsOneWidget, reason: t);
     }
   });
 
@@ -120,12 +126,14 @@ void main() {
         ],
       ),
     );
+    await _openTab(tester, 'Hôm nay');
     await tester.scrollUntilVisible(find.textContaining('Cá kho'), 200);
     expect(find.textContaining('Cá kho'), findsOneWidget);
   });
 
   testWidgets('homNay_khongQuyenSucKhoe_khongNut', (tester) async {
     await _pump(tester, resident());
+    await _openTab(tester, 'Hôm nay');
     await tester.scrollUntilVisible(
       find.text('Thông tin sức khỏe chỉ hiện với người thân được người cao tuổi đồng ý chia sẻ.'),
       200,
@@ -135,6 +143,7 @@ void main() {
 
   testWidgets('homNay_coQuyenSucKhoe_coNut', (tester) async {
     await _pump(tester, resident(health: true));
+    await _openTab(tester, 'Hôm nay');
     await tester.scrollUntilVisible(find.text('Xem sức khỏe'), 200);
     expect(find.text('Xem sức khỏe'), findsOneWidget);
   });

@@ -121,8 +121,7 @@ class _CareTasksHomeScreenState extends State<CareTasksHomeScreen> {
       builder: (context) => SimpleDialog(
         title: const Text('Chọn ca xem checklist'),
         children: [
-          for (final id in ids)
-            SimpleDialogOption(onPressed: () => Navigator.pop(context, id), child: Text('Ca $id')),
+          for (final id in ids) SimpleDialogOption(onPressed: () => Navigator.pop(context, id), child: Text('Ca $id')),
         ],
       ),
     );
@@ -147,11 +146,16 @@ class _CareTasksHomeScreenState extends State<CareTasksHomeScreen> {
     // khác" (chủ dự án 2026-11-22): Ghi nhận phát sinh trùng Báo sự cố, Lập công việc của ca ngoài quyền Điều dưỡng,
     // Điểm danh bán trú chuyển sang tab Ca của tôi.
     if (can('TASK_CHECKLIST', 'VIEW') && error == null) {
+      final medication = widget.medication;
       return WeeklyChecklist(
         shifts: ApiCareTaskPlanningGateway(widget.api).shiftsBetween,
         repository: repository,
         accountId: widget.accountId,
         openTask: openTask,
+        openDose: medication == null
+            ? null
+            : (doseKey) =>
+                  openChecklistDose(context, medication: medication, accountId: widget.accountId, doseKey: doseKey),
         clock: widget.clock,
       );
     }
@@ -165,8 +169,7 @@ class _CareTasksHomeScreenState extends State<CareTasksHomeScreen> {
             OutlinedButton(onPressed: load, child: const Text('Thử lại')),
           ],
           if (permissions == null && error == null) const Center(child: CircularProgressIndicator()),
-          if (permissions != null && !can('TASK_CHECKLIST', 'VIEW'))
-            const Text('Bạn không có quyền mở Checklist ca.'),
+          if (permissions != null && !can('TASK_CHECKLIST', 'VIEW')) const Text('Bạn không có quyền mở Checklist ca.'),
         ],
       ),
     );
@@ -183,12 +186,16 @@ CareChecklistLinks apiCareChecklistLinks(ApiClient api) => CareChecklistLinks(
       ),
     ),
   ),
-  openPlans: (context, residents) => Navigator.of(
-    context,
-  ).push<void>(MaterialPageRoute(builder: (_) => CarePlansScreen(api: api, residents: residents))),
+  openPlans: (context, residents) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => CarePlansScreen(api: api, residents: residents),
+    ),
+  ),
   reportIncident: (context, residentId) async =>
       await Navigator.of(context).push<bool>(
-        MaterialPageRoute(builder: (_) => RecordIncidentScreen(api: api, residentId: residentId)),
+        MaterialPageRoute(
+          builder: (_) => RecordIncidentScreen(api: api, residentId: residentId),
+        ),
       ) ==
       true,
 );

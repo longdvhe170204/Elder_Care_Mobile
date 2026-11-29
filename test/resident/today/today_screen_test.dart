@@ -157,4 +157,42 @@ void main() {
     await pumpAt(tester, DateTime.utc(2026, 11, 6, 12)); // 19:00
     expect(find.byKey(const ValueKey('sap-toi')), findsNothing);
   });
+
+  // 002 FR-070: người cao tuổi tự đăng xuất; hỏi lại trước khi đăng xuất vì dễ chạm nhầm (DESIGN.md 15.6).
+  Future<int Function()> pumpWithSignOut(WidgetTester tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.resident(Brightness.light),
+        home: TodayScreen(api: channel().client(), now: DateTime.utc(2026, 11, 6, 1), onSignOut: () async => calls++),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await openCard(tester, 'Đăng xuất');
+    return () => calls;
+  }
+
+  testWidgets('FR_070_dangXuat_hoiLaiRoiDangXuat', (tester) async {
+    final calls = await pumpWithSignOut(tester);
+
+    expect(find.text('Đăng xuất khỏi máy này?'), findsOneWidget);
+    expect(calls(), 0);
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng xuất'));
+    await tester.pumpAndSettle();
+    expect(calls(), 1);
+  });
+
+  testWidgets('FR_070_dangXuat_oLai_khongDangXuat', (tester) async {
+    final calls = await pumpWithSignOut(tester);
+
+    await tester.tap(find.text('Ở lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng xuất khỏi máy này?'), findsNothing);
+    expect(calls(), 0);
+  });
+
+  testWidgets('FR_070_khongCoOnSignOut_khongHienNut', (tester) async {
+    await pumpToday(tester, channel().client());
+    expect(find.text('Đăng xuất'), findsNothing);
+  });
 }

@@ -71,8 +71,8 @@ void main() {
     backend.on('GET', '/me/notifications', 200, page([notification()], unread: 1));
   });
 
-  // Góp ý demo BF-10 (2026-11-27, Q-462): việc nguồn đã báo xử lý xong mang nhãn Đã xử lý
-  testWidgets('Q_462_daXuLy_nhan', (tester) async {
+  // Góp ý demo BF-10 (2026-11-27, Q-471): việc nguồn đã báo xử lý xong mang nhãn Đã xử lý
+  testWidgets('Q_471_daXuLy_nhan', (tester) async {
     backend.on('GET', '/me/notifications', 200, page([notification(handledAt: '2026-12-02T02:19:00Z')]));
     await pumpScreen(tester, backend.client());
     expect(find.text('Đã xử lý'), findsOneWidget);

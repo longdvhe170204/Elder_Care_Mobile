@@ -1,7 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/common/auth/secure_store.dart';
 import 'package:mobile/common/auth/session_controller.dart';
+import 'package:mobile/common/offline/offline_queue.dart';
+import 'package:mobile/common/theme/app_theme.dart';
+import 'package:mobile/staff/sync_results/sync_results_screen.dart';
 
 import '../../support/fake_backend.dart';
 
@@ -9,7 +13,12 @@ import '../../support/fake_backend.dart';
 // bản ghi sau đồng bộ; mất mạng thì dải báo ngoại tuyến; tài khoản không còn Hoạt động thì kết thúc phiên.
 
 /// Nhân viên đã đăng nhập, hai bản ghi chờ đồng bộ; trả khóa của hai bản ghi.
-Future<List<String>> pumpStaff(WidgetTester tester, FakeBackend backend, MemoryStore store) async {
+Future<List<String>> pumpStaff(
+  WidgetTester tester,
+  FakeBackend backend,
+  MemoryStore store, {
+  bool showSyncResults = true,
+}) async {
   backend.on('GET', '/me', 200, user('STAFF'));
   store.values[SessionController.tokenKey] = 'staff-1';
   final s = session(backend, store, FakeBiometric(available: false));
@@ -21,11 +30,25 @@ Future<List<String>> pumpStaff(WidgetTester tester, FakeBackend backend, MemoryS
       await queue.enqueue(accountId: 7, recordType: 'M07.KET_QUA_LIEU', content: {'a': 2}),
     ],
   );
-  await tester.pumpWidget(ElderCareApp(session: s, queue: queue));
-  await settle(tester);
-  await tester.tap(find.text('Đồng bộ'));
-  await settle(tester);
+  if (showSyncResults) {
+    await pumpSyncResults(tester, s, queue);
+  } else {
+    await tester.pumpWidget(ElderCareApp(session: s, queue: queue));
+    await settle(tester);
+  }
   return keys!;
+}
+
+Future<void> pumpSyncResults(WidgetTester tester, SessionController session, OfflineQueue queue) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: SyncResultsScreen(queue: queue, session: session),
+      ),
+    ),
+  );
+  await settle(tester);
 }
 
 /// Chờ truy vấn SQLite (chạy ngoài đồng hồ giả của test) rồi vẽ lại.
@@ -86,10 +109,7 @@ void main() {
         },
       ),
     );
-    await tester.pumpWidget(ElderCareApp(session: s, queue: queue));
-    await settle(tester);
-    await tester.tap(find.text('Đồng bộ'));
-    await settle(tester);
+    await pumpSyncResults(tester, s, queue);
     backend.on('POST', '/sync', 200, {
       'sessionEnded': false,
       'results': [
@@ -118,10 +138,9 @@ void main() {
   });
 
   testWidgets('FR_013_taiKhoanKhongConHoatDong_ketThucPhien', (tester) async {
-    await pumpStaff(tester, backend, store);
     backend.on('POST', '/sync', 200, {'sessionEnded': true, 'results': <Object>[]});
 
-    await syncNow(tester);
+    await pumpStaff(tester, backend, store, showSyncResults: false);
 
     expect(find.textContaining('phiên đã kết thúc'), findsOneWidget);
     expect(store.values[SessionController.tokenKey], isNull);
