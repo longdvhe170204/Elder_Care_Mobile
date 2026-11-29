@@ -38,7 +38,7 @@ void main() {
 
   testWidgets('quenMatKhau_oNhapCao56_leNoiDung28', (tester) async {
     await _pump(tester, _forgot());
-    final field = find.byKey(ForgotPasswordScreen.usernameKey);
+    final field = find.byKey(ForgotPasswordScreen.phoneKey);
     expect(tester.getSize(field).height, 56);
     expect(tester.getTopLeft(field).dx, 28);
     expect(tester.getTopRight(field).dx, 362);

@@ -6,15 +6,9 @@ import '../../common/api/problem_message.dart';
 import '../../common/care/daily_care_schedule_screen.dart';
 import '../../common/format/date_time.dart';
 import '../../common/widgets/status_pill.dart';
-import '../admissions/change_request_screen.dart';
-import '../admissions/contract_screen.dart';
 import '../balance/family_balance_screen.dart';
-import '../belongings/family_belongings_screen.dart';
 import '../charges/family_costs_screen.dart';
 import '../charges/purchase_consent_screen.dart';
-import '../feedback/feedback_screen.dart';
-import '../profile/family_profile_screen.dart';
-import '../right_change_requests/right_change_requests_screen.dart';
 import '../visits/visit_registration_screen.dart';
 import 'family_activities_screen.dart';
 import 'family_selection.dart';
@@ -107,7 +101,7 @@ class _GeneralState extends State<_General> {
   }
 }
 
-/// Tab "Hôm nay": tình trạng, lịch sinh hoạt, bữa ăn (thực đơn chung 7 ngày, 012 FR-046), sự cố phần chung, sức khỏe
+/// Màn "Hôm nay": tình trạng, lịch sinh hoạt, bữa ăn (thực đơn chung 7 ngày, 012 FR-046), sự cố phần chung, sức khỏe
 /// theo quyền có tác dụng (BR-M01-08).
 class FamilyTodayTab extends StatelessWidget {
   const FamilyTodayTab({super.key, required this.api, required this.resident});
@@ -211,7 +205,7 @@ class FamilyTodayTab extends StatelessWidget {
   );
 }
 
-/// Tab "Lịch thăm": lượt thăm sắp tới và đăng ký thăm khi có quyền đăng ký thăm (BR-M10-02).
+/// Màn "Lịch thăm": lượt thăm sắp tới và đăng ký thăm khi có quyền đăng ký thăm (BR-M10-02).
 class FamilyVisitsTab extends StatelessWidget {
   const FamilyVisitsTab({super.key, required this.api, required this.resident});
 
@@ -255,7 +249,7 @@ class FamilyVisitsTab extends StatelessWidget {
   }
 }
 
-/// Tab "Chi phí": số dư, bảng chi phí khi có quyền xem chi phí (BR-M10-10); đề nghị mua hộ cho người đại diện.
+/// Màn "Chi phí": số dư, bảng chi phí khi có quyền xem chi phí (BR-M10-10); đề nghị mua hộ cho người đại diện.
 class FamilyCostsTab extends StatelessWidget {
   const FamilyCostsTab({super.key, required this.api, required this.resident});
 
@@ -301,57 +295,6 @@ class FamilyCostsTab extends StatelessWidget {
               ),
             ]),
           ),
-      ],
-    );
-  }
-}
-
-/// Tab "Thêm": việc của người đại diện (BR-M10-01, BR-M10-07), đồ gửi (BR-M12-09), phản hồi, hồ sơ, đăng xuất.
-class FamilyMoreTab extends StatelessWidget {
-  const FamilyMoreTab({super.key, required this.api, required this.resident, required this.onSignOut});
-
-  final ApiClient api;
-  final FamilyResident resident;
-  final VoidCallback onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (resident.representative)
-          _Group([
-            _row(
-              LucideIcons.clipboardCheck,
-              'Yêu cầu chờ xác nhận',
-              () => _push(context, 'Yêu cầu chờ xác nhận', RightChangeRequestsScreen(api: api)),
-            ),
-            _row(
-              LucideIcons.arrowLeftRight,
-              'Yêu cầu thay đổi dịch vụ',
-              () => _push(context, 'Yêu cầu thay đổi dịch vụ', ChangeRequestScreen(api: api, residentId: resident.id)),
-            ),
-            _row(LucideIcons.fileText, 'Hợp đồng', () => _push(context, 'Hợp đồng', ContractScreen(api: api))),
-          ]),
-        _Group([
-          if (resident.belongings)
-            _row(
-              LucideIcons.package,
-              'Đồ gửi',
-              () => _push(context, 'Đồ gửi', FamilyBelongingsScreen(api: api, residentId: resident.id)),
-            ),
-          _row(LucideIcons.messageSquare, 'Phản hồi', () => _push(context, 'Phản hồi', FeedbackScreen(api: api))),
-          _row(LucideIcons.userRound, 'Hồ sơ', () => _push(context, 'Hồ sơ', FamilyProfileScreen(api: api))),
-        ]),
-        _Group([
-          ListTile(
-            minTileHeight: 56,
-            leading: Icon(LucideIcons.logOut, color: error),
-            title: Text('Đăng xuất', style: TextStyle(color: error)),
-            onTap: onSignOut,
-          ),
-        ]),
       ],
     );
   }

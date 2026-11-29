@@ -1,12 +1,13 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile/app.dart';
 import 'package:mobile/common/auth/secure_store.dart';
 import 'package:mobile/common/auth/session_controller.dart';
+import 'package:mobile/common/theme/app_theme.dart';
 import 'package:mobile/staff/medication/medication_round_cache.dart';
 import 'package:mobile/staff/medication/medication_round_gateway.dart';
 import 'package:mobile/staff/medication/medication_round_repository.dart';
+import 'package:mobile/staff/sync_results/sync_results_screen.dart';
 
 import '../../support/fake_backend.dart';
 import 'medication_fixtures.dart';
@@ -52,11 +53,14 @@ void main() {
       ],
     });
 
-    await tester.pumpWidget(ElderCareApp(session: s, queue: queue));
-    await settle(tester);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Thêm'));
-    await settle(tester);
-    await tester.tap(find.text('Đồng bộ'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SyncResultsScreen(queue: queue, session: s),
+        ),
+      ),
+    );
     await settle(tester);
     await tester.tap(find.text('Đồng bộ ngay'));
     await settle(tester);

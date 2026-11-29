@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/common/theme/app_theme.dart';
 import 'package:mobile/staff/care_tasks/care_checklist_cache.dart';
 import 'package:mobile/staff/care_tasks/care_tasks_home_screen.dart';
+import 'package:mobile/staff/medication/medication_round_repository.dart';
 
 import '../../support/fake_backend.dart';
+import '../medication/medication_fixtures.dart';
 
 void main() {
   testWidgets('BR_M15_20_revokedChecklistPermissionClearsOnlyOwnCache', (tester) async {
@@ -67,8 +69,15 @@ void main() {
     expect(find.text('Điểm danh bán trú'), findsNothing);
     expect(find.text('Lập công việc của ca'), findsNothing);
   });
-  Future<void> home(WidgetTester tester, FakeBackend backend, CareChecklistCache cache, DateTime now) async {
-    tester.view.physicalSize = const Size(800, 2400);
+  Future<void> home(
+    WidgetTester tester,
+    FakeBackend backend,
+    CareChecklistCache cache,
+    DateTime now, {
+    MedicationRoundRepository? medication,
+    Size size = const Size(800, 2400),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -76,7 +85,13 @@ void main() {
       MaterialApp(
         theme: AppTheme.light(),
         home: Scaffold(
-          body: CareTasksHomeScreen(api: backend.client(), accountId: 7, cache: cache, clock: () => now),
+          body: CareTasksHomeScreen(
+            api: backend.client(),
+            accountId: 7,
+            cache: cache,
+            medication: medication,
+            clock: () => now,
+          ),
         ),
       ),
     );
@@ -114,8 +129,15 @@ void main() {
     expect(find.text('Chưa có ca đã công bố'), findsOneWidget);
   });
 
-  Map<String, dynamic> task(int id, String type, String status, int resident, String name, String at,
-      {List<String> commands = const []}) => {
+  Map<String, dynamic> task(
+    int id,
+    String type,
+    String status,
+    int resident,
+    String name,
+    String at, {
+    List<String> commands = const [],
+  }) => {
     'id': id,
     'taskType': type,
     'status': status,
@@ -145,7 +167,20 @@ void main() {
                 task(4, 'Hỗ trợ vệ sinh cá nhân', 'COMPLETED', 78, 'Phạm Minh Đức', '2026-11-18T00:30:00Z'),
               ]
             : <Map<String, dynamic>>[];
-        return {'loadedAt': '2026-11-18T01:00:00Z', 'tasks': tasks};
+        return {
+          'loadedAt': '2026-11-18T01:00:00Z',
+          'tasks': tasks,
+          'medicationDoses': [
+            if (r.url.queryParameters['shiftId'] == '21')
+              {
+                'doseKey': '10-202611180900',
+                'residentId': 77,
+                'plannedAt': '2026-11-18T09:00:00+07:00',
+                'status': 'UPCOMING',
+                'medication': {'description': 'Thuốc kiểm thử'},
+              },
+          ],
+        };
       })
       ..on('GET', '/result-values', 200, <dynamic>[]);
     final cache = CareChecklistCache(NativeDatabase.memory());
@@ -158,7 +193,7 @@ void main() {
     expect(find.text('Giờ'), findsOneWidget);
     expect(find.text('Công việc'), findsOneWidget);
     // Công việc hiện thẳng trong ca, theo giờ dự kiến.
-    final rows = ['07:30', '08:30', '09:45', '10:30'].map((t) => tester.getTopLeft(find.text(t)).dy).toList();
+    final rows = ['07:30', '08:30', '09:00', '09:45', '10:30'].map((t) => tester.getTopLeft(find.text(t)).dy).toList();
     expect(rows, orderedEquals([...rows]..sort()));
     expect(find.text('Đo huyết áp'), findsOneWidget);
     expect(find.text('Nguyễn Thị Lan · Phòng 203'), findsNWidgets(2));
@@ -166,6 +201,9 @@ void main() {
     expect(find.text('Đến giờ'), findsOneWidget);
     expect(find.text('Sắp tới'), findsOneWidget);
     expect(find.text('Hoàn thành'), findsOneWidget);
+    await tester.tap(find.text('Thuốc kiểm thử'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đối chiếu liều thuốc'), findsNothing);
     expect(find.text('Ca đêm'), findsOneWidget);
     expect(find.text('18:00 – 07:00 · Kết thúc 19/11'), findsOneWidget);
     expect(find.text('Chưa có công việc trong ca này.'), findsOneWidget);
@@ -174,6 +212,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Đã đóng'), findsOneWidget);
     expect(find.text('Đo huyết áp'), findsNothing);
+  });
+
+  testWidgets('FR_029_caChiCoLieuThuoc_hienTrongLichTuanVaMoDoiChieu', (tester) async {
+    final round = RoundFixture();
+    addTearDown(round.cache.close);
+    serveRound(round.backend);
+    final backend = round.backend
+      ..on('GET', '/me/permissions', 200, [
+        {'function': 'TASK_CHECKLIST', 'operation': 'VIEW'},
+      ])
+      ..on('GET', '/me/shifts', 200, [
+        {'id': 9, 'startsAt': '2026-11-05T00:00:00Z', 'endsAt': '2026-11-05T11:00:00Z', 'status': 'IN_PROGRESS'},
+      ])
+      ..on('GET', '/checklist', 200, {
+        'loadedAt': '2026-11-05T01:00:00Z',
+        'tasks': [],
+        'medicationDoses': [
+          {
+            'doseKey': '10-202611050800',
+            'residentId': 77,
+            'plannedAt': '2026-11-05T01:00:00Z',
+            'status': 'DUE',
+            'medication': {'description': 'Paracetamol 500 mg'},
+          },
+        ],
+      })
+      ..on('GET', '/result-values', 200, []);
+    final cache = CareChecklistCache(NativeDatabase.memory());
+    addTearDown(cache.close);
+    await home(
+      tester,
+      backend,
+      cache,
+      DateTime.utc(2026, 11, 5, 1),
+      medication: round.repository,
+      size: const Size(375, 800),
+    );
+    expect(find.text('Chưa có công việc trong ca này.'), findsNothing);
+    expect(find.text('08:00'), findsOneWidget);
+    expect(find.text('Đến giờ'), findsOneWidget);
+    await tester.tap(find.text('Paracetamol 500 mg'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Đối chiếu liều thuốc'), findsOneWidget);
+    expect(find.text('Nguyễn Thị Lan'), findsWidgets);
   });
 
   testWidgets('Figma_98_1671_bamCongViec_moChiTietVaGhiNhan', (tester) async {
@@ -204,7 +287,7 @@ void main() {
     expect(find.text('Lưu kết quả'), findsOneWidget);
   });
 
-  testWidgets('chiTietCongViec_moKeHoachVaBaoSuCo', (tester) async {
+  testWidgets('chiTietCongViec_moBaoSuCo_khongConXemKeHoach', (tester) async {
     final backend = FakeBackend()
       ..on('GET', '/me/permissions', 200, [
         {'function': 'TASK_CHECKLIST', 'operation': 'VIEW'},
@@ -226,11 +309,7 @@ void main() {
     expect(find.text('Ca đêm'), findsOneWidget);
     await tester.tap(find.text('Hỗ trợ uống nước'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xem kế hoạch chăm sóc'));
-    await tester.pumpAndSettle();
-    expect(find.text('Kế hoạch chăm sóc'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.text('Xem kế hoạch chăm sóc'), findsNothing);
     await tester.tap(find.text('Báo sự cố'));
     await tester.pumpAndSettle();
     // Màn Báo sự cố 4 bước (BF-06): mở từ công việc thì cụ đã chọn sẵn, vào thẳng bước chọn loại

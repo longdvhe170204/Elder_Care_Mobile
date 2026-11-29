@@ -91,7 +91,8 @@ class ApiClient {
     return _dispatch(request);
   }
 
-  /// Tải tệp lên bằng multipart/form-data (001 T082: `POST /files`, trường `file`); trả JSON, ví dụ `{id}`.
+  /// Tải tệp lên bằng multipart/form-data (001 T082: `POST /files`, trường `file`); trả JSON, ví dụ `{id}`. `method`: ví dụ
+  /// `PUT` cho ảnh món (`PUT /nutrition/dishes/{id}/image`, 011 T062a).
   Future<Map<String, dynamic>?> uploadFile(
     String path,
     String field,
@@ -99,8 +100,9 @@ class ApiClient {
     String filename,
     String contentType, {
     Map<String, String>? headers,
+    String method = 'POST',
   }) async {
-    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/api/v1$path'));
+    final request = http.MultipartRequest(method, Uri.parse('$baseUrl/api/v1$path'));
     _prepare(request, headers);
     request.files.add(
       http.MultipartFile.fromBytes(field, bytes, filename: filename, contentType: MediaType.parse(contentType)),

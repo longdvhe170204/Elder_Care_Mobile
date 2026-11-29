@@ -49,4 +49,24 @@ void main() {
 
     expect(await store.read(SessionController.rolesKey), isNull);
   });
+
+  // Người cao tuổi tự đăng xuất thì backend gỡ thiết bị (FR-070, chủ dự án chốt 2026-11-29): máy về màn đăng nhập chung
+  test('FR_070_nguoiCaoTuoiDangXuat_goGanMay', () async {
+    final store = MemoryStore();
+    await store.write(SessionController.tokenKey, 'session-1');
+    await store.write(SessionController.deviceTokenKey, 'device-token-1');
+    await store.write(SessionController.biometricOfferedKey, 'yes');
+    final backend = FakeBackend()
+      ..on('GET', '/me', 200, user('RESIDENT'))
+      ..on('POST', '/auth/logout', 204);
+    final s = session(backend, store, FakeBiometric());
+    await s.start();
+    expect(s.boundToResident, isTrue);
+
+    await s.signOut();
+
+    expect(s.boundToResident, isFalse);
+    expect(await store.read(SessionController.deviceTokenKey), isNull);
+    expect(await store.read(SessionController.biometricOfferedKey), isNull);
+  });
 }

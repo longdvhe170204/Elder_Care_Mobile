@@ -1,8 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/staff/staff_navigation.dart';
 
-// Bảng điều hướng nhân viên (spec 2026-11-20 điều hướng theo vai trò, mục 4, 5): vai trò chọn tab 2 và mục "Thêm",
-// quyền `/me/permissions` chỉ thu hẹp.
+// Trang chủ chọn lối vào chính và các mục nghiệp vụ theo vai trò và quyền.
 
 StaffNavigation _nav(Set<String> roles, [Set<String> grants = const {}, bool readinessDuty = false]) =>
     buildStaffNavigation(roles: roles, grants: grants, readinessDuty: readinessDuty);
@@ -12,7 +11,7 @@ void main() {
     // Viện không cấp thuốc (Q-461): thuốc do gia đình gửi, tiếp nhận ở màn Thuốc gia đình gửi
     final nav = _nav({'AC-04'}, {'MEDICATION_RECEIPT:CREATE'});
     expect(nav.primary, StaffPrimary.checklist);
-    expect(nav.work, isNot(contains(StaffFeature.servingConfirmation)));
+    expect(nav.work, isNot(contains(StaffFeature.sharedMenu)));
   });
 
   test('truongTangKiemDieuDuong_tab2TangHomNay_hopMuc', () {
@@ -23,10 +22,9 @@ void main() {
     expect(nav.tools.toSet(), hasLength(nav.tools.length));
   });
 
-  test('bacSi_tab2NguoiCaoTuoi_anTraCuu', () {
+  test('bacSi_loiVaoChinhNguoiCaoTuoi', () {
     final nav = _nav({'AC-03'});
     expect(nav.primary, StaffPrimary.residents);
-    expect(nav.showLookupTab, isFalse);
   });
 
   test('bep_tab2PhieuBuaAn', () {
@@ -40,16 +38,13 @@ void main() {
     expect(_nav({}).primary, isNull);
   });
 
-  test('congCu_luonCoDongBoChoXemLai', () {
-    for (final role in ['AC-02', 'AC-03', 'AC-04', 'AC-05', 'AC-07']) {
-      expect(_nav({role}).tools.take(2), [StaffFeature.syncResults, StaffFeature.pendingReview], reason: role);
+  test('congCu_theoVaiTroChiHienMaDangNhapCuaDieuDuong', () {
+    final nurse = _nav({'AC-04'});
+    expect(nurse.tools, [StaffFeature.residentLoginQr]);
+    expect(nurse.work, isNot(contains(StaffFeature.residentLoginQr)));
+    for (final role in ['AC-02', 'AC-03', 'AC-05', 'AC-07']) {
+      expect(_nav({role}).tools, isEmpty, reason: role);
     }
-  });
-
-  test('moKhoaSom_chiTruongTangDieuDuong', () {
-    expect(_nav({'AC-02'}).tools, contains(StaffFeature.earlyUnlock));
-    expect(_nav({'AC-04'}).tools, contains(StaffFeature.earlyUnlock));
-    expect(_nav({'AC-05'}).tools, isNot(contains(StaffFeature.earlyUnlock)));
   });
 
   test('giuong_truongTang_theoQuyenHoacNhiemVu', () {
@@ -67,5 +62,13 @@ void main() {
   test('suCo_theoQuyen', () {
     expect(_nav({'AC-07'}, {'INCIDENT_EMERGENCY:VIEW'}).work, contains(StaffFeature.incidents));
     expect(_nav({'AC-07'}).work, isNot(contains(StaffFeature.incidents)));
+  });
+
+  test('phieuBuaAn_nguoiNhanTaiTang_truongTangDieuDuongChamSoc', () {
+    for (final role in ['AC-02', 'AC-04', 'AC-05']) {
+      expect(_nav({role}).work, contains(StaffFeature.mealSlipFloor), reason: role);
+    }
+    expect(_nav({'AC-03'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
+    expect(_nav({'AC-07'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
   });
 }
