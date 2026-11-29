@@ -18,6 +18,7 @@ import 'activities/trip_list_screen.dart';
 import 'alerts/alerts_screen.dart';
 import 'alerts/emergency_assist_screen.dart';
 import 'approval_requests/approval_inbox_screen.dart';
+import 'approval_requests/approval_request_screen.dart';
 import 'beds/beds_screen.dart';
 import 'care_tasks/care_api_gateways.dart';
 import 'care_tasks/care_tasks_home_screen.dart';
@@ -332,6 +333,12 @@ class _StaffRootState extends State<StaffRoot> {
       refreshDashboard: _refreshDashboard,
       showTaskSummary: checklist && _grants.contains('TASK_CHECKLIST:VIEW'),
       loadMedicationCount: _canRunMedicationRound ? _pendingMedicationCount : null,
+      // Việc của tôi (000 T122): yêu cầu chờ duyệt mở màn duyệt của app
+      onOpenApproval: (id, code) => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ApprovalRequestScreen(api: api, id: id, displayCode: code, onChanged: (_) {}),
+        ),
+      ),
       work: [
         if (checklist)
           _shortcut(

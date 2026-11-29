@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/common/theme/app_theme.dart';
+import 'package:mobile/staff/my_work/my_work_section.dart';
+
+import '../../support/fake_backend.dart';
+
+// Việc của tôi trên Trang chủ app nhân viên (000 FR-073 → FR-076, T122; chủ dự án duyệt 2026-11-29): khối đầu Trang chủ,
+// tối đa 5 dòng và nút Xem tất cả; yêu cầu chờ duyệt mở màn duyệt của app; việc chỉ làm trên web ghi "Làm trên web".
+
+Map<String, dynamic> _item(String flow, String type, int id, List<String> steps, {String? title}) => {
+  'flow': flow,
+  'subject': {'type': type, 'id': id},
+  'residentId': null,
+  'title': title ?? '$type $id',
+  'steps': steps,
+  'since': '2026-11-28T02:00:00Z',
+};
+
+void main() {
+  late FakeBackend backend;
+  late List<int> openedApprovals;
+
+  setUp(() {
+    backend = FakeBackend();
+    openedApprovals = [];
+  });
+
+  Future<void> pump(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: MyWorkSection(api: backend.client(), onOpenApproval: (id, code) async => openedApprovals.add(id)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('viecChoBan_duyetMoManDuyet_viecWebGhiLamTrenWeb', (tester) async {
+    backend.on('GET', '/me/work-items', 200, {
+      'total': 2,
+      'items': [
+        _item('APPROVAL', 'APPROVAL_REQUEST', 77, ['APPROVE'], title: 'YC-2026-000077'),
+        _item('ADMISSION', 'ADMISSION_APPLICATION', 5, [
+          'CONTRACT',
+          'DEPOSIT',
+        ], title: 'Đặng Văn Long · NCT-2026-009109'),
+      ],
+    });
+    await pump(tester);
+
+    expect(find.text('Việc của tôi (2)'), findsOneWidget);
+    expect(find.text('Duyệt · chờ từ 28/11/2026'), findsOneWidget);
+    expect(find.text('Lập hoặc sửa hợp đồng, Ghi thu tiền cọc · chờ từ 28/11/2026 · Làm trên web'), findsOneWidget);
+
+    await tester.tap(find.text('YC-2026-000077'));
+    await tester.pumpAndSettle();
+    expect(openedApprovals, [77]);
+
+    await tester.tap(find.text('Đặng Văn Long · NCT-2026-009109'));
+    await tester.pumpAndSettle();
+    expect(openedApprovals, [77]);
+  });
+
+  testWidgets('quaNamViec_hienNamDong_vaXemTatCa', (tester) async {
+    backend.on('GET', '/me/work-items', 200, {
+      'total': 6,
+      'items': [
+        for (var i = 1; i <= 6; i++) _item('SHIFT_SWAP', 'SHIFT_SWAP', i, ['ACCEPT_SWAP']),
+      ],
+    });
+    await pump(tester);
+
+    expect(find.textContaining('SHIFT_SWAP '), findsNWidgets(5));
+    await tester.tap(find.text('Xem tất cả (6)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SHIFT_SWAP '), findsNWidgets(6));
+  });
+
+  testWidgets('khongCoViecHoacLoi_khongHienKhoi', (tester) async {
+    backend.on('GET', '/me/work-items', 200, {'total': 0, 'items': <Object>[]});
+    await pump(tester);
+    expect(find.textContaining('Việc của tôi'), findsNothing);
+
+    backend = FakeBackend();
+    await pump(tester);
+    expect(find.textContaining('Việc của tôi'), findsNothing);
+  });
+}
