@@ -7,7 +7,7 @@ import 'package:mobile/resident/channel/channel_screens.dart';
 import '../../support/fake_backend.dart';
 
 // 012 FR-076, FR-083 (a) (Q-416): Lịch chăm sóc hằng ngày trên app người thân (đổi ngày, giá trị đo khi backend trả) và
-// "Chăm sóc hôm nay" của người cao tuổi (trạng thái, không kết quả đo).
+// "Lịch hôm nay" của người cao tuổi gộp lịch chăm sóc (trạng thái, không kết quả đo) với lượt thăm, giờ đến, về.
 
 const _path = '/family-portal/residents/7/daily-care-schedule';
 
@@ -59,19 +59,70 @@ void main() {
     expect(b.calls('GET', _path).last.url.queryParameters['date'], '2026-11-21');
   });
 
-  testWidgets('FR_083_nguoiCaoTuoi_chamSocHomNay_coTrangThai', (tester) async {
-    final b = FakeBackend()..on('GET', '/resident-channel/daily-care-schedule', 200, _schedule('2026-11-22'));
+  Map<String, dynamic> today(String date) => {
+    'date': date,
+    'visits': [
+      {
+        'visitId': 1,
+        'date': date,
+        'startTime': '08:15',
+        'endTime': '09:00',
+        'visitors': ['Lê M'],
+      },
+    ],
+    'activities': [
+      {
+        'sessionId': 2,
+        'name': 'Tập dưỡng sinh',
+        'startAt': '${date}T03:00:00Z',
+        'endAt': '${date}T04:00:00Z',
+        'facilityWide': true,
+        'registered': true,
+      },
+    ],
+    'dayCareSchedule': <dynamic>[],
+    'unavailable': <String>[],
+  };
+
+  testWidgets('FR_083_nguoiCaoTuoi_lichHomNay_gopChamSoc_coTrangThai', (tester) async {
+    final schedule = _schedule('2026-11-22');
+    (schedule['items'] as List).add({
+      'at': '2026-11-22T03:00:00Z',
+      'kind': 'ACTIVITY',
+      'name': 'Tập dưỡng sinh',
+      'status': null,
+      'measuredValue': null,
+    });
+    final b = FakeBackend()
+      ..on('GET', '/resident-channel/daily-care-schedule', 200, schedule)
+      ..on('GET', '/resident-channel/today', 200, today('2026-11-22'));
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
-        home: CareScheduleScreen(api: b.client()),
+        home: ScheduleScreen(api: b.client()),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Chăm sóc hôm nay'), findsOneWidget);
+    expect(find.text('Lịch hôm nay'), findsOneWidget);
     expect(find.text('07:00 Thức dậy'), findsOneWidget);
     expect(find.text('08:00 Đo huyết áp'), findsOneWidget);
+    expect(find.text('08:15 Lê M đến thăm'), findsOneWidget);
+    expect(find.text('10:00 Tập dưỡng sinh'), findsOneWidget); // có ở cả hai nguồn, chỉ hiện một lần
     expect(find.text('Hoàn thành'), findsOneWidget);
+    expect(find.text('Kết quả đo: 125'), findsNothing);
+  });
+
+  testWidgets('FR_083_lichHomNay_khongTaiDuocChamSoc_vanHienLichKhac', (tester) async {
+    final b = FakeBackend()..on('GET', '/resident-channel/today', 200, today('2026-11-22'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: ScheduleScreen(api: b.client()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('08:15 Lê M đến thăm'), findsOneWidget);
+    expect(find.text('10:00 Tập dưỡng sinh'), findsOneWidget);
   });
 
   test('todayInVietnam_theoGioViet', () {
