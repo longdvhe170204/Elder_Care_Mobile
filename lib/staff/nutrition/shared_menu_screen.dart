@@ -169,7 +169,11 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
           selected: _day,
           onSelect: _select,
           hasDishes: _meals == null ? null : _hasDishes,
-          subtitle: 'Thực đơn chung cả viện · Tuần ${dm(week.first)} → ${dm(week.last)}',
+          subtitle: 'Cả viện · Tuần ${dm(week.first)} → ${dm(week.last)}',
+          // Xem thực đơn đã công bố của tuần trước, tuần sau; đang ở tuần khác thì có nút về tuần này.
+          onPreviousWeek: () => _select(_day.subtract(const Duration(days: 7))),
+          onNextWeek: () => _select(_day.add(const Duration(days: 7))),
+          onThisWeek: _monday == mondayOf(_today) ? null : () => _select(_today),
         ),
       ),
       body: RefreshIndicator(

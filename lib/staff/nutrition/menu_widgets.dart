@@ -52,6 +52,9 @@ class DayStrip extends StatelessWidget implements PreferredSizeWidget {
     required this.onSelect,
     this.hasDishes,
     this.subtitle,
+    this.onPreviousWeek,
+    this.onNextWeek,
+    this.onThisWeek,
   });
 
   final List<DateTime> days;
@@ -62,34 +65,67 @@ class DayStrip extends StatelessWidget implements PreferredSizeWidget {
   /// Dòng phụ dưới tiêu đề (phạm vi tuần, trạng thái).
   final String? subtitle;
 
+  /// Có thì dòng phụ có nút tuần trước, tuần sau; [onThisWeek] có thì thêm nút "Tuần này" (đang xem tuần khác).
+  final VoidCallback? onPreviousWeek;
+  final VoidCallback? onNextWeek;
+  final VoidCallback? onThisWeek;
+
+  bool get _weekNav => onPreviousWeek != null || onNextWeek != null;
+
   @override
-  Size get preferredSize => Size.fromHeight(subtitle == null ? 76 : 104);
+  Size get preferredSize => Size.fromHeight(subtitle == null ? 76 : (_weekNav ? 124 : 104));
 
   @override
   Widget build(BuildContext context) {
     final tones = Theme.of(context).extension<Tones>()!;
     final text = Theme.of(context).textTheme;
+    final subtitleText = subtitle == null
+        ? null
+        : Text(
+            subtitle!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.bodySmall?.copyWith(color: tones.headerInk),
+          );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: EdgeInsets.fromLTRB(_weekNav ? 4 : 16, 0, _weekNav ? 4 : 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (subtitle != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.bodySmall?.copyWith(color: tones.headerInk),
-              ),
+          if (subtitleText != null && !_weekNav)
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: subtitleText),
+          if (subtitleText != null && _weekNav)
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Tuần trước',
+                  color: tones.headerInkStrong,
+                  onPressed: onPreviousWeek,
+                  icon: const Icon(LucideIcons.chevronLeft),
+                ),
+                Expanded(child: subtitleText),
+                if (onThisWeek != null)
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: tones.headerInkStrong),
+                    onPressed: onThisWeek,
+                    child: const Text('Tuần này'),
+                  ),
+                IconButton(
+                  tooltip: 'Tuần sau',
+                  color: tones.headerInkStrong,
+                  onPressed: onNextWeek,
+                  icon: const Icon(LucideIcons.chevronRight),
+                ),
+              ],
             ),
           Row(
             children: [
+              if (_weekNav) const SizedBox(width: 12),
               for (final day in days)
                 Expanded(
                   child: _DayChip(day: day, selected: day == selected, has: hasDishes?.call(day), onTap: onSelect),
                 ),
+              if (_weekNav) const SizedBox(width: 12),
             ],
           ),
         ],

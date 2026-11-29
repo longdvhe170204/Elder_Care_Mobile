@@ -59,6 +59,38 @@ void main() {
     expect(b.calls('GET', '/menus/shared'), hasLength(1));
   });
 
+  testWidgets('quay lại tuần trước xem thực đơn đã công bố, rồi về tuần này', (tester) async {
+    final b = FakeBackend()
+      ..onRequest(
+        'GET',
+        '/menus/shared',
+        (r) =>
+            r.url.queryParameters['from'] == '2026-11-16' ? [day('2026-11-18', dish: 'Bún riêu')] : [day('2026-11-25')],
+      )
+      ..on('GET', '/me/permissions', 200, const []);
+    await open(tester, b);
+    expect(find.text('Tuần này'), findsNothing);
+    await tester.tap(find.byTooltip('Tuần trước'));
+    await tester.pumpAndSettle();
+    expect(b.calls('GET', '/menus/shared').last.url.query, 'from=2026-11-16&to=2026-11-22');
+    expect(find.textContaining('Tuần 16/11 → 22/11'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Thứ Tư, 18/11, có món'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bún riêu'), findsOneWidget);
+    await tester.tap(find.text('Tuần này'));
+    await tester.pumpAndSettle();
+    expect(b.calls('GET', '/menus/shared').last.url.query, 'from=2026-11-23&to=2026-11-29');
+    expect(find.text('Cá kho tộ'), findsOneWidget);
+  });
+
+  testWidgets('tuần sau cũng xem được', (tester) async {
+    final b = staff([]);
+    await open(tester, b);
+    await tester.tap(find.byTooltip('Tuần sau'));
+    await tester.pumpAndSettle();
+    expect(b.calls('GET', '/menus/shared').last.url.query, 'from=2026-11-30&to=2026-12-06');
+  });
+
   testWidgets('hôm nay: bữa đã qua giờ ghi Đã qua, bữa kế tiếp ghi Sắp tới', (tester) async {
     final b = staff([
       {
