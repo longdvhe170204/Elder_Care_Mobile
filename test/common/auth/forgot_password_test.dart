@@ -135,4 +135,26 @@ void main() {
       expect(isPhoneNumber(bad), isFalse, reason: bad);
     }
   });
+
+  testWidgets('FR_052a_matKhauMoi_nutConMat_hienAnTungO', (tester) async {
+    await open(tester, backend(true, []));
+
+    await tester.tap(find.text('Quên mật khẩu?'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(ForgotPasswordScreen.phoneKey), '0912000111');
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+    await enterCode(tester, '123456');
+
+    bool hidden(Key key) => tester.widget<TextField>(find.byKey(key)).obscureText;
+    expect(hidden(ForgotPasswordScreen.newPasswordKey), isTrue);
+    expect(hidden(ForgotPasswordScreen.againKey), isTrue);
+    expect(find.byTooltip('Hiện mật khẩu'), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Hiện mật khẩu').first);
+    await tester.pump();
+    expect(hidden(ForgotPasswordScreen.newPasswordKey), isFalse);
+    expect(hidden(ForgotPasswordScreen.againKey), isTrue);
+    expect(find.byTooltip('Ẩn mật khẩu'), findsOneWidget);
+  });
 }

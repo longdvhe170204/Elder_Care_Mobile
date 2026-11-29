@@ -44,6 +44,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   /// 0: số điện thoại, 1: mã, 2: mật khẩu mới.
   int _step = 0;
   bool _busy = false;
+  bool _showNext = false;
+  bool _showAgain = false;
   String? _error;
 
   @override
@@ -127,6 +129,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     TextInputType? keyboard,
     List<String>? autofill,
     TextInputAction? action,
+    VoidCallback? onToggleObscure,
   }) => AuthField(
     label: label,
     child: TextField(
@@ -139,7 +142,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       textInputAction: action,
       autofillHints: autofill,
       style: authInputStyle,
-      decoration: authInputDecoration(context, hint: hint, icon: icon),
+      decoration: authInputDecoration(
+        context,
+        hint: hint,
+        icon: icon,
+        // Nút ẩn hiện mật khẩu như màn đăng nhập
+        suffix: onToggleObscure == null
+            ? null
+            : IconButton(
+                tooltip: obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                icon: Icon(obscure ? LucideIcons.eye : LucideIcons.eyeOff, size: 20),
+                onPressed: onToggleObscure,
+              ),
+      ),
     ),
   );
 
@@ -193,9 +208,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   _next,
                   'Nhập mật khẩu mới',
                   LucideIcons.lock,
-                  obscure: true,
+                  obscure: !_showNext,
                   autofill: const [AutofillHints.newPassword],
                   action: TextInputAction.next,
+                  onToggleObscure: () => setState(() => _showNext = !_showNext),
                 ),
                 const SizedBox(height: 16),
                 _field(
@@ -204,9 +220,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   _again,
                   'Nhập lại mật khẩu mới',
                   LucideIcons.lock,
-                  obscure: true,
+                  obscure: !_showAgain,
                   autofill: const [AutofillHints.newPassword],
                   action: TextInputAction.done,
+                  onToggleObscure: () => setState(() => _showAgain = !_showAgain),
                 ),
               ],
             ),
