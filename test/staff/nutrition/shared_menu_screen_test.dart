@@ -50,6 +50,26 @@ void main() {
     expect(find.text('Thứ Tư, 25/11'), findsOneWidget);
   });
 
+  testWidgets('có quyền lập thực đơn thì có lối vào Lập thực đơn (T062a)', (tester) async {
+    final b = FakeBackend()
+      ..on('GET', '/menus/shared', 200, [])
+      ..on('GET', '/me/permissions', 200, [
+        {'function': 'DISH_MENU', 'operation': 'CREATE'},
+      ]);
+    await open(tester, b);
+    expect(find.text('Lập thực đơn'), findsOneWidget);
+  });
+
+  testWidgets('không có quyền lập thực đơn thì không có lối vào', (tester) async {
+    final b = FakeBackend()
+      ..on('GET', '/menus/shared', 200, [])
+      ..on('GET', '/me/permissions', 200, [
+        {'function': 'DISH_MENU', 'operation': 'VIEW'},
+      ]);
+    await open(tester, b);
+    expect(find.text('Lập thực đơn'), findsNothing);
+  });
+
   testWidgets('chưa có thực đơn công bố thì báo rỗng', (tester) async {
     final b = FakeBackend()..on('GET', '/menus/shared', 200, []);
     await open(tester, b);

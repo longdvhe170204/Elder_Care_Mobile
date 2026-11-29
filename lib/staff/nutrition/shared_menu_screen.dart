@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import 'menu_planning_screen.dart';
 
 /// Thực đơn chung đã công bố trên app nhân viên (011 FR-028, Q-445): mặc định hôm nay, chuyển sang cả tuần; mỗi bữa có
 /// các món kèm mô tả, ảnh. Thực đơn chung cả viện, không theo chế độ ăn; khi phục vụ, nhân viên đối chiếu dị ứng, chế độ
@@ -37,10 +39,24 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
     return '${d.year}-${two(d.month)}-${two(d.day)}';
   }
 
+  /// Có quyền lập thực đơn (`DISH_MENU` CREATE, Nhân viên bếp) thì có lối vào màn lập thực đơn tuần (T062a).
+  bool _canPlan = false;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _checkPlanning();
+  }
+
+  Future<void> _checkPlanning() async {
+    try {
+      final permissions = await widget.api.getList('/me/permissions');
+      final can = permissions.any((p) => p is Map && p['function'] == 'DISH_MENU' && p['operation'] == 'CREATE');
+      if (mounted) setState(() => _canPlan = can);
+    } on Exception {
+      // Không đọc được quyền thì chỉ xem thực đơn.
+    }
   }
 
   Future<void> _load() async {
@@ -69,7 +85,23 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
     final text = Theme.of(context).textTheme;
     final days = _days;
     return Scaffold(
-      appBar: AppBar(title: const Text('Thực đơn')),
+      appBar: AppBar(
+        title: const Text('Thực đơn'),
+        actions: [
+          if (_canPlan)
+            TextButton(
+              onPressed: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => MenuPlanningScreen(api: widget.api, today: widget.today),
+                  ),
+                );
+                if (mounted) unawaited(_load());
+              },
+              child: const Text('Lập thực đơn'),
+            ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
