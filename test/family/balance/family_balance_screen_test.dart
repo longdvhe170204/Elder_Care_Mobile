@@ -95,6 +95,71 @@ void main() {
     expect(shared.last, 'HT-000004.pdf application/pdf');
   });
 
+  // Góp ý demo BF-10 (2026-11-29): dòng Thanh toán bảng chi phí mở phiếu báo phí của bảng đó (BR-M11-21), chưa phát hành
+  // phiếu thì không có nút
+  testWidgets('BR_M11_21_thanhToanBang_xemPhieuBaoPhi', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final b = FakeBackend()
+      ..on('GET', '/family-portal/residents/7/balance', 200, {
+        'balance': 100,
+        'depositBalance': 0,
+        'transactions': [
+          {
+            'id': 3,
+            'type': 'STATEMENT_PAYMENT',
+            'ledger': 'BALANCE',
+            'amount': -100,
+            'costStatementId': 31,
+            'at': '2026-11-01T01:00:00Z',
+          },
+          {
+            'id': 6,
+            'type': 'STATEMENT_PAYMENT',
+            'ledger': 'BALANCE',
+            'amount': -80,
+            'costStatementId': 32,
+            'at': '2026-10-01T01:00:00Z',
+          },
+        ],
+      })
+      ..on('GET', '/family-portal/residents/7/documents', 200, [
+        {
+          'type': 'PAYMENT_NOTICE',
+          'id': 5,
+          'code': 'PBP-2026-000005',
+          'costStatementId': 31,
+          'formats': ['PDF', 'XLSX'],
+        },
+      ])
+      ..on('GET', '/family-portal/documents/PAYMENT_NOTICE/5/file', 200, {});
+    final shared = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: FamilyBalanceScreen(
+            api: b.client(),
+            residentId: 7,
+            residentName: 'Nguyễn Thị Lan',
+            share: (bytes, name, mimeType) async => shared.add('$name $mimeType'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Xem phiếu báo phí'), findsOneWidget);
+    await tester.tap(find.text('Xem phiếu báo phí'));
+    await tester.pumpAndSettle();
+    expect(
+      b.calls('GET', '/family-portal/documents/PAYMENT_NOTICE/5/file').single.url.queryParameters['format'],
+      'PDF',
+    );
+    expect(shared, ['PBP-2026-000005.pdf application/pdf']);
+  });
+
   testWidgets('FR_003_chuaCoTaiKhoanThu_khongCoMaQr', (tester) async {
     final b = FakeBackend()
       ..on('GET', '/family-portal/residents/7/balance', 200, {'balance': 0, 'depositBalance': 0, 'transactions': []});
