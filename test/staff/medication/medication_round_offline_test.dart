@@ -216,6 +216,29 @@ void main() {
     expect(find.text('Đã lưu 1 liều.'), findsOneWidget);
   });
 
+  testWidgets('Q_463_dongKhungLieuKhongLuu_vanTaiLaiVongThuoc', (tester) async {
+    f.backend.on('GET', '/medication-doses/rounds', 200, [
+      dose('10-202611050800', prescriptionId: 10, status: 'DUE', scheduled: '2026-11-05T01:00:00Z'),
+    ]);
+    f.backend.on('POST', '/medication-doses/10-202611050800/receive', 200, {});
+    await pumpRound(tester);
+    final before = f.backend.calls('GET', '/medication-doses/rounds').length;
+    await tester.tap(find.text('08:00 Paracetamol 500 mg, 1 viên, đường uống'));
+    await settle(tester);
+
+    await tester.tap(find.text('Nhận thuốc'));
+    await settle(tester);
+    f.backend.on('GET', '/medication-doses/rounds', 200, [
+      dose('10-202611050800', prescriptionId: 10, status: 'DUE', scheduled: '2026-11-05T01:00:00Z', receivedBy: 7),
+    ]);
+    await tester.tapAt(const Offset(540, 100));
+    await settle(tester);
+    await settle(tester);
+
+    expect(f.backend.calls('GET', '/medication-doses/rounds').length, greaterThan(before));
+    expect(find.text('Đã nhận: Bạn · 07:52'), findsOneWidget);
+  });
+
   testWidgets('BR_M07_20_ksdbMatMang_baoCanMang_khongGhiTam', (tester) async {
     await pumpRound(tester);
     f.backend.down = true;

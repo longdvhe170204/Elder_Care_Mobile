@@ -129,6 +129,8 @@ class _DoseSheetState extends State<DoseSheet> {
       final d = drafts[i];
       try {
         await widget.repository.receive(accountId: widget.accountId, item: widget.items[i], key: widget.newKey());
+        // Q-463: cho uống sau khi nhận, giờ dùng điền sẵn lấy lúc nhận thay cho lúc mở khung
+        d.time.text = formatDateTime(widget.clock());
         d.error = null;
       } on RequiresOnline {
         d.error = 'Thuốc kiểm soát đặc biệt phải Nhận thuốc khi có mạng.';

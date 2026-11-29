@@ -101,13 +101,16 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
         clock: widget.clock,
       ),
     );
-    if (result == null || !mounted) return;
-    setState(() {
-      message = [
-        if (result.online > 0) 'Đã lưu ${result.online} liều.',
-        if (result.queued > 0) 'Đã ghi trên máy ${result.queued} liều, sẽ đồng bộ khi có mạng.',
-      ].join(' ');
-    });
+    if (!mounted) return;
+    // Đóng khung mà không lưu vẫn tải lại: Nhận thuốc, Trả lại thuốc đã đổi liều (Q-463)
+    if (result != null) {
+      setState(() {
+        message = [
+          if (result.online > 0) 'Đã lưu ${result.online} liều.',
+          if (result.queued > 0) 'Đã ghi trên máy ${result.queued} liều, sẽ đồng bộ khi có mạng.',
+        ].join(' ');
+      });
+    }
     await load();
   }
 

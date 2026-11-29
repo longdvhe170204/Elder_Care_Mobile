@@ -29,7 +29,7 @@ void main() {
     return load.round.items;
   }
 
-  Future<void> pumpSheet(WidgetTester tester, List<Map<String, dynamic>> items) async {
+  Future<void> pumpSheet(WidgetTester tester, List<Map<String, dynamic>> items, {DateTime Function()? clock}) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -42,7 +42,7 @@ void main() {
             items: items,
             repository: f.repository,
             newKey: () => 'k',
-            clock: () => DateTime.utc(2026, 11, 5, 1, 5),
+            clock: clock ?? () => DateTime.utc(2026, 11, 5, 1, 5),
           ),
         ),
       ),
@@ -116,5 +116,19 @@ void main() {
     final call = f.backend.calls('POST', '/medication-doses/10-202611050800/return').single;
     expect(jsonDecode(call.body), {'reason': 'Cầm nhầm'});
     expect(find.text('Nhận thuốc'), findsOneWidget);
+  });
+
+  testWidgets('Q_463_nhanThuoc_doiGioDungThanhGioNhan', (tester) async {
+    f.backend.on('POST', '/medication-doses/10-202611050800/receive', 200, {});
+    var now = DateTime.utc(2026, 11, 5, 1, 0);
+    await pumpSheet(tester, await items(tester, [due('10-202611050800')]), clock: () => now);
+
+    now = DateTime.utc(2026, 11, 5, 1, 7);
+    await tester.tap(find.text('Nhận thuốc'));
+    await settle(tester);
+    await tester.tap(find.text('Đã dùng'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, '05/11/2026 08:07'), findsOneWidget);
   });
 }
