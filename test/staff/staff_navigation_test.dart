@@ -8,21 +8,17 @@ StaffNavigation _nav(Set<String> roles, [Set<String> grants = const {}, bool rea
     buildStaffNavigation(roles: roles, grants: grants, readinessDuty: readinessDuty);
 
 void main() {
-  test('dieuDuong_tab2Checklist_coTiepNhanThuoc', () {
+  test('dieuDuong_tab2Checklist_khongCoTiepNhanThuocCungUng', () {
+    // Viện không cấp thuốc (Q-461): thuốc do gia đình gửi, tiếp nhận ở màn Thuốc gia đình gửi
     final nav = _nav({'AC-04'}, {'MEDICATION_RECEIPT:CREATE'});
     expect(nav.primary, StaffPrimary.checklist);
-    expect(nav.work, contains(StaffFeature.medicationIntake));
     expect(nav.work, isNot(contains(StaffFeature.servingConfirmation)));
   });
 
-  test('dieuDuong_biThuHep_khongTiepNhanThuoc', () {
-    expect(_nav({'AC-04'}).work, isNot(contains(StaffFeature.medicationIntake)));
-  });
-
   test('truongTangKiemDieuDuong_tab2TangHomNay_hopMuc', () {
-    final nav = _nav({'AC-02', 'AC-04'}, {'SHIFT_SCHEDULE:VIEW', 'MEDICATION_RECEIPT:CREATE'});
+    final nav = _nav({'AC-02', 'AC-04'}, {'SHIFT_SCHEDULE:VIEW'});
     expect(nav.primary, StaffPrimary.floorToday);
-    expect(nav.work, containsAll([StaffFeature.assignments, StaffFeature.medicationIntake]));
+    expect(nav.work, contains(StaffFeature.assignments));
     expect(nav.work.toSet(), hasLength(nav.work.length));
     expect(nav.tools.toSet(), hasLength(nav.tools.length));
   });

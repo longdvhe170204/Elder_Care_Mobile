@@ -27,7 +27,6 @@ import 'medication/family_medication_screen.dart';
 import 'medication/medication_round_cache.dart';
 import 'medication/medication_round_gateway.dart';
 import 'medication/medication_round_repository.dart';
-import 'medication/supplied_intake_screen.dart';
 import 'notifications/staff_inbox_screen.dart';
 import 'nutrition/family_food_screen.dart';
 import 'nutrition/meal_slip_screen.dart';
@@ -210,12 +209,6 @@ class _StaffRootState extends State<StaffRoot> {
   _Item _feature(StaffFeature feature) {
     final api = _session.api;
     return switch (feature) {
-      StaffFeature.medicationIntake => (
-        'Tiếp nhận thuốc',
-        'Thuốc viện cung cấp',
-        LucideIcons.packageCheck,
-        () => SuppliedIntakeScreen(api: api),
-      ),
       StaffFeature.familyMedication => (
         'Thuốc gia đình gửi',
         'Lô thuốc gia đình gửi',
