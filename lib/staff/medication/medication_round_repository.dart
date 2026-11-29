@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import '../../common/api/api_client.dart';
 import '../../common/offline/offline_queue.dart';
@@ -138,7 +138,6 @@ class MedicationRoundRepository {
   Future<void> correctLate(Map<String, dynamic> item, DateTime at, String reason, String key) =>
       gateway.correctLate(lateResultId(item)!, at, reason, key);
 
-
   /// Ghi káº¿t quáº£ liá»u: cÃ³ máº¡ng thÃ¬ gá»i lá»‡nh trá»±c tuyáº¿n; máº¥t máº¡ng thÃ¬ Ä‘Æ°a vÃ o hÃ ng Ä‘á»£i `M07.DOSE_RESULT` (káº¿t quáº£
   /// Ä‘á»“ng bá»™ tá»«ng báº£n ghi á»Ÿ mÃ n Äá»“ng bá»™ cá»§a common, BR-M15-20); liá»u kiá»ƒm soÃ¡t Ä‘áº·c biá»‡t máº¥t máº¡ng thÃ¬ [RequiresOnline].
   Future<RecordSaved> record({
@@ -177,11 +176,7 @@ class MedicationRoundRepository {
 
   /// Nhận thuốc (Q-463): có mạng thì gọi lệnh; mất mạng thì ghi giờ nhận trên máy, gửi kèm kết quả liều khi đồng bộ
   /// (`receivedAt` của `M07.DOSE_RESULT`). Thuốc kiểm soát đặc biệt mất mạng thì [RequiresOnline].
-  Future<RecordSaved> receive({
-    required int accountId,
-    required Map<String, dynamic> item,
-    required String key,
-  }) async {
+  Future<RecordSaved> receive({required int accountId, required Map<String, dynamic> item, required String key}) async {
     final dose = item['dose'] as Map;
     final at = clock().toUtc();
     try {

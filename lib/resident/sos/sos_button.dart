@@ -461,6 +461,14 @@ class _StatusScreenState extends State<_StatusScreen> {
                   child: const Text('Không rõ tầng'),
                 ),
               ],
+              const SizedBox(height: 12),
+              // Quay lại màn "Bạn đang ở đâu?" để chọn lại nơi, không thoát ra màn Hôm nay
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                onPressed: () => setState(() => _pickedPlace = null),
+                icon: const Icon(LucideIcons.arrowLeft),
+                label: const Text('Chọn lại nơi'),
+              ),
               const SizedBox(height: 24),
             ] else if (_chosenPlace == null) ...[
               Text('Bạn đang ở đâu?', style: text.titleLarge),

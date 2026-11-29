@@ -195,8 +195,11 @@ class _StaffRootState extends State<StaffRoot> {
       if (_tab != StaffTab.inbox) setState(() => _urgentBand = true);
       final first = fresh.first;
       final content = (first['content'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>();
+      final src = first['sourceRecord'] as Map<String, dynamic>?;
+      final alertId = src?['type'] == 'M05.ALERT' ? int.tryParse(src?['id'] as String? ?? '') : null;
       unawaited(
         _showUrgentDialog(
+          alertId: alertId,
           title: first['title'] as String?,
           detail: content.map((c) => c['content']).whereType<String>().firstOrNull,
         ),
@@ -206,7 +209,7 @@ class _StaffRootState extends State<StaffRoot> {
     }
   }
 
-  Future<void> _showUrgentDialog({String? title, String? detail}) async {
+  Future<void> _showUrgentDialog({String? title, String? detail, int? alertId}) async {
     if (_urgentDialogOpen || !mounted) return;
     _urgentDialogOpen = true;
     if (title == null) {
@@ -257,7 +260,13 @@ class _StaffRootState extends State<StaffRoot> {
       },
     );
     _urgentDialogOpen = false;
-    if (open == true && mounted) _selectTab(StaffTab.inbox);
+    if (open != true || !mounted) return;
+    // Có cảnh báo thì vào thẳng cảnh báo để tiếp nhận; không thì tới hộp thông báo
+    if (alertId != null) {
+      await openAlert(context, _session.api, alertId);
+    } else {
+      _selectTab(StaffTab.inbox);
+    }
   }
 
   Future<void> _refreshUrgent() async {

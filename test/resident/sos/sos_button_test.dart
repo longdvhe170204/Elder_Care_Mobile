@@ -175,6 +175,14 @@ void main() {
     expect(backend.calls('POST', '/sos/7/place'), isEmpty, reason: 'gửi một lần sau khi chọn tầng');
     expect(find.text('Tầng 1 · Nhà A'), findsOneWidget);
     expect(find.text('Không rõ tầng'), findsOneWidget);
+    // Quay lại chọn nơi: ra màn "Bạn đang ở đâu?", chưa gửi gì
+    await tester.tap(find.text('Chọn lại nơi'));
+    await tester.pump();
+    expect(find.text('Bạn đang ở đâu?'), findsOneWidget);
+    expect(backend.calls('POST', '/sos/7/place'), isEmpty);
+    await tester.tap(find.text('Hành lang'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Tầng 2 · Nhà B'));
     await tester.pump();
     expect(jsonDecode(backend.calls('POST', '/sos/7/place').single.body), {'place': 'CORRIDOR', 'floorId': 9005});

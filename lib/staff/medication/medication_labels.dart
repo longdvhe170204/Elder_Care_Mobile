@@ -74,4 +74,5 @@ String? receiptLabel(Map<dynamic, dynamic> dose, int accountId) {
 }
 
 /// Liều chính mình đã Nhận thuốc (Q-463).
-bool receivedBy(Map<dynamic, dynamic> dose, int accountId) => dose['receivedBy'] != null && (dose['receivedBy'] as num).toInt() == accountId;
+bool receivedBy(Map<dynamic, dynamic> dose, int accountId) =>
+    dose['receivedBy'] != null && (dose['receivedBy'] as num).toInt() == accountId;

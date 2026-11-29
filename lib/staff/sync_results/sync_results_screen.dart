@@ -96,12 +96,8 @@ class _SyncResultsScreenState extends State<SyncResultsScreen> {
   void _open(QueuedRecord r) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => RejectedCareRecordScreen(
-          api: widget.session.api,
-          queue: widget.queue,
-          accountId: _accountId,
-          record: r,
-        ),
+        builder: (_) =>
+            RejectedCareRecordScreen(api: widget.session.api, queue: widget.queue, accountId: _accountId, record: r),
       ),
     );
   }

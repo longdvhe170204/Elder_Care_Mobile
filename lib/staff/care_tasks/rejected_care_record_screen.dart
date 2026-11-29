@@ -151,10 +151,7 @@ class _RejectedCareRecordScreenState extends State<RejectedCareRecordScreen> {
                   decoration: const InputDecoration(labelText: 'Lý do đính chính'),
                 ),
                 const SizedBox(height: 8),
-                FilledButton(
-                  onPressed: busy ? null : _correct,
-                  child: const Text('Đính chính kết quả đã ghi'),
-                ),
+                FilledButton(onPressed: busy ? null : _correct, child: const Text('Đính chính kết quả đã ghi')),
               ],
               const SizedBox(height: 12),
               OutlinedButton(
