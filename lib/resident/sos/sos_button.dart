@@ -277,6 +277,55 @@ class _SosScreenState extends State<_SosScreen> {
   }
 }
 
+/// Một phòng của tầng (từ `GET /sos/floors`).
+class _SosRoom {
+  const _SosRoom(this.id, this.name);
+
+  final int id;
+  final String name;
+}
+
+/// Một tầng kèm phòng; [label] là "Tầng 2 · Nhà B".
+class _SosFloor {
+  const _SosFloor(this.id, this.label, this.rooms);
+
+  final int id;
+  final String label;
+  final List<_SosRoom> rooms;
+}
+
+/// Tầng và phòng để cụ chọn, kèm tầng và phòng của giường cụ (đưa lên đầu danh sách).
+class _SosSpots {
+  const _SosSpots(this.ownFloorId, this.ownRoomId, this.floors);
+
+  final int? ownFloorId;
+  final int? ownRoomId;
+  final List<_SosFloor> floors;
+
+  static _SosSpots? parse(Object? body) {
+    if (body is! Map<String, dynamic>) return null;
+    final floors = <_SosFloor>[
+      for (final f in (body['floors'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>())
+        _SosFloor(f['id'] as int, f['buildingName'] == null ? '${f['name']}' : '${f['name']} · ${f['buildingName']}', [
+          for (final r in (f['rooms'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>())
+            _SosRoom(r['id'] as int, r['name'] as String),
+        ]),
+    ];
+    final own = body['ownFloorId'] as int?;
+    // Tầng của cụ lên đầu
+    floors.sort((a, b) => (a.id == own ? 0 : 1).compareTo(b.id == own ? 0 : 1));
+    return _SosSpots(own, body['ownRoomId'] as int?, floors);
+  }
+}
+
+/// Khu chung của tầng, ngoài các phòng (biểu tượng kèm chữ, WCAG 1.4.1).
+const _areas = [
+  ('RESTROOM', 'Nhà vệ sinh', LucideIcons.toilet),
+  ('CORRIDOR', 'Hành lang', LucideIcons.doorOpen),
+  ('COMMON_ROOM', 'Phòng sinh hoạt chung', LucideIcons.sofa),
+  ('YARD', 'Ngoài sân', LucideIcons.trees),
+];
+
 // Mỗi nơi có biểu tượng Lucide (bộ chung của dự án) kèm chữ; biểu tượng không đứng một mình (WCAG 1.4.1).
 const _places = [
   ('ROOM', 'Ở phòng', LucideIcons.bed),
@@ -306,8 +355,9 @@ class _StatusScreenState extends State<_StatusScreen> {
   Timer? _poll;
   Timer? _locationTimer;
   String? _chosenPlace;
-  ({String code, String label})? _pickedPlace;
-  List<({int id, String label})>? _floors;
+  _SosSpots? _spots;
+  bool _spotsFailed = false;
+  _SosFloor? _pickedFloor;
   bool _stopLocation = false;
   bool _locationStarted = false;
 
@@ -318,6 +368,7 @@ class _StatusScreenState extends State<_StatusScreen> {
     super.initState();
     _poll = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
     _startLocation();
+    unawaited(_loadSpots());
   }
 
   @override
@@ -371,45 +422,99 @@ class _StatusScreenState extends State<_StatusScreen> {
     }
   }
 
-  /// Chọn nơi: "Ở phòng" gửi ngay; nơi khác thì hỏi tầng bằng nút lớn (không gõ chữ). Không tải được danh sách tầng thì gửi nơi
-  /// đã chọn, không chặn cụ.
-  Future<void> _pickPlace(String code, String label) async {
-    if (code == 'ROOM') return _submitPlace(code, label, null);
-    setState(() => _pickedPlace = (code: code, label: label));
-    if (_floors == null) {
-      try {
-        final body = await widget.api.requestJson('GET', '/sos/floors', headers: _headers);
-        final floors = <({int id, String label})>[
-          if (body is List)
-            for (final f in body.whereType<Map<String, dynamic>>())
-              (
-                id: f['id'] as int,
-                label: f['buildingName'] == null ? '${f['name']}' : '${f['name']} · ${f['buildingName']}',
-              ),
-        ];
-        if (!mounted) return;
-        setState(() => _floors = floors);
-      } on Exception {
-        if (!mounted) return;
-        setState(() => _floors = const []);
-      }
+  /// Tải tầng và phòng để cụ chọn bằng nút lớn. Không tải được thì dùng màn sáu nơi chung, không chặn cụ.
+  Future<void> _loadSpots() async {
+    try {
+      final spots = _SosSpots.parse(await widget.api.requestJson('GET', '/sos/floors', headers: _headers));
+      if (!mounted) return;
+      setState(() {
+        _spots = spots;
+        _spotsFailed = spots == null || spots.floors.isEmpty;
+      });
+    } on Exception {
+      if (!mounted) return;
+      setState(() => _spotsFailed = true);
     }
-    if (_floors!.isEmpty && mounted) await _submitPlace(code, label, null);
   }
 
-  /// Gửi một lần: nơi và tầng (nếu cụ chọn).
-  Future<void> _submitPlace(String code, String label, ({int id, String label})? floor) async {
-    setState(() => _chosenPlace = floor == null ? label : '$label, ${floor.label}');
+  /// Gửi một lần: nơi, tầng và phòng (nếu cụ chọn).
+  Future<void> _submitPlace(String code, String label, {_SosFloor? floor, int? roomId}) async {
+    setState(() => _chosenPlace = floor == null ? label : (label.isEmpty ? floor.label : '$label, ${floor.label}'));
     try {
       await widget.api.requestJson(
         'POST',
         '/sos/$_pressId/place',
-        body: {'place': code, if (floor != null) 'floorId': floor.id},
+        body: {'place': code, if (floor != null) 'floorId': floor.id, 'roomId': ?roomId},
         headers: _headers,
       );
     } on Exception {
       // Không bắt buộc (007 FR-047f): không gửi được thì thôi
     }
+  }
+
+  Widget _bigButton(String label, VoidCallback onTap, {IconData? icon, bool highlight = false}) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: highlight
+        ? FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+            onPressed: onTap,
+            icon: icon == null ? null : Icon(icon),
+            label: Text(label, textAlign: TextAlign.center),
+          )
+        : OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+            onPressed: onTap,
+            icon: icon == null ? null : Icon(icon),
+            label: Text(label, textAlign: TextAlign.center),
+          ),
+  );
+
+  /// Bước 1: chọn tầng (tầng của cụ ở đầu, nổi bật).
+  List<Widget> _floorStep(TextTheme text) {
+    final spots = _spots!;
+    return [
+      Text('Bạn đang ở tầng nào?', style: text.titleLarge),
+      const SizedBox(height: 12),
+      for (final f in spots.floors)
+        _bigButton(
+          f.id == spots.ownFloorId ? '${f.label} (tầng của bạn)' : f.label,
+          () => setState(() => _pickedFloor = f),
+          highlight: f.id == spots.ownFloorId,
+        ),
+    ];
+  }
+
+  /// Bước 2: chọn chỗ ở tầng đó: phòng (phòng của cụ ở đầu) hoặc khu chung; luôn có "Chọn lại tầng" và "Không rõ".
+  List<Widget> _spotStep(TextTheme text) {
+    final spots = _spots!;
+    final floor = _pickedFloor!;
+    final rooms = [...floor.rooms]
+      ..sort((a, b) => (a.id == spots.ownRoomId ? 0 : 1).compareTo(b.id == spots.ownRoomId ? 0 : 1));
+    return [
+      // Lối thoát ở đầu màn, không phải cuộn xuống cuối danh sách phòng mới thấy
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+        onPressed: () => setState(() => _pickedFloor = null),
+        icon: const Icon(LucideIcons.arrowLeft),
+        label: const Text('Chọn lại tầng'),
+      ),
+      const SizedBox(height: 16),
+      Text('Ở chỗ nào, ${floor.label}?', style: text.titleLarge),
+      const SizedBox(height: 12),
+      for (final r in rooms)
+        _bigButton(
+          r.id == spots.ownRoomId && floor.id == spots.ownFloorId ? '${r.name} (phòng của bạn)' : r.name,
+          () => _submitPlace('ROOM', r.name, floor: floor, roomId: r.id),
+          icon: LucideIcons.bed,
+          highlight: r.id == spots.ownRoomId && floor.id == spots.ownFloorId,
+        ),
+      for (final a in _areas) _bigButton(a.$2, () => _submitPlace(a.$1, a.$2, floor: floor), icon: a.$3),
+      TextButton(
+        style: TextButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+        onPressed: () => _submitPlace('OTHER', '', floor: floor),
+        child: const Text('Không rõ'),
+      ),
+    ];
   }
 
   String get _message {
@@ -441,35 +546,16 @@ class _StatusScreenState extends State<_StatusScreen> {
               ),
             ),
             const SizedBox(height: 32),
-            if (_chosenPlace == null && _pickedPlace != null) ...[
-              Text('Ở ${_pickedPlace!.label}. Tầng nào?', style: text.titleLarge),
+            if (_chosenPlace == null && !_spotsFailed && _spots == null) ...[
+              Text('Bạn đang ở đâu?', style: text.titleLarge),
               const SizedBox(height: 12),
-              if (_floors == null)
-                const Center(child: CircularProgressIndicator())
-              else ...[
-                for (final f in _floors!) ...[
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(72)),
-                    onPressed: () => _submitPlace(_pickedPlace!.code, _pickedPlace!.label, f),
-                    child: Text(f.label),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                TextButton(
-                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-                  onPressed: () => _submitPlace(_pickedPlace!.code, _pickedPlace!.label, null),
-                  child: const Text('Không rõ tầng'),
-                ),
-              ],
+              const Center(child: CircularProgressIndicator()),
+            ] else if (_chosenPlace == null && !_spotsFailed && _pickedFloor == null) ...[
+              ..._floorStep(text),
               const SizedBox(height: 12),
-              // Quay lại màn "Bạn đang ở đâu?" để chọn lại nơi, không thoát ra màn Hôm nay
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-                onPressed: () => setState(() => _pickedPlace = null),
-                icon: const Icon(LucideIcons.arrowLeft),
-                label: const Text('Chọn lại nơi'),
-              ),
-              const SizedBox(height: 24),
+            ] else if (_chosenPlace == null && !_spotsFailed) ...[
+              ..._spotStep(text),
+              const SizedBox(height: 12),
             ] else if (_chosenPlace == null) ...[
               Text('Bạn đang ở đâu?', style: text.titleLarge),
               const SizedBox(height: 12),
@@ -488,7 +574,7 @@ class _StatusScreenState extends State<_StatusScreen> {
                               minimumSize: const Size(56, 96),
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                             ),
-                            onPressed: () => _pickPlace(p.$1, p.$2),
+                            onPressed: () => _submitPlace(p.$1, p.$2),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [

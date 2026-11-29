@@ -110,10 +110,14 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.resident(Brightness.light),
-        builder: (context, child) =>
-            MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)), child: child!),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
         home: Scaffold(
-          appBar: AppBar(actions: [SosButton(api: backend.client(), store: store, location: location)]),
+          appBar: AppBar(
+            actions: [SosButton(api: backend.client(), store: store, location: location)],
+          ),
         ),
       ),
     );
@@ -153,66 +157,126 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('FR_085_countdownElapsesThenSends_placeOnce', (tester) async {
+  Map<String, dynamic> spots() => {
+    'ownFloorId': 9005,
+    'ownRoomId': 204,
+    'floors': [
+      {
+        'id': 9001,
+        'name': 'Tầng 1',
+        'buildingName': 'Nhà A',
+        'rooms': [
+          {'id': 101, 'name': 'Phòng 101'},
+        ],
+      },
+      {
+        'id': 9005,
+        'name': 'Tầng 2',
+        'buildingName': 'Nhà B',
+        'rooms': [
+          {'id': 203, 'name': 'Phòng B203'},
+          {'id': 204, 'name': 'Phòng B204'},
+        ],
+      },
+    ],
+  };
+
+  Future<void> sendAndLoadSpots(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     backend
       ..on('POST', '/sos/7/place', 204)
-      ..on('GET', '/sos/floors', 200, [
-        {'id': 9001, 'name': 'Tầng 1', 'buildingName': 'Nhà A'},
-        {'id': 9005, 'name': 'Tầng 2', 'buildingName': 'Nhà B'},
-      ]);
+      ..on('GET', '/sos/floors', 200, spots());
     await pumpButton(tester);
     await press(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  testWidgets('FR_047f_floorThenSpot_twoTaps_ownFloorAndRoomFirst', (tester) async {
+    await sendAndLoadSpots(tester);
     expect(backend.calls('POST', '/sos'), hasLength(1));
 
-    for (final place in ['Ở phòng', 'Nhà vệ sinh', 'Hành lang', 'Phòng sinh hoạt chung', 'Ngoài sân', 'Chỗ khác']) {
-      expect(find.text(place), findsOneWidget, reason: place);
+    // Bước 1: tầng của cụ ở đầu và nổi bật; không có ô gõ chữ
+    expect(find.text('Bạn đang ở tầng nào?'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing, reason: 'cụ không phải gõ chữ');
+    expect(find.text('Tầng 2 · Nhà B (tầng của bạn)'), findsOneWidget);
+    expect(find.text('Tầng 1 · Nhà A'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Tầng 2 · Nhà B (tầng của bạn)')).dy,
+      lessThan(tester.getTopLeft(find.text('Tầng 1 · Nhà A')).dy),
+    );
+
+    // Chọn tầng khác rồi quay lại: ra màn chọn tầng, chưa gửi gì
+    await tester.tap(find.text('Tầng 1 · Nhà A'));
+    await tester.pump();
+    expect(find.text('Ở chỗ nào, Tầng 1 · Nhà A?'), findsOneWidget);
+    expect(find.text('Phòng 101'), findsOneWidget);
+    await tester.tap(find.text('Chọn lại tầng'));
+    await tester.pump();
+    expect(find.text('Bạn đang ở tầng nào?'), findsOneWidget);
+    expect(backend.calls('POST', '/sos/7/place'), isEmpty);
+
+    // Bước 2: phòng của cụ ở đầu; chọn khu chung thì gửi nơi và tầng
+    await tester.tap(find.text('Tầng 2 · Nhà B (tầng của bạn)'));
+    await tester.pump();
+    expect(find.text('Ở chỗ nào, Tầng 2 · Nhà B?'), findsOneWidget);
+    expect(find.text('Phòng B204 (phòng của bạn)'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Phòng B204 (phòng của bạn)')).dy,
+      lessThan(tester.getTopLeft(find.text('Phòng B203')).dy),
+    );
+    for (final area in ['Nhà vệ sinh', 'Hành lang', 'Phòng sinh hoạt chung', 'Ngoài sân', 'Không rõ']) {
+      expect(find.text(area), findsOneWidget, reason: area);
     }
     await tester.tap(find.text('Hành lang'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('Tầng nào?'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing, reason: 'cụ không phải gõ chữ');
-    expect(backend.calls('POST', '/sos/7/place'), isEmpty, reason: 'gửi một lần sau khi chọn tầng');
-    expect(find.text('Tầng 1 · Nhà A'), findsOneWidget);
-    expect(find.text('Không rõ tầng'), findsOneWidget);
-    // Quay lại chọn nơi: ra màn "Bạn đang ở đâu?", chưa gửi gì
-    await tester.tap(find.text('Chọn lại nơi'));
-    await tester.pump();
-    expect(find.text('Bạn đang ở đâu?'), findsOneWidget);
-    expect(backend.calls('POST', '/sos/7/place'), isEmpty);
-    await tester.tap(find.text('Hành lang'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Tầng 2 · Nhà B'));
-    await tester.pump();
     expect(jsonDecode(backend.calls('POST', '/sos/7/place').single.body), {'place': 'CORRIDOR', 'floorId': 9005});
-    expect(find.text('Ở phòng'), findsNothing);
-    expect(find.text('Đã ghi: Hành lang, Tầng 2 · Nhà B'), findsOneWidget);
+    expect(find.text('Đã ghi: Hành lang, Tầng 2 · Nhà B', skipOffstage: false), findsOneWidget);
     await backHome(tester);
     await tester.pumpAndSettle();
   });
 
-  testWidgets('FR_047f_inOwnRoom_sendsAtOnce_noFloorQuestion', (tester) async {
-    backend.on('POST', '/sos/7/place', 204);
-    await pumpButton(tester);
-    await press(tester);
-    await tester.tap(find.text('Ở phòng'));
+  testWidgets('FR_047f_chooseRoom_sendsRoomId', (tester) async {
+    await sendAndLoadSpots(tester);
+    await tester.tap(find.text('Tầng 2 · Nhà B (tầng của bạn)'));
     await tester.pump();
-    expect(jsonDecode(backend.calls('POST', '/sos/7/place').single.body), {'place': 'ROOM'});
-    expect(find.textContaining('Tầng nào?'), findsNothing);
+    await tester.tap(find.text('Phòng B203'));
+    await tester.pump();
+    expect(jsonDecode(backend.calls('POST', '/sos/7/place').single.body), {
+      'place': 'ROOM',
+      'floorId': 9005,
+      'roomId': 203,
+    });
+    expect(find.text('Đã ghi: Phòng B203, Tầng 2 · Nhà B', skipOffstage: false), findsOneWidget);
     await backHome(tester);
     await tester.pumpAndSettle();
   });
 
-  testWidgets('FR_047f_floorListUnavailable_sendsPlaceOnly', (tester) async {
+  testWidgets('FR_047f_unknownSpot_sendsFloorOnly', (tester) async {
+    await sendAndLoadSpots(tester);
+    await tester.tap(find.text('Tầng 1 · Nhà A'));
+    await tester.pump();
+    await tester.tap(find.text('Không rõ'));
+    await tester.pump();
+    expect(jsonDecode(backend.calls('POST', '/sos/7/place').single.body), {'place': 'OTHER', 'floorId': 9001});
+    expect(find.text('Đã ghi: Tầng 1 · Nhà A', skipOffstage: false), findsOneWidget);
+    await backHome(tester);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('FR_047f_floorListUnavailable_fallsBackToSixPlaces', (tester) async {
     backend
       ..on('POST', '/sos/7/place', 204)
       ..on('GET', '/sos/floors', 500, {'errorCode': 'X'});
     await pumpButton(tester);
     await press(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    for (final place in ['Ở phòng', 'Nhà vệ sinh', 'Hành lang', 'Phòng sinh hoạt chung', 'Ngoài sân', 'Chỗ khác']) {
+      expect(find.text(place), findsOneWidget, reason: place);
+    }
     await tester.tap(find.text('Chỗ khác'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
     expect(jsonDecode(backend.calls('POST', '/sos/7/place').single.body), {'place': 'OTHER'});
     await backHome(tester);
     await tester.pumpAndSettle();
