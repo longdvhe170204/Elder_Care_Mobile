@@ -55,6 +55,17 @@ void main() {
     final backend = withResident();
     await pumpScreen(tester, backend);
     expect(find.text('Chưa có hợp đồng nào.'), findsOneWidget);
+    expect(find.text('Phí chăm sóc đã gồm'), findsNothing);
+  });
+
+  // Q-464: cổng người thân hiện những việc đã gồm trong phí chăm sóc theo mức (cùng danh sách với cổng web)
+  testWidgets('Q_464_coHopDong_hienPhiChamSocDaGom', (tester) async {
+    final backend = withResident(contracts: [contract()]);
+    await pumpScreen(tester, backend);
+
+    expect(find.text('Phí chăm sóc đã gồm'), findsOneWidget);
+    expect(find.text('Hỗ trợ vệ sinh cá nhân, tắm rửa'), findsOneWidget);
+    expect(find.text('Xoa bóp, tập nhẹ và sinh hoạt chung theo lịch của viện'), findsOneWidget);
   });
 
   testWidgets('FR_028_matMang_baoVaTaiLai', (tester) async {
