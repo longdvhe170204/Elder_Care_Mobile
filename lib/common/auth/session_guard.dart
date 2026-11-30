@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../api/api_client.dart';
 import '../api/problem_message.dart';
-import '../widgets/page_body.dart';
+import 'auth_layout.dart';
+import 'forgot_password_screen.dart';
 import 'session_controller.dart';
 
 /// Hết phiên trên app phần nhân viên (002 T047c; FR-013a, FR-041a; DESIGN.md 9.1, 9.3, 15.5; bố cục duyệt 2026-11-06), cùng
@@ -24,6 +26,9 @@ class SessionGuard extends StatefulWidget {
   final DateTime Function() now;
 
   static const warnBefore = Duration(minutes: 2);
+
+  static const usernameKey = ValueKey('expired.username');
+  static const passwordKey = ValueKey('expired.password');
 
   @override
   State<SessionGuard> createState() => _SessionGuardState();
@@ -174,7 +179,9 @@ class _WarningDialog extends StatelessWidget {
 }
 
 /// Màn che kín để người khác dùng máy không đọc được dữ liệu; nút quay lại không đóng được. Tên đăng nhập điền sẵn và
-/// khóa khi đã biết, vì chỉ đúng tài khoản này được làm tiếp (DESIGN.md 9.1).
+/// khóa khi đã biết, vì chỉ đúng tài khoản này được làm tiếp (DESIGN.md 9.1). Dựng trên [AuthLayout] và các ô, nút của
+/// màn đăng nhập chung để hai màn cùng giao diện; không dùng lại `LoginScreen` vì màn này là route chồng lên màn đang mở
+/// và gọi `resume` chứ không đăng nhập mới.
 class _ExpiredScreen extends StatefulWidget {
   const _ExpiredScreen({required this.session, required this.onResumed});
 
@@ -190,7 +197,33 @@ class _ExpiredScreenState extends State<_ExpiredScreen> {
   final _password = TextEditingController();
   late final bool _known = widget.session.username != null;
   bool _busy = false;
+  bool _showPassword = false;
   String? _error;
+  bool _resetAvailable = false;
+  bool _resetDone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkReset();
+  }
+
+  // Như màn đăng nhập chung: không gọi được máy chủ thì ẩn "Quên mật khẩu?" (FR-052a)
+  Future<void> _checkReset() async {
+    try {
+      final body = await widget.session.api.get('/auth/password-reset/availability');
+      if (mounted) setState(() => _resetAvailable = body?['available'] == true);
+    } on Exception {
+      return;
+    }
+  }
+
+  Future<void> _forgot() async {
+    final done = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => ForgotPasswordScreen(api: widget.session.api)));
+    if (mounted && done == true) setState(() => _resetDone = true);
+  }
 
   @override
   void dispose() {
@@ -200,6 +233,7 @@ class _ExpiredScreenState extends State<_ExpiredScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -216,67 +250,94 @@ class _ExpiredScreenState extends State<_ExpiredScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Scaffold(
-      body: PageBody(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  Semantics(header: true, child: Text('Phiên đăng nhập đã hết', style: text.titleLarge)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Phiên kết thúc vì không có thao tác quá thời gian cho phép. Đăng nhập lại đúng tài khoản này để làm '
-                    'tiếp; phần đang nhập vẫn còn nguyên.',
-                    style: text.bodyMedium,
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _error!,
-                        style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  AutofillGroup(
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: _username,
-                          readOnly: _known,
-                          decoration: const InputDecoration(labelText: 'Tên đăng nhập'),
-                          autocorrect: false,
-                          autofillHints: const [AutofillHints.username],
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _password,
-                          autofocus: true,
-                          decoration: const InputDecoration(labelText: 'Mật khẩu'),
-                          obscureText: true,
-                          autofillHints: const [AutofillHints.password],
-                          onSubmitted: (_) => _busy ? null : _submit(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: _busy ? null : _submit, child: const Text('Đăng nhập lại')),
-                  const SizedBox(height: 8),
-                  TextButton(onPressed: () => widget.session.signOut(), child: const Text('Đăng xuất')),
-                ],
+    final colors = Theme.of(context).colorScheme;
+    final usernameDecoration = authInputDecoration(
+      context,
+      hint: 'Nhập tên đăng nhập',
+      icon: LucideIcons.userRound,
+      // Ô khóa: nền xám và biểu tượng khóa để thấy không sửa được
+      suffix: _known
+          ? Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Icon(LucideIcons.lock, size: 18, color: colors.onSurfaceVariant, semanticLabel: 'Không sửa được'),
+            )
+          : null,
+    );
+    return AuthLayout(
+      children: [
+        const AuthTitle('Phiên đăng nhập đã hết'),
+        const SizedBox(height: 8),
+        Text(
+          'Phiên kết thúc vì không có thao tác quá thời gian cho phép. Đăng nhập lại đúng tài khoản này để làm tiếp; '
+          'phần đang nhập vẫn còn nguyên.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 24),
+        if (_resetDone) ...[
+          const AuthMessage('Đã đặt mật khẩu mới. Đăng nhập bằng mật khẩu mới.'),
+          const SizedBox(height: 16),
+        ],
+        AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AuthField(
+                label: 'Tên đăng nhập',
+                child: TextField(
+                  key: SessionGuard.usernameKey,
+                  controller: _username,
+                  readOnly: _known,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.username],
+                  style: authInputStyle.copyWith(color: _known ? colors.onSurfaceVariant : null),
+                  decoration: _known
+                      ? usernameDecoration.copyWith(filled: true, fillColor: colors.surfaceContainerHighest)
+                      : usernameDecoration,
+                ),
               ),
-            ),
+              const SizedBox(height: 16),
+              AuthField(
+                label: 'Mật khẩu',
+                child: TextField(
+                  key: SessionGuard.passwordKey,
+                  controller: _password,
+                  autofocus: true,
+                  obscureText: !_showPassword,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _submit(),
+                  style: authInputStyle,
+                  decoration: authInputDecoration(
+                    context,
+                    hint: 'Nhập mật khẩu',
+                    icon: LucideIcons.lock,
+                    suffix: IconButton(
+                      tooltip: _showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+                      icon: Icon(_showPassword ? LucideIcons.eyeOff : LucideIcons.eye, size: 20),
+                      onPressed: () => setState(() => _showPassword = !_showPassword),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ),
+        if (_resetAvailable) AuthLink(label: 'Quên mật khẩu?', onPressed: _forgot) else const SizedBox(height: 24),
+        if (_error != null) ...[AuthMessage(_error!, error: true), const SizedBox(height: 12)],
+        const SizedBox(height: 10),
+        AuthPrimaryButton(
+          label: 'Đăng nhập lại',
+          width: 244,
+          busy: _busy,
+          busyLabel: 'Đang đăng nhập',
+          onPressed: _submit,
+        ),
+        const SizedBox(height: 8),
+        AuthLink(label: 'Đăng xuất', alignment: Alignment.center, onPressed: () => widget.session.signOut()),
+      ],
     );
   }
 }

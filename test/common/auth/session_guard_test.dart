@@ -6,6 +6,7 @@ import 'package:mobile/app.dart';
 import 'package:mobile/common/auth/secure_store.dart';
 import 'package:mobile/common/auth/session_controller.dart';
 import 'package:mobile/common/auth/session_guard.dart';
+import 'package:mobile/common/theme/app_theme.dart';
 
 import '../../support/fake_backend.dart';
 
@@ -35,6 +36,7 @@ void main() {
     await s.start();
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light(),
         home: SessionGuard(
           session: s,
           now: () => now,
@@ -89,11 +91,11 @@ void main() {
 
     await wait(tester, 301);
     expect(find.text('Phiên đăng nhập đã hết'), findsOneWidget);
-    final username = tester.widget<TextField>(find.widgetWithText(TextField, 'Tên đăng nhập'));
+    final username = tester.widget<TextField>(find.byKey(SessionGuard.usernameKey));
     expect(username.controller!.text, 'dieu-duong-1');
     expect(username.readOnly, isTrue);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu'), 'matkhau123');
+    await tester.enterText(find.byKey(SessionGuard.passwordKey), 'matkhau123');
     await tester.tap(find.widgetWithText(FilledButton, 'Đăng nhập lại'));
     await tester.pumpAndSettle();
 
@@ -123,7 +125,7 @@ void main() {
     await pumpGuard(tester);
     await wait(tester, 301);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu'), 'sai');
+    await tester.enterText(find.byKey(SessionGuard.passwordKey), 'sai');
     await tester.tap(find.widgetWithText(FilledButton, 'Đăng nhập lại'));
     await tester.pumpAndSettle();
 
@@ -138,6 +140,7 @@ void main() {
     await tester.runAsync(() => queue.enqueue(accountId: 7, recordType: 'CARE_RESULT', content: const {'note': 'x'}));
     await wait(tester, 301);
 
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'Đăng xuất'));
     await tester.tap(find.widgetWithText(TextButton, 'Đăng xuất'));
     await tester.pumpAndSettle();
 
