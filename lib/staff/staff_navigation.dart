@@ -17,7 +17,6 @@ enum StaffPrimary { checklist, floorToday, residents, mealSlips }
 
 /// Lối vào nghiệp vụ và tiện ích trên Trang chủ.
 enum StaffFeature {
-  medicationIntake,
   familyMedication,
   incidents,
   alerts,
@@ -75,7 +74,6 @@ String staffRoleLabel(Set<String> roles) {
 
 /// Mỗi mục: vai trò được có, và điều kiện quyền (`null` là chỉ lọc theo vai trò).
 final Map<StaffFeature, (Set<String>, bool Function(_Grants)?)> _features = {
-  StaffFeature.medicationIntake: ({_nurse}, (g) => g.has('MEDICATION_RECEIPT:CREATE')),
   StaffFeature.familyMedication: (
     {_nurse},
     (g) => g.has('MEDICATION_ADMINISTRATION:VIEW') || g.has('MEDICATION_ADMINISTRATION:PROFESSIONAL'),

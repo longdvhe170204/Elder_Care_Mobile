@@ -18,6 +18,7 @@ import 'activities/trip_list_screen.dart';
 import 'alerts/alerts_screen.dart';
 import 'alerts/emergency_assist_screen.dart';
 import 'approval_requests/approval_inbox_screen.dart';
+import 'approval_requests/approval_request_screen.dart';
 import 'beds/beds_screen.dart';
 import 'care_tasks/care_api_gateways.dart';
 import 'care_tasks/care_tasks_home_screen.dart';
@@ -32,7 +33,6 @@ import 'medication/medication_round_cache.dart';
 import 'medication/medication_round_gateway.dart';
 import 'medication/medication_round_repository.dart';
 import 'medication/medication_round_screen.dart';
-import 'medication/supplied_intake_screen.dart';
 import 'notifications/staff_inbox_screen.dart';
 import 'nutrition/family_food_screen.dart';
 import 'nutrition/meal_slip_screen.dart';
@@ -327,12 +327,6 @@ class _StaffRootState extends State<StaffRoot> {
   _Item _feature(StaffFeature feature) {
     final api = _session.api;
     return switch (feature) {
-      StaffFeature.medicationIntake => (
-        'Tiếp nhận thuốc',
-        'Thuốc viện cung cấp',
-        LucideIcons.packageCheck,
-        () => SuppliedIntakeScreen(api: api),
-      ),
       StaffFeature.familyMedication => (
         'Thuốc gia đình gửi',
         'Lô thuốc gia đình gửi',
@@ -441,6 +435,12 @@ class _StaffRootState extends State<StaffRoot> {
       refreshDashboard: _refreshDashboard,
       showTaskSummary: checklist && _grants.contains('TASK_CHECKLIST:VIEW'),
       loadMedicationCount: _canRunMedicationRound ? _pendingMedicationCount : null,
+      // Việc của tôi (000 T122): yêu cầu chờ duyệt mở màn duyệt của app
+      onOpenApproval: (id, code) => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ApprovalRequestScreen(api: api, id: id, displayCode: code, onChanged: (_) {}),
+        ),
+      ),
       work: [
         if (checklist)
           _shortcut(
