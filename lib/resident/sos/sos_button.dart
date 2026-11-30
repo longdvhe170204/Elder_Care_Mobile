@@ -358,6 +358,8 @@ class _StatusScreenState extends State<_StatusScreen> {
   _SosSpots? _spots;
   bool _spotsFailed = false;
   _SosFloor? _pickedFloor;
+  String? _savedPlace;
+  bool _placeLocked = false;
   bool _stopLocation = false;
   bool _locationStarted = false;
 
@@ -437,9 +439,13 @@ class _StatusScreenState extends State<_StatusScreen> {
     }
   }
 
-  /// Gửi một lần: nơi, tầng và phòng (nếu cụ chọn).
+  /// Gửi nơi, tầng và phòng cụ chọn. Cụ chọn nhầm thì bấm "Chọn lại nơi" và gửi lại; backend cho đổi đến khi có người tới.
   Future<void> _submitPlace(String code, String label, {_SosFloor? floor, int? roomId}) async {
-    setState(() => _chosenPlace = floor == null ? label : (label.isEmpty ? floor.label : '$label, ${floor.label}'));
+    final text = floor == null ? label : (label.isEmpty ? floor.label : '$label, ${floor.label}');
+    setState(() {
+      _chosenPlace = text;
+      _pickedFloor = null;
+    });
     try {
       await widget.api.requestJson(
         'POST',
@@ -447,73 +453,190 @@ class _StatusScreenState extends State<_StatusScreen> {
         body: {'place': code, if (floor != null) 'floorId': floor.id, 'roomId': ?roomId},
         headers: _headers,
       );
+      _savedPlace = text;
+    } on ApiProblem catch (e) {
+      // 409: nhân viên đã tới hoặc cảnh báo đã kết thúc, không đổi nơi được nữa; giữ nơi đã ghi trước đó
+      if (e.status == 409 && mounted) {
+        setState(() {
+          _placeLocked = true;
+          _chosenPlace = _savedPlace;
+        });
+      }
     } on Exception {
       // Không bắt buộc (007 FR-047f): không gửi được thì thôi
     }
   }
 
-  Widget _bigButton(String label, VoidCallback onTap, {IconData? icon, bool highlight = false}) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: highlight
-        ? FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72)),
-            onPressed: onTap,
-            icon: icon == null ? null : Icon(icon),
-            label: Text(label, textAlign: TextAlign.center),
-          )
-        : OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(72)),
-            onPressed: onTap,
-            icon: icon == null ? null : Icon(icon),
-            label: Text(label, textAlign: TextAlign.center),
-          ),
+  void _chooseAgain() => setState(() {
+    _chosenPlace = null;
+    _pickedFloor = null;
+  });
+
+  // Ô và nút của màn chọn nơi: đích chạm cao tối thiểu 72–88 (WCAG 2.5.8 chỉ đòi 24), chữ tự xuống dòng khi phóng 200%
+  // (1.4.4), biểu tượng luôn kèm chữ (1.4.1), nơi của cụ nổi bật bằng nền đặc và chữ "của bạn" chứ không chỉ bằng màu.
+
+  /// Ô lớn trong lưới: biểu tượng trên, chữ dưới.
+  Widget _tile(String label, VoidCallback onTap, {IconData? icon}) => OutlinedButton(
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(56, 88),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+    ),
+    onPressed: onTap,
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[Icon(icon, size: 28), const SizedBox(height: 6)],
+        Text(label, textAlign: TextAlign.center),
+      ],
+    ),
   );
 
-  /// Bước 1: chọn tầng (tầng của cụ ở đầu, nổi bật).
-  List<Widget> _floorStep(TextTheme text) {
-    final spots = _spots!;
-    return [
-      Text('Bạn đang ở tầng nào?', style: text.titleLarge),
-      const SizedBox(height: 12),
-      for (final f in spots.floors)
-        _bigButton(
-          f.id == spots.ownFloorId ? '${f.label} (tầng của bạn)' : f.label,
-          () => setState(() => _pickedFloor = f),
-          highlight: f.id == spots.ownFloorId,
+  /// Nút rộng hết hàng, nền đặc: dùng cho nơi của chính cụ (tầng, phòng).
+  Widget _ownButton(String label, VoidCallback onTap, IconData icon) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: FilledButton.icon(
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(80)),
+      onPressed: onTap,
+      icon: Icon(icon),
+      label: Text(label, textAlign: TextAlign.center),
+    ),
+  );
+
+  /// Lưới hai cột; các ô cùng hàng cao bằng nhau.
+  List<Widget> _grid(List<Widget> tiles) => [
+    for (var i = 0; i < tiles.length; i += 2) ...[
+      IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: tiles[i]),
+            const SizedBox(width: 12),
+            Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox.shrink()),
+          ],
         ),
+      ),
+      const SizedBox(height: 12),
+    ],
+  ];
+
+  Widget _heading(String text, TextTheme theme) => Semantics(
+    header: true,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(text, style: theme.titleLarge),
+    ),
+  );
+
+  Widget _label(String text, TextTheme theme, ColorScheme colors) => Padding(
+    padding: const EdgeInsets.only(top: 4, bottom: 12),
+    child: Text(text, style: theme.titleMedium?.copyWith(color: colors.onSurfaceVariant)),
+  );
+
+  /// Bước 1: chọn tầng. Tầng của cụ ở đầu, rộng hết hàng; các tầng khác thành lưới.
+  List<Widget> _floorStep(TextTheme text, ColorScheme colors) {
+    final spots = _spots!;
+    final own = spots.floors.where((f) => f.id == spots.ownFloorId).firstOrNull;
+    final others = spots.floors.where((f) => f != own).toList();
+    return [
+      _heading('Bạn đang ở tầng nào?', text),
+      if (own != null)
+        _ownButton('${own.label} (tầng của bạn)', () => setState(() => _pickedFloor = own), LucideIcons.house),
+      if (others.isNotEmpty) ...[
+        if (own != null) _label('Tầng khác', text, colors),
+        ..._grid([
+          for (final f in others) _tile(f.label, () => setState(() => _pickedFloor = f), icon: LucideIcons.building2),
+        ]),
+      ],
     ];
   }
 
-  /// Bước 2: chọn chỗ ở tầng đó: phòng (phòng của cụ ở đầu) hoặc khu chung; luôn có "Chọn lại tầng" và "Không rõ".
-  List<Widget> _spotStep(TextTheme text) {
+  /// Bước 2: chọn chỗ ở tầng đó. "Chọn lại tầng" luôn ở đầu màn (lối thoát không phải cuộn); phòng của cụ rộng hết hàng;
+  /// phòng khác và khu chung thành lưới; "Không rõ" ở cuối.
+  List<Widget> _spotStep(TextTheme text, ColorScheme colors) {
     final spots = _spots!;
     final floor = _pickedFloor!;
-    final rooms = [...floor.rooms]
-      ..sort((a, b) => (a.id == spots.ownRoomId ? 0 : 1).compareTo(b.id == spots.ownRoomId ? 0 : 1));
+    final ownRoom = floor.id == spots.ownFloorId ? floor.rooms.where((r) => r.id == spots.ownRoomId).firstOrNull : null;
+    final rooms = floor.rooms.where((r) => r != ownRoom).toList();
     return [
-      // Lối thoát ở đầu màn, không phải cuộn xuống cuối danh sách phòng mới thấy
-      OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-        onPressed: () => setState(() => _pickedFloor = null),
-        icon: const Icon(LucideIcons.arrowLeft),
-        label: const Text('Chọn lại tầng'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(56, 56)),
+          onPressed: () => setState(() => _pickedFloor = null),
+          icon: const Icon(LucideIcons.arrowLeft),
+          label: const Text('Chọn lại tầng'),
+        ),
       ),
       const SizedBox(height: 16),
-      Text('Ở chỗ nào, ${floor.label}?', style: text.titleLarge),
-      const SizedBox(height: 12),
-      for (final r in rooms)
-        _bigButton(
-          r.id == spots.ownRoomId && floor.id == spots.ownFloorId ? '${r.name} (phòng của bạn)' : r.name,
-          () => _submitPlace('ROOM', r.name, floor: floor, roomId: r.id),
-          icon: LucideIcons.bed,
-          highlight: r.id == spots.ownRoomId && floor.id == spots.ownFloorId,
+      _heading('Ở chỗ nào, ${floor.label}?', text),
+      if (ownRoom != null)
+        _ownButton(
+          '${ownRoom.name} (phòng của bạn)',
+          () => _submitPlace('ROOM', ownRoom.name, floor: floor, roomId: ownRoom.id),
+          LucideIcons.bed,
         ),
-      for (final a in _areas) _bigButton(a.$2, () => _submitPlace(a.$1, a.$2, floor: floor), icon: a.$3),
+      if (rooms.isNotEmpty) ...[
+        _label('Phòng', text, colors),
+        ..._grid([
+          for (final r in rooms)
+            _tile(
+              r.name,
+              () => _submitPlace('ROOM', r.name, floor: floor, roomId: r.id),
+              icon: LucideIcons.doorClosed,
+            ),
+        ]),
+      ],
+      _label('Khu chung', text, colors),
+      ..._grid([for (final a in _areas) _tile(a.$2, () => _submitPlace(a.$1, a.$2, floor: floor), icon: a.$3)]),
       TextButton(
         style: TextButton.styleFrom(minimumSize: const Size.fromHeight(56)),
         onPressed: () => _submitPlace('OTHER', '', floor: floor),
         child: const Text('Không rõ'),
       ),
+    ];
+  }
+
+  /// Nơi đã ghi: thẻ xác nhận, rồi "Chọn lại nơi" (nếu còn đổi được) trên "Về màn Hôm nay".
+  List<Widget> _doneStep(TextTheme text, ColorScheme colors) {
+    final arrived = _status['status'] == 'ARRIVED';
+    return [
+      Semantics(
+        liveRegion: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(AppRadius.md)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(LucideIcons.mapPin, color: colors.onPrimaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Đã ghi: $_chosenPlace',
+                    style: text.titleLarge?.copyWith(color: colors.onPrimaryContainer),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (_placeLocked || arrived)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text('Nhân viên đã tới nên không đổi nơi được nữa.', style: text.bodyLarge),
+        )
+      else
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            onPressed: _chooseAgain,
+            icon: const Icon(LucideIcons.refreshCw),
+            label: const Text('Chọn lại nơi'),
+          ),
+        ),
     ];
   }
 
@@ -529,6 +652,7 @@ class _StatusScreenState extends State<_StatusScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -546,58 +670,23 @@ class _StatusScreenState extends State<_StatusScreen> {
               ),
             ),
             const SizedBox(height: 32),
-            if (_chosenPlace == null && !_spotsFailed && _spots == null) ...[
-              Text('Bạn đang ở đâu?', style: text.titleLarge),
-              const SizedBox(height: 12),
+            if (_chosenPlace != null)
+              ..._doneStep(text, colors)
+            else if (!_spotsFailed && _spots == null) ...[
+              _heading('Bạn đang ở đâu?', text),
               const Center(child: CircularProgressIndicator()),
-            ] else if (_chosenPlace == null && !_spotsFailed && _pickedFloor == null) ...[
-              ..._floorStep(text),
+              const SizedBox(height: 24),
+            ] else if (!_spotsFailed && _pickedFloor == null) ...[
+              ..._floorStep(text, colors),
               const SizedBox(height: 12),
-            ] else if (_chosenPlace == null && !_spotsFailed) ...[
-              ..._spotStep(text),
-              const SizedBox(height: 12),
-            ] else if (_chosenPlace == null) ...[
-              Text('Bạn đang ở đâu?', style: text.titleLarge),
-              const SizedBox(height: 12),
-              // Hai cột, hình trên chữ dưới; chiều cao theo nội dung (IntrinsicHeight) để chữ phóng 200% không bị tràn, và
-              // đủ trong một màn để người cao tuổi không phải vuốt (DESIGN.md 15.6).
-              for (var i = 0; i < _places.length; i += 2) ...[
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final p in _places.skip(i).take(2)) ...[
-                        if (p != _places[i]) const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(56, 96),
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                            ),
-                            onPressed: () => _submitPlace(p.$1, p.$2),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(p.$3, size: 32),
-                                const SizedBox(height: 8),
-                                Text(p.$2, textAlign: TextAlign.center),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
+            ] else if (!_spotsFailed) ...[
+              ..._spotStep(text, colors),
               const SizedBox(height: 12),
             ] else ...[
-              Semantics(
-                liveRegion: true,
-                child: Text('Đã ghi: $_chosenPlace', style: text.titleLarge, textAlign: TextAlign.center),
-              ),
-              const SizedBox(height: 24),
+              // Không tải được tầng và phòng: sáu nơi chung như trước, cũng thành lưới ô lớn
+              _heading('Bạn đang ở đâu?', text),
+              ..._grid([for (final p in _places) _tile(p.$2, () => _submitPlace(p.$1, p.$2), icon: p.$3)]),
+              const SizedBox(height: 12),
             ],
             FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Về màn Hôm nay')),
           ],
