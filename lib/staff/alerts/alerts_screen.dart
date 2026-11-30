@@ -566,8 +566,6 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
             if (a['arrivedAt'] != null) 'đã tới lúc ${hhmm(a['arrivedAt'] as String?)}',
             if (helpers.isNotEmpty)
               'đang đến: ${helpers.join(', ')}'
-            else if (a['assignee'] != null && (a['status'] == 'NEW' || a['status'] == 'ESCALATED'))
-              'điều dưỡng của cụ: ${a['assignee']}'
             else if (a['assignee'] != null && a['status'] == 'IN_PROGRESS')
               'phụ trách: ${a['assignee']}',
           ].join(' · '),
