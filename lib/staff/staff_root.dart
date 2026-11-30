@@ -24,6 +24,7 @@ import 'care_tasks/care_tasks_home_screen.dart';
 import 'care_tasks/day_care_attendance_screen.dart';
 import 'handover/handover_cache.dart';
 import 'handover/handover_screen.dart';
+import 'handover/personal_handover_screen.dart';
 import 'incidents/incidents_screen.dart';
 import 'incidents/record_incident_screen.dart';
 import 'medication/family_medication_screen.dart';
@@ -367,10 +368,18 @@ class _StaffRootState extends State<StaffRoot> {
           ),
         if (nav.showHandover)
           _shortcut(
-            'Bàn giao ca',
+            'Chốt công việc ca',
             icon('handover'),
             StaffShortcutTone.gold,
             () => HandoverScreen(api: api, cache: HandoverCache(_session.store, _accountId)),
+          ),
+        // Q-467: bàn giao việc còn lại giữa ca, cả phần nhận của đồng nghiệp.
+        if (checklist)
+          _shortcut(
+            'Bàn giao việc còn lại',
+            icon('handover'),
+            StaffShortcutTone.paleGold,
+            () => PersonalHandoverScreen(api: api),
           ),
       ],
       tools: [

@@ -706,9 +706,13 @@ class _HandoverScreenState extends State<HandoverScreen> {
         for (final source in otherSources) ...[
           _Panel(
             title: _groups[source['group']] ?? 'Nội dung theo dõi',
-            body: source['dataUnavailable'] == true
-                ? 'Chưa đọc được nguồn.'
-                : (source['description'] as String?) ?? 'Nội dung giới hạn theo quyền xem.',
+            body: [
+              source['dataUnavailable'] == true
+                  ? 'Chưa đọc được nguồn.'
+                  : (source['description'] as String?) ?? 'Nội dung giới hạn theo quyền xem.',
+              // Q-467: thuộc gói bàn giao việc còn lại chưa ai nhận.
+              if (source['pendingPersonalHandover'] == true) 'Chờ nhận bàn giao',
+            ].join('\n'),
             action: source['dataUnavailable'] != true && source['description'] is String
                 ? TextButton(
                     onPressed: busy

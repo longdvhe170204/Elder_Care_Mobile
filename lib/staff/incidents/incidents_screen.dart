@@ -251,6 +251,12 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     if (content != null) await _quick('OTHER_ACTION', content);
   }
 
+  // Diễn biến nhóm đánh giá: Chuyển theo dõi cần một diễn biến đánh giá và một diễn biến xử lý (BR-M05-20).
+  Future<void> _assess() async {
+    final content = await askText(context, title: 'Ghi đánh giá', label: 'Thấy gì: chỉ số, tình trạng');
+    if (content != null) await _quick('OTHER_ASSESSMENT', content);
+  }
+
   Future<void> _close() async {
     final resolution = await askText(context, title: 'Đóng sự cố', label: 'Kết quả xử lý', action: 'Đóng sự cố');
     if (resolution == null || !mounted) return;
@@ -455,6 +461,7 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                         label: const Text('Đã báo bác sĩ'),
                         onPressed: _busy ? null : () => _quick('CALL_SUPPORT', 'Đã báo bác sĩ'),
                       ),
+                      ActionChip(label: const Text('Đánh giá…'), onPressed: _busy ? null : _assess),
                       ActionChip(label: const Text('Ghi chú…'), onPressed: _busy ? null : _note),
                     ],
                   ),

@@ -27,7 +27,7 @@ void main() {
     await pumpStaff(tester, backend);
     expect(find.byType(NavigationDestination), findsNWidgets(3));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bàn giao ca'));
+    await tester.tap(find.text('Chốt công việc ca'));
     await tester.pumpAndSettle();
 
     expect(find.text('Chọn ca để xem bàn giao.'), findsOneWidget);
@@ -48,9 +48,9 @@ void main() {
     testWidgets('FR_054_doesNotExposeHandoversWithoutView_$grants', (tester) async {
       final backend = FakeBackend()..on('GET', '/me/permissions', 200, grants);
       await pumpStaff(tester, backend);
-      expect(find.text('Bàn giao ca'), findsNothing);
+      expect(find.text('Chốt công việc ca'), findsNothing);
       await tester.pumpAndSettle();
-      expect(find.text('Bàn giao ca'), findsNothing);
+      expect(find.text('Chốt công việc ca'), findsNothing);
       expect(find.byType(NavigationDestination), findsNWidgets(3));
     });
   }
@@ -72,7 +72,7 @@ void main() {
     await pumpStaff(tester, backend);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Bàn giao ca'));
+    await tester.tap(find.text('Chốt công việc ca'));
     await tester.pumpAndSettle();
     expect(find.text('Chọn ca để xem bàn giao.'), findsOneWidget);
     expect(tester.takeException(), isNull);

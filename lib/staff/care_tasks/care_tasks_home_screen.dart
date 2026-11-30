@@ -181,7 +181,7 @@ CareChecklistLinks apiCareChecklistLinks(ApiClient api) => CareChecklistLinks(
   openHandover: (context, shiftId) => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (context) => Scaffold(
-        appBar: headerAppBar(context, title: 'Bàn giao ca'),
+        appBar: headerAppBar(context, title: 'Chốt công việc ca'),
         body: HandoverScreen(api: api, initialShiftId: shiftId),
       ),
     ),
