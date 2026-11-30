@@ -6,11 +6,12 @@
 |---|---|---|---|---|
 | Cụ A | Cụ **Vũ Văn Hải** (trong viện, Tầng 3 Nhà A) | `localhost:5070` | `cu.test54577` / `CuTest@2026Strong!` | Đang lưu trú |
 | Điều dưỡng | **Lý Thị Mai** (phụ trách Tầng 3) | `localhost:5072` | `demo.dieuduong3` / `Demo2026!` | |
-| Cụ B | Cụ **Lê Thị Cúc** (đang tạm vắng) | `localhost:5073` | `cu.test80007` / `CuTest@2026Strong!` | Dùng cho ca ngoài viện |
+| Trưởng tầng | **Lê Hoàng Nam** (Trưởng tầng 3) | `localhost:5073` | `demo.truongtang3` / `Demo2026!` | Ghi nhận cụ về; tab này trước là cụ B, **đăng xuất rồi đăng nhập `cu.test80007` / `CuTest@2026Strong!` khi cần thử ca ngoài viện (N9)** |
 | Người nhà | **Lê Văn Cường** (người đại diện, liên hệ chính của cụ B) | `localhost:5071` | `demo.nguoithan` / `Demo2026!` | |
-| Bác sĩ (web) | **Phạm Đức Bình** | `127.0.0.1:5173` | `demo.bacsi` / `Demo2026!` | Màn máy tính |
+| Bác sĩ (web) | **Phạm Đức Bình** | `127.0.0.1:5173` | `demo.bacsi` / `Demo2026!` | Màn máy tính. Đang có **ca trực toàn viện số 332** để bác sĩ là "Bác sĩ trực" (hết hạn sau khoảng 10 giờ kể từ lúc tạo) |
 
 - **Không bấm F5** ở 4 tab điện thoại: GPS giả lập (cụ A Hoàn Kiếm, cụ B Cầu Giấy, điều dưỡng Bách Khoa, người nhà Hai Bà Trưng) sẽ mất; nếu lỡ thì nhờ tôi gắn lại.
+- Chrome trên máy tính **không gọi điện được**: nút Gọi chỉ mở trình quay số trên điện thoại thật. Khi demo, nói rõ "nút này mở bàn phím gọi của điện thoại".
 - Khung điện thoại bị đặt lại về máy tính thì chọn **Mobile** ở menu Viewport của khung trình duyệt.
 - Đổi trạng thái cụ khi cần: `bash <thư mục scratchpad>/doi-trang-thai-cu.sh <mã cụ> <trạng thái>` (mục 3).
 
@@ -29,8 +30,11 @@
 | 7 | Điều dưỡng | **Tiếp nhận** | Nhãn đổi từ "Chờ tiếp nhận" sang "Lý Thị Mai đã nhận"; cụ A thấy "Lý Thị Mai đang đến."; hiện câu **"Tình trạng của cụ?"** với hai nút | "Cụ biết có người đang tới." |
 | 8 | Điều dưỡng | (tùy chọn) chữ nhỏ **Ghi mốc đã tới nơi** | Cụ A thấy "đã tới" | "Mốc tới nơi để đo thời gian phản ứng; không bắt buộc, ca nhanh bỏ qua được." |
 | 9 | Điều dưỡng | **Cụ cần xử lý y tế, tạo sự cố**, chọn loại (ví dụ "Khó thở, mất ý thức") | Mở sự cố Khẩn cấp, có khối **Thông tin cấp cứu**, ô **Ghi diễn biến** hiện sẵn, "Gọi cấp cứu 115" | "Chuyển cảnh báo thành sự cố; thẻ khẩn cấp có dị ứng, thuốc, nguyện vọng, người liên hệ." |
-| 10 | Điều dưỡng | **Chuyển viện**, điền *Chuyển đến*, *Người đi cùng*, chọn *Nhân viên bàn giao*, **Xác nhận** | "Đã chuyển viện", phiếu tóm tắt, nút **Gọi người nhà** | "Ca cấp cứu chuyển ngay; có phiếu tóm tắt PDF, báo quản lý ký bổ sung và báo người nhà." |
-| 11 | Bác sĩ (web) | Menu **Cảnh báo, sự cố** → mở sự cố vừa tạo → **Đóng sự cố**, nhập kết quả, xác nhận | Sự cố "Đã đóng" | "Ca Khẩn cấp do **bác sĩ chốt**. Không có bác sĩ trực thì điều dưỡng đóng để không tồn đọng." |
+| 10 | Điều dưỡng | **Chuyển viện**: chọn **Chuyển lúc** (Ngay bây giờ hoặc Chọn giờ khác, không được ở tương lai), điền *Chuyển đến*, *Người đi cùng* (hoặc tích Không có người đi cùng), chọn *Nhân viên bàn giao*, **Xác nhận** | "Đã chuyển viện", phiếu tóm tắt, nút **Gọi người nhà** | "Ca cấp cứu chuyển ngay; có phiếu **TÓM TẮT SỨC KHỎE** gọn một trang (người cao tuổi, dị ứng, bệnh nền, nguyện vọng, tình trạng lúc chuyển), báo quản lý ký bổ sung và báo người nhà. Nếu ghi nhận chậm thì phiếu ghi cả giờ chuyển lẫn giờ lập phiếu." |
+| 11 | Điều dưỡng | Sau khi chuyển viện, mở sự cố → **Chuyển sang theo dõi** | "Đã chuyển sang theo dõi". Cụ đã ở bệnh viện nên **không báo ai thêm** | "Chuyển viện chưa phải hết việc: sự cố giữ mở ở trạng thái theo dõi đến khi cụ về." |
+| 12 | Trưởng tầng | Tab **Trưởng tầng** (web `localhost:5173` hoặc mobile): Người cao tuổi → Vũ Văn Hải → **Trạng thái → Ghi nhận trở về** | Cụ về "Đang lưu trú"; sự cố mở của cụ được thêm diễn biến "cụ đã về" và báo người phụ trách | "Phải có người có quyền (trưởng tầng, văn phòng) ghi nhận cụ về thì hệ thống mới biết; điều dưỡng và bác sĩ không có quyền này." |
+| 13 | Bác sĩ (web) | Mở sự cố → **Đóng sự cố**, nhập kết quả, xác nhận | Sự cố "Đã đóng" | "Ca Khẩn cấp do **bác sĩ chốt**; điều dưỡng chỉ đóng được khi không có bác sĩ trực." |
+| 14 | Điều dưỡng | Danh sách **Sự cố** → nút lọc **Đã đóng** → mở sự cố | Xem lại chỉ đọc, không có nút sửa | "Đóng rồi vẫn xem lại được trên điện thoại, 20 sự cố gần nhất." |
 
 ---
 
@@ -54,7 +58,14 @@
 | N14 | Không cấp quyền vị trí | Nhờ tôi tắt giả lập GPS, Cụ B bấm SOS | Vẫn báo; người nhà nhận tin **không có** nút xem vị trí | "SOS không bao giờ chờ GPS hay bị chặn vì GPS." |
 | N15 | Cụ đã kết thúc lưu trú hoặc đã mất | (chỉ nói) | Không báo ai, chỉ hiện số để gọi | "Không còn được chăm sóc nên không tạo cảnh báo." |
 | N16 | Người nhà khác (không phải liên hệ chính) xem vị trí | (chỉ nói) | Bị từ chối 403 | "Quyền xem hẹp nhất có thể." |
-| N17 | Điều dưỡng bị chặn đóng Khẩn cấp | (chỉ nói; cần xếp bác sĩ vào ca đang chạy mới thấy) | Có bác sĩ trực thì chỉ bác sĩ đóng | "Hiện demo chưa có bác sĩ trực nên điều dưỡng đóng được." |
+| N17 | Điều dưỡng bị chặn đóng Khẩn cấp | Điều dưỡng bấm **Đóng sự cố** ở sự cố Khẩn cấp | Có bác sĩ trực (ca 332) thì chỉ bác sĩ đóng được | "Có bác sĩ trực thì bác sĩ chốt; không có thì điều dưỡng đóng để không tồn đọng." |
+| N18 | **Nhân viên bấm hỗ trợ khẩn cấp** | Điều dưỡng (tab 5072): nút đỏ **Khẩn cấp** góc trên phải → chờ 5 giây (hoặc chạm lại để gửi ngay) | "Đã gửi", rồi chọn **Chuyện gì xảy ra?**, **Bạn ở đâu?**, **Cụ nào?** (ô tìm tên hoặc phòng) | "Nhân viên cần giúp thì gọi đồng nghiệp. Mức Khẩn cấp vì việc gấp." |
+| N19 | Nơi khác, nhập chữ | Ở N18 chọn **Nơi khác** | Hiện ô **Ghi rõ nơi xảy ra** (3 đến 200 ký tự) và nút **Gửi nơi này** | "Cầu thang, góc sân… không có trong ô chọn thì ghi bằng chữ." |
+| N20 | Người gửi cũng là điều dưỡng/bác sĩ | Mở lại cảnh báo của chính mình từ Thông báo | Có nút **Tiếp nhận** và nút **Bổ sung cụ và nơi xảy ra** | "Người có quyền xử lý thì tự tiếp nhận được, không phải chờ người khác." |
+| N21 | Ghi nhận sau (việc đã xong) | Điều dưỡng: **Báo sự cố** → chọn cụ → loại → **Đã xử lý xong** → mức → ô **Kết quả xử lý** → báo người nhà → **Ghi nhận và đóng** | "Đã ghi và đóng"; sự cố vào mục Đã đóng; **không báo khẩn** cho ai | "Chỉ lưu hồ sơ. Người có quyền đóng luôn, người khác chỉ lưu để người có quyền đóng sau." |
+| N22 | Cụ đang ở bệnh viện | Báo sự cố cho cụ có trạng thái "Điều trị tại bệnh viện", chọn **Đang xảy ra** | Bị từ chối: "đang ở bệnh viện, không ghi sự cố mới"; chọn **Đã xử lý xong** thì ghi nhận được | "Cụ đã ở bệnh viện thì không tạo cảnh báo mới; việc xảy ra trước đó vẫn ghi nhận được." |
+| N23 | Sự cố ngã chuyển sang theo dõi (cụ còn trong viện) | Điều dưỡng ghi sự cố **Ngã**, ghi một diễn biến, **Chuyển sang theo dõi**. Bác sĩ (web): **Thông báo** → lọc **Trung bình** → dòng "Sự cố" → **Mở sự cố** | Bác sĩ nhận: "cần lập kế hoạch theo dõi sau ngã" (cả Người phụ trách ca nhận) và "sự cố chuyển sang theo dõi, xem và quyết định có lập thêm không"; sự cố có nút **Mở kế hoạch chăm sóc** | "Ngã là việc y tế nên bác sĩ quyết lập kế hoạch theo dõi; hệ thống chỉ **báo**, không tự tạo việc." |
+| N24 | Nhắc gọi điện | Hộp **Nhắc gọi điện** → **Xem ngay** | Mở màn lượt nhắc gọi (người cần gọi, số điện thoại, ghi kết quả) | "Thông báo Khẩn cấp chưa xác nhận quá hạn thì hệ thống nhắc gọi điện; đây là cơ chế chung." |
 
 ---
 
@@ -66,7 +77,9 @@
 | Cụ B ở lại trong viện | `bash doi-trang-thai-cu.sh 9101 IN_RESIDENCE` |
 | Cụ A tạm vắng (cho N12) | `bash doi-trang-thai-cu.sh 9105 TEMPORARILY_ABSENT` |
 | Cụ A về lại trong viện | `bash doi-trang-thai-cu.sh 9105 IN_RESIDENCE` |
-| Dọn cảnh báo còn mở sau khi thử | Nhờ tôi chạy `close-open.js <mã cảnh báo>` |
+| Dọn cảnh báo và sự cố còn mở, đưa cụ A về viện | `node reset-final.js` (cùng thư mục scratchpad) |
+| Cụ A nằm bệnh viện (thử SOS cụ ở bệnh viện) | Chuyển viện từ sự cố, **không** đổi bằng lệnh DB (giường sẽ lệch); về lại bằng **Ghi nhận trở về** |
+| Gỡ ca trực toàn viện thử sau buổi demo | Xóa ca số 332 trong bảng `work_shift` và `shift_staff` |
 
 Tệp lệnh: `C:\Users\Admin\AppData\Local\Temp\claude\e156c16d34adc1dc\706dc3ae-d401-43f5-9d90-5ae2182a85ee\scratchpad\doi-trang-thai-cu.sh`
 
