@@ -56,6 +56,35 @@ void main() {
     expect(backend.calls('POST', '/incidents/2/transfer-out'), isEmpty);
   });
 
+  testWidgets('BR_M05_14_kiemTraBaTruong_nganSoChuKhongCoNguoiDiCung', (tester) async {
+    backend.on('POST', '/incidents/2/transfer-out', 201, {'id': 31, 'receivingFacility': 'Bệnh viện Xanh Pôn'});
+    await pumpScreen(tester, backend);
+    final unit = find.widgetWithText(TextField, 'Chuyển đến (bệnh viện)');
+    final companion = find.widgetWithText(TextField, 'Người đi cùng (họ tên, chức danh)');
+
+    await tester.enterText(unit, 'ab');
+    await tester.enterText(companion, '12');
+    await tester.tap(find.text('Đã liên hệ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xác nhận chuyển viện'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nơi chuyển đến quá ngắn'), findsOneWidget);
+    expect(find.text('Người đi cùng quá ngắn'), findsOneWidget);
+
+    await tester.enterText(unit, '12345');
+    await tester.enterText(companion, '@@@');
+    await tester.tap(find.text('Xác nhận chuyển viện'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nơi chuyển đến phải có chữ'), findsOneWidget);
+    expect(find.text('Người đi cùng phải có chữ'), findsOneWidget);
+
+    // Không có người đi cùng: ô tắt, hết lỗi, gửi "Không có người đi cùng"
+    await tester.tap(find.text('Không có người đi cùng'));
+    await tester.pumpAndSettle();
+    expect(find.text('Người đi cùng phải có chữ'), findsNothing);
+    expect(backend.calls('POST', '/incidents/2/transfer-out'), isEmpty);
+  });
+
   testWidgets('BR_M05_14_guiDungBody_roiGuiPhieuPdf', (tester) async {
     backend
       ..on('POST', '/incidents/2/transfer-out', 201, {'id': 31, 'receivingFacility': 'Bệnh viện Xanh Pôn'})
@@ -73,7 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chọn nhân viên bàn giao'), findsWidgets);
     expect(backend.calls('POST', '/incidents/2/transfer-out'), isEmpty);
-    await tester.tap(find.text('Nhân viên bàn giao (bắt buộc)'));
+    await tester.tap(find.text('Nhân viên bàn giao cụ (bắt buộc)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hoàng Thị Dung · Điều dưỡng').last);
     await tester.pumpAndSettle();
