@@ -135,18 +135,20 @@ void main() {
     testWidgets('Q_463_khongConNutNhanLieuCu', (tester) async {
       final load = await f.repository.load(7);
       final item = load.round.items.firstWhere((i) => (i['dose'] as Map)['doseKey'] == '10-202611050800');
-      await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light(),
-        home: Scaffold(
-          body: DoseSheet(
-            accountId: 7,
-            items: [item],
-            repository: f.repository,
-            newKey: () => 'k',
-            clock: () => DateTime.utc(2026, 11, 5, 1, 10),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: DoseSheet(
+              accountId: 7,
+              items: [item],
+              repository: f.repository,
+              newKey: () => 'k',
+              clock: () => DateTime.utc(2026, 11, 5, 1, 10),
+            ),
           ),
         ),
-      ));
+      );
       expect(find.text('Nhận liều'), findsNothing);
     });
 

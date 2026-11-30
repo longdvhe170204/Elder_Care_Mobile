@@ -68,7 +68,8 @@ void main() {
   List<String>? hints(WidgetTester tester, String label) =>
       tester.widget<TextField>(find.widgetWithText(TextField, label)).autofillHints?.toList();
 
-  List<String>? keyHints(WidgetTester tester, Key key) => tester.widget<TextField>(find.byKey(key)).autofillHints?.toList();
+  List<String>? keyHints(WidgetTester tester, Key key) =>
+      tester.widget<TextField>(find.byKey(key)).autofillHints?.toList();
 
   testWidgets('dangNhap_trongAutofillGroup_coGoiY', (tester) async {
     await tester.pumpWidget(

@@ -43,10 +43,10 @@ class ApiCareChecklistGateway implements CareChecklistGateway {
 
   @override
   Future<void> reRecord(int taskId, Map<String, dynamic> content, String reason, String key) async {
-    await api.post('/care-results/$taskId/correct', {
-      'type': 'AMEND_CONTENT',
-      'correctedContent': content,
-      'reason': reason,
-    }, headers: {'Idempotency-Key': key});
+    await api.post(
+      '/care-results/$taskId/correct',
+      {'type': 'AMEND_CONTENT', 'correctedContent': content, 'reason': reason},
+      headers: {'Idempotency-Key': key},
+    );
   }
 }

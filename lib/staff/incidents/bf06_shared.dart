@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../common/api/api_client.dart';
 
@@ -223,11 +222,6 @@ String vietnamIso(DateTime local) {
   return '${vn.year}-${two(vn.month)}-${two(vn.day)}T${two(vn.hour)}:${two(vn.minute)}:00+07:00';
 }
 
-Future<bool> openDirections(double lat, double lng) => launchUrl(
-  Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'),
-  mode: LaunchMode.externalApplication,
-);
-
 /// Gửi phiếu PDF qua bảng chia sẻ của máy (Zalo, email, lưu, in). Cùng tệp backend dựng như bản trên web.
 Future<void> sharePdf(Uint8List bytes, String name) async {
   await SharePlus.instance.share(
@@ -355,6 +349,9 @@ class ChoiceGrid extends StatelessWidget {
   );
 }
 
+/// Đồ đạc và cơ sở vật chất không đến từ cảnh báo sức khỏe nên không hiện khi chuyển cảnh báo thành sự cố.
+const _notHealthTypes = {'BELONGINGS_LOST', 'BELONGINGS_DAMAGED', 'FACILITY'};
+
 /// Chọn loại sự cố bằng ô lớn (dùng khi chuyển cảnh báo thành sự cố). Trả `null` khi bỏ.
 Future<Map<String, dynamic>?> pickIncidentType(BuildContext context, List<Map<String, dynamic>> types) =>
     showModalBottomSheet<Map<String, dynamic>>(
@@ -372,7 +369,7 @@ Future<Map<String, dynamic>?> pickIncidentType(BuildContext context, List<Map<St
             const SizedBox(height: 12),
             ChoiceGrid(
               children: [
-                for (final t in types)
+                for (final t in types.where((t) => !_notHealthTypes.contains(t['code'])))
                   ChoiceTile(
                     icon: typeIcon(t['code'] as String?),
                     label: typeShortName(t),
@@ -386,7 +383,13 @@ Future<Map<String, dynamic>?> pickIncidentType(BuildContext context, List<Map<St
     );
 
 /// Hỏi một dòng chữ (kết quả xử lý, ghi chú); `null` khi bỏ.
-Future<String?> askText(BuildContext context, {required String title, required String label, String action = 'Lưu'}) {
+Future<String?> askText(
+  BuildContext context, {
+  required String title,
+  required String label,
+  String action = 'Lưu',
+  int maxLength = 2000,
+}) {
   final controller = TextEditingController();
   return showModalBottomSheet<String>(
     context: context,
@@ -406,7 +409,7 @@ Future<String?> askText(BuildContext context, {required String title, required S
               autofocus: true,
               minLines: 2,
               maxLines: 4,
-              maxLength: 2000,
+              maxLength: maxLength,
               decoration: InputDecoration(labelText: label),
               onChanged: (_) => setState(() {}),
             ),

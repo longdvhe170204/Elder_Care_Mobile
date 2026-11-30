@@ -28,6 +28,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
   Map<int, Map<String, dynamic>> _types = const {};
   final Map<int, ResidentInfo> _info = {};
   String? _error, _notice;
+  bool _showClosed = false;
 
   @override
   void initState() {
@@ -40,9 +41,14 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
       if (_types.isEmpty) {
         _types = {for (final t in await loadIncidentTypes(widget.api)) t['id'] as int: t};
       }
-      final rows = (await widget.api.getList(
-        '/incidents?status=NEW&status=IN_PROGRESS&status=MONITORING',
+      var rows = (await widget.api.getList(
+        _showClosed ? '/incidents?status=CLOSED' : '/incidents?status=NEW&status=IN_PROGRESS&status=MONITORING',
       )).cast<Map<String, dynamic>>();
+      if (_showClosed) {
+        // Chỉ xem lại: 20 sự cố đóng gần nhất
+        rows = [...rows]..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
+        rows = rows.take(20).toList();
+      }
       if (!mounted) return;
       setState(() {
         _incidents = rows;
@@ -58,6 +64,15 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }
+  }
+
+  Future<void> _setClosed(bool closed) async {
+    if (_showClosed == closed) return;
+    setState(() {
+      _showClosed = closed;
+      _incidents = null;
+    });
+    await _load();
   }
 
   Future<void> _report() async {
@@ -106,13 +121,21 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
               ),
             ),
           const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(label: const Text('Đang xử lý'), selected: !_showClosed, onSelected: (_) => _setClosed(false)),
+              ChoiceChip(label: const Text('Đã đóng'), selected: _showClosed, onSelected: (_) => _setClosed(true)),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (_error != null) ...[
             Text(_error!, style: text.bodyMedium),
             OutlinedButton(onPressed: _load, child: const Text('Tải lại')),
           ] else if (_incidents == null)
             const Center(child: CircularProgressIndicator())
           else if (_incidents!.isEmpty)
-            Text('Không có sự cố đang xử lý.', style: text.bodyLarge)
+            Text(_showClosed ? 'Chưa có sự cố nào đã đóng.' : 'Không có sự cố đang xử lý.', style: text.bodyLarge)
           else
             for (final i in _incidents!)
               Builder(
@@ -130,7 +153,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                       ),
                       subtitle: Text(
                         [
-                          if (type != null) typeShortName(type),
+                          if (type != null) 'Loại: ${typeShortName(type)}',
                           hhmm(content['discoveredAt'] as String?),
                           incidentStatusNames[i['status']] ?? '${i['status']}',
                         ].where((s) => s.isNotEmpty).join(' · '),
@@ -170,6 +193,10 @@ class IncidentDetailPage extends StatefulWidget {
   State<IncidentDetailPage> createState() => _IncidentDetailPageState();
 }
 
+/// Sự cố đang mở trên màn hình (đếm từng trang): hộp thoại khẩn cấp không hiện cho sự cố người dùng đang xem, ví dụ
+/// sự cố vừa tự kích hoạt từ cảnh báo.
+final Map<int, int> viewingIncidents = {};
+
 class _IncidentDetailPageState extends State<IncidentDetailPage> {
   late final ResidentDirectory _dir = widget.residents ?? ResidentDirectory(widget.api);
   Map<String, dynamic>? _i;
@@ -184,7 +211,20 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
   @override
   void initState() {
     super.initState();
+    viewingIncidents.update(widget.incidentId, (n) => n + 1, ifAbsent: () => 1);
     _load();
+  }
+
+  @override
+  void dispose() {
+    final n = (viewingIncidents[widget.incidentId] ?? 1) - 1;
+    if (n <= 0) {
+      viewingIncidents.remove(widget.incidentId);
+    } else {
+      viewingIncidents[widget.incidentId] = n;
+    }
+    _noteCtl.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -241,14 +281,41 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
       'progressionTypeId': typeId,
       'content': content,
     }, 'p:$content')) {
-      setState(() => _done = 'Đã ghi: $content.');
       await _load();
     }
   }
 
-  Future<void> _note() async {
-    final content = await askText(context, title: 'Ghi diễn biến', label: 'Đã làm gì, thấy gì');
-    if (content != null) await _quick('OTHER_ACTION', content);
+  final _noteCtl = TextEditingController();
+
+  String? _noteError;
+
+  /// Diễn biến: 3 đến 500 ký tự, có chữ, không lặp một ký tự quá nhiều lần liền nhau.
+  String? _noteCheck(String raw) {
+    final v = raw.trim();
+    if (v.isEmpty) return 'Nhập diễn biến trước khi gửi';
+    if (v.length < 3) return 'Diễn biến quá ngắn';
+    if (v.length > 500) return 'Diễn biến tối đa 500 ký tự';
+    if (!RegExp(r'\p{L}', unicode: true).hasMatch(v)) return 'Diễn biến phải có chữ';
+    if (RegExp(r'(.)\1{7,}', dotAll: true).hasMatch(v)) return 'Diễn biến không hợp lệ (lặp một ký tự)';
+    return null;
+  }
+
+  /// Năm diễn biến mới nhất, xếp theo thời gian từ trên xuống: cũ ở trên, mới ở dưới sát ô nhập.
+  List<Map<String, dynamic>> _lastFive(List<Map<String, dynamic>> all) {
+    final sorted = [...all]..sort((a, b) => '${a['occurredAt']}'.compareTo('${b['occurredAt']}'));
+    return sorted.length > 5 ? sorted.sublist(sorted.length - 5) : sorted;
+  }
+
+  Future<void> _sendNote() async {
+    final content = _noteCtl.text.trim();
+    final problem = _noteCheck(content);
+    if (problem != null) {
+      setState(() => _noteError = problem);
+      return;
+    }
+    setState(() => _noteError = null);
+    _noteCtl.clear();
+    await _quick('OTHER_ACTION', content);
   }
 
   Future<void> _close() async {
@@ -347,6 +414,10 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     final content = (i['content'] as Map?) ?? const {};
     final type = _types[i['currentTypeId'] ?? content['incidentTypeId']];
     final progressions = ((i['progressions'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    // Sự cố đã có lượt gọi 115 được (kể cả lượt ghi từ cảnh báo trước khi chuyển sự cố)
+    final calledBefore = progressions.any(
+      (p) => p['typeCode'] == 'CALL_EMERGENCY' && '${p['content'] ?? ''}'.contains('Đã gọi được'),
+    );
     final c = _commands;
     final open = i['status'] != 'CLOSED' && i['status'] != 'VOIDED';
     final critical = i['level'] == 'CRITICAL' || i['wasEmergency'] == true;
@@ -418,7 +489,7 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                 Text('Diễn biến', style: text.titleMedium),
                 const SizedBox(height: 4),
                 if (progressions.isEmpty) Text('Chưa ghi diễn biến.', style: text.bodyMedium),
-                for (final p in progressions.reversed.take(5))
+                for (final p in _lastFive(progressions))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
@@ -427,8 +498,14 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                         SizedBox(width: 52, child: Text(hhmm(p['occurredAt'] as String?), style: text.bodyMedium)),
                         Expanded(
                           child: Text(
-                            // Ghi nhanh, ghi chú: chỉ hiện nội dung, bỏ tên loại "Xử lý khác (ghi rõ)"
-                            p['typeCode'] == 'OTHER_ACTION' && '${p['content'] ?? ''}'.isNotEmpty
+                            // Ghi nhanh, ghi chú: chỉ hiện nội dung, bỏ tên loại (khỏi lặp "Sơ cứu… · Đã sơ cứu…")
+                            const {
+                                      'OTHER_ACTION',
+                                      'OTHER_ASSESSMENT',
+                                      'FIRST_AID',
+                                      'CALL_SUPPORT',
+                                    }.contains(p['typeCode']) &&
+                                    '${p['content'] ?? ''}'.isNotEmpty
                                 ? '${p['content']}'
                                 : '${pName(p['progressionTypeId'])}${'${p['content'] ?? ''}'.isEmpty ? '' : ' · ${p['content']}'}',
                             style: text.bodyMedium,
@@ -439,23 +516,29 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                   ),
                 if (open && c.contains('progressions')) ...[
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  // Ô ghi diễn biến hiện sẵn, không phải bấm thêm nút Ghi chú
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ActionChip(
-                        label: const Text('Đã tới nơi'),
-                        onPressed: _busy ? null : () => _quick('OTHER_ACTION', 'Đã tới nơi'),
+                      Expanded(
+                        child: TextField(
+                          controller: _noteCtl,
+                          minLines: 1,
+                          maxLines: 3,
+                          maxLength: 2000,
+                          onChanged: (_) => _noteError == null ? null : setState(() => _noteError = null),
+                          decoration: InputDecoration(
+                            hintText: 'Ghi diễn biến…',
+                            counterText: '',
+                            errorText: _noteError,
+                          ),
+                        ),
                       ),
-                      ActionChip(
-                        label: const Text('Đã sơ cứu'),
-                        onPressed: _busy ? null : () => _quick('FIRST_AID', 'Đã sơ cứu tại chỗ'),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 56,
+                        child: FilledButton(onPressed: _busy ? null : _sendNote, child: const Text('Gửi')),
                       ),
-                      ActionChip(
-                        label: const Text('Đã báo bác sĩ'),
-                        onPressed: _busy ? null : () => _quick('CALL_SUPPORT', 'Đã báo bác sĩ'),
-                      ),
-                      ActionChip(label: const Text('Ghi chú…'), onPressed: _busy ? null : _note),
                     ],
                   ),
                 ],
@@ -486,10 +569,11 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
               ),
               onPressed: _call115,
               icon: const Icon(LucideIcons.phone),
-              label: const Text('Gọi cấp cứu 115'),
+              label: Text(calledBefore ? 'Gọi lại cấp cứu 115' : 'Gọi cấp cứu 115'),
             ),
           ),
-          if (_call != null && _callResult == null) ...[
+          // Lần đầu: hỏi kết quả bằng hai nút to. Gọi lại: vẫn ghi lượt mới, kết quả chỉ là dòng nhỏ bỏ qua được
+          if (_call != null && _callResult == null && !calledBefore) ...[
             const SizedBox(height: 8),
             Row(
               children: [
@@ -505,12 +589,21 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                 ),
               ],
             ),
+          ] else if (_call != null && _callResult == null) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Đã ghi lượt gọi lại. Kết quả?', style: text.bodyMedium),
+                TextButton(onPressed: () => _callResultTap('CONNECTED'), child: const Text('Gọi được')),
+                TextButton(onPressed: () => _callResultTap('NOT_CONNECTED'), child: const Text('Không được')),
+              ],
+            ),
           ],
           const SizedBox(height: 8),
         ],
         Row(
           children: [
-            if (critical) Expanded(child: _secondary('Thẻ khẩn cấp', _openCard)),
+            if (critical) Expanded(child: _secondary('Thông tin cấp cứu', _openCard)),
             if (critical && open && c.contains('close')) const SizedBox(width: 8),
             if (open && c.contains('close')) Expanded(child: _secondary('Đóng sự cố', _close)),
           ],
@@ -583,7 +676,7 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
       final card = await widget.api.get('/incidents/${widget.incidentId}/emergency-card');
       if (mounted) setState(() => _card = card);
     } on ApiUnreachable {
-      if (mounted) setState(() => _error = 'Mất kết nối, chưa mở được thẻ khẩn cấp.');
+      if (mounted) setState(() => _error = 'Mất kết nối, chưa mở được thông tin cấp cứu.');
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }
@@ -642,7 +735,7 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
       shrinkWrap: true,
       padding: const EdgeInsets.all(16),
       children: [
-        Text('Thẻ khẩn cấp', style: text.titleLarge),
+        Text('Thông tin cấp cứu', style: text.titleLarge),
         Text('${id['fullName'] ?? ''}${id['roomBed'] != null ? ' · ${id['roomBed']}' : ''}', style: text.titleMedium),
         const SizedBox(height: 8),
         row(

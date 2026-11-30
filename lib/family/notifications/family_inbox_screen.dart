@@ -9,6 +9,7 @@ import '../admissions/contract_screen.dart';
 import '../admissions/ending_request_screen.dart';
 import '../belongings/recipient_confirmation_screen.dart';
 import '../charges/costs_from_notice_screen.dart';
+import 'sos_outside_screen.dart';
 
 /// Tab Thông báo của người thân (009 T031): hộp thông báo chung, kèm nút mở màn nguồn mà app người thân có. Thông báo
 /// `RECIPIENT_CONFIRMATION_REQUESTED` có nguồn `M12.RECIPIENT_CONFIRMATION` mở màn xác nhận người nhận (013 T019; FR-017,
@@ -58,6 +59,9 @@ class FamilyInboxScreen extends StatelessWidget {
       case 'M02.ENDING_REQUEST':
         screen = EndingRequestFromNotice(api: api, requestId: id);
         label = 'Xem yêu cầu kết thúc lưu trú';
+      case 'M05.SOS_OUTSIDE':
+        screen = SosOutsideScreen(api: api, pressId: id);
+        label = 'Xem vị trí lúc bấm SOS';
       case 'M11.COST_STATEMENT':
         screen = CostsFromNoticeScreen(api: api, statementId: id);
         label = 'Xem chi phí';

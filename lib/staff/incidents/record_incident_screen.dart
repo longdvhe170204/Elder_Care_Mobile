@@ -44,6 +44,10 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
   Map<String, dynamic>? _type;
   String? _level;
   bool _later = false;
+  final _resolution = TextEditingController();
+
+  /// Có quyền xử lý sự cố (điều dưỡng, trưởng tầng, bác sĩ): ghi nhận sau thì đóng luôn kèm kết quả xử lý, như trên web.
+  bool _canClose = false;
   late DateTime _at = DateTime.now();
   String? _familyState;
   String _familyMethod = 'PHONE';
@@ -64,6 +68,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
   @override
   void dispose() {
     _description.dispose();
+    _resolution.dispose();
     _lowerReason.dispose();
     _search.dispose();
     _debounce?.cancel();
@@ -84,6 +89,13 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
         floors = (await widget.api.getList('/incident-floors')).cast<Map<String, dynamic>>();
       } on Exception {
         // Chỉ cần khi ghi sự cố không gắn người cao tuổi
+      }
+      try {
+        _canClose = (await widget.api.getList('/me/permissions')).whereType<Map<String, dynamic>>().any(
+          (g) => g['function'] == 'INCIDENT_EMERGENCY' && g['operation'] == 'UPDATE',
+        );
+      } on Exception {
+        // Không rõ quyền: chỉ lưu hồ sơ, người có quyền đóng sau
       }
       ResidentInfo? preset;
       if (widget.residentId != null) {
@@ -141,6 +153,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
     if (_lowerNeeded && _lowerReason.text.trim().isEmpty) return 'Nhập lý do chọn mức thấp hơn';
     if (_at.isAfter(DateTime.now().add(const Duration(minutes: 1)))) return 'Giờ không được ở tương lai';
     if (_later && _familyState == null) return 'Chọn đã báo người nhà hay chưa';
+    if (_later && _canClose && _resolution.text.trim().length < 3) return 'Ghi kết quả xử lý (ít nhất 3 ký tự)';
     if (_type?['code'] == 'OTHER_HEALTH_CARE' && _description.text.trim().isEmpty) return 'Loại "Khác" cần mô tả';
     return null;
   }
@@ -169,6 +182,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
       if (despiteOpen) 'createDespiteOpen': true,
       if (_later) ...{
         'recordedLater': true,
+        if (_canClose) ...{'closeNow': true, 'resolution': _resolution.text.trim()},
         'familyNotice': _familyState == 'INFORMED'
             ? {'state': 'INFORMED', 'method': _familyMethod, 'at': vietnamIso(DateTime.now())}
             : {'state': 'NOT_YET'},
@@ -210,6 +224,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
     _at = DateTime.now();
     _familyState = null;
     _description.clear();
+    _resolution.clear();
     _lowerReason.clear();
     _saved = null;
     _call = null;
@@ -473,9 +488,22 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
         minLines: 2,
         maxLines: 5,
         maxLength: 2000,
-        decoration: InputDecoration(labelText: _later ? 'Mô tả và đã xử lý thế nào' : 'Mô tả ngắn (không bắt buộc)'),
+        decoration: InputDecoration(
+          labelText: _later
+              ? (_canClose ? 'Mô tả sự việc' : 'Mô tả và đã xử lý thế nào')
+              : 'Mô tả ngắn (không bắt buộc)',
+        ),
         onChanged: (_) => setState(() {}),
       ),
+      if (_later && _canClose) ...[
+        TextField(
+          controller: _resolution,
+          maxLines: 3,
+          maxLength: 2000,
+          decoration: const InputDecoration(labelText: 'Kết quả xử lý (bắt buộc)'),
+          onChanged: (_) => setState(() {}),
+        ),
+      ],
       if (_later) ...[
         Text('Đã báo người nhà chưa?', style: text.titleMedium),
         const SizedBox(height: 6),
@@ -531,7 +559,9 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
     );
     final hhmmAt = '${_at.hour.toString().padLeft(2, '0')}:${_at.minute.toString().padLeft(2, '0')}';
     final notice = _later
-        ? 'Chỉ lưu hồ sơ, báo cho điều dưỡng phụ trách, trưởng tầng; không báo khẩn.'
+        ? (_canClose
+              ? 'Lưu hồ sơ và đóng luôn; không báo khẩn.'
+              : 'Chỉ lưu hồ sơ, báo cho điều dưỡng phụ trách, trưởng tầng; không báo khẩn.')
         : _level == 'CRITICAL'
         ? 'Ghi xong hệ thống báo ngay bác sĩ trực, trưởng tầng, quản lý, người liên hệ chính.'
         : 'Ghi xong hệ thống báo người phụ trách theo mức.';
@@ -595,7 +625,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
         height: 60,
         child: FilledButton(
           onPressed: _busy ? null : _submit,
-          child: Text(_busy ? 'Đang ghi…' : (_later ? 'Ghi nhận' : 'Ghi sự cố')),
+          child: Text(_busy ? 'Đang ghi…' : (_later ? (_canClose ? 'Ghi nhận và đóng' : 'Ghi nhận') : 'Ghi sự cố')),
         ),
       ),
     ];
@@ -607,7 +637,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
     final id = saved['id'];
     final critical = _level == 'CRITICAL' && !_later;
     final who = _later
-        ? 'Đã lưu hồ sơ, báo điều dưỡng phụ trách và trưởng tầng.'
+        ? (_canClose ? 'Đã lưu hồ sơ và đóng sự cố.' : 'Đã lưu hồ sơ, báo điều dưỡng phụ trách và trưởng tầng.')
         : critical
         ? 'Hệ thống đã báo bác sĩ trực, trưởng tầng, quản lý viện và người liên hệ chính.'
         : 'Hệ thống đã báo người phụ trách theo mức.';
@@ -620,7 +650,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
         Semantics(
           liveRegion: true,
           child: Text(
-            _later ? 'Đã ghi nhận sau' : 'Đã ghi sự cố${id == null ? '' : ' #$id'}',
+            _later ? (_canClose ? 'Đã ghi và đóng' : 'Đã ghi nhận sau') : 'Đã ghi sự cố${id == null ? '' : ' #$id'}',
             textAlign: TextAlign.center,
             style: text.headlineSmall,
           ),

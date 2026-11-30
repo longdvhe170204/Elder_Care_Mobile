@@ -100,19 +100,48 @@ void main() {
     expect(find.text('Đã tiếp nhận.'), findsOneWidget);
   });
 
-  testWidgets('FR_045_ghiNhanhDienBien_motCham', (tester) async {
+  testWidgets('FR_045_ghiDienBien_oNhapSan_kiemTraRoiGui', (tester) async {
     backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'MEDIUM', [])]);
     backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'MEDIUM', ['progressions']));
     backend.on('POST', '/incidents/2/progressions', 201);
     await pumpScreen(tester, backend);
     await openDetail(tester);
-    await tester.tap(find.text('Đã sơ cứu'));
+
+    // Ô nhập hiện sẵn, không còn các ô ghi nhanh
+    expect(find.text('Đã sơ cứu'), findsNothing);
+    expect(find.text('Đã báo bác sĩ'), findsNothing);
+    final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Ghi diễn biến…');
+    expect(field, findsOneWidget);
+
+    // Để trống hoặc quá ngắn thì báo lỗi, không gửi
+    await tester.tap(find.text('Gửi'));
+    await tester.pump();
+    expect(find.text('Nhập diễn biến trước khi gửi'), findsOneWidget);
+    await tester.enterText(field, 'ab');
+    await tester.tap(find.text('Gửi'));
+    await tester.pump();
+    expect(find.text('Diễn biến quá ngắn'), findsOneWidget);
+    expect(backend.calls('POST', '/incidents/2/progressions'), isEmpty);
+
+    await tester.enterText(field, 'bbbbbbbbbbbbbbbb');
+    await tester.tap(find.text('Gửi'));
+    await tester.pump();
+    expect(find.text('Diễn biến không hợp lệ (lặp một ký tự)'), findsOneWidget);
+    await tester.enterText(field, '12345');
+    await tester.tap(find.text('Gửi'));
+    await tester.pump();
+    expect(find.text('Diễn biến phải có chữ'), findsOneWidget);
+    expect(backend.calls('POST', '/incidents/2/progressions'), isEmpty);
+
+    await tester.enterText(field, 'Cụ tỉnh, huyết áp 130/80');
+    await tester.tap(find.text('Gửi'));
     await tester.pumpAndSettle();
     expect(jsonDecode(backend.calls('POST', '/incidents/2/progressions').single.body), {
-      'progressionTypeId': 98,
-      'content': 'Đã sơ cứu tại chỗ',
+      'progressionTypeId': 99,
+      'content': 'Cụ tỉnh, huyết áp 130/80',
     });
-    expect(find.text('Đã ghi: Đã sơ cứu tại chỗ.'), findsOneWidget);
+    expect(find.textContaining('Đã ghi:'), findsNothing, reason: 'ghi xong không hiện dòng Đã ghi');
+    expect(find.text('Cụ tỉnh, huyết áp 130/80'), findsNothing, reason: 'ô nhập đã được xóa sau khi gửi');
   });
 
   testWidgets('FR_045_dong_canKetQua', (tester) async {
@@ -146,7 +175,7 @@ void main() {
     });
     await pumpScreen(tester, backend);
     await openDetail(tester);
-    await tester.tap(find.text('Thẻ khẩn cấp'));
+    await tester.tap(find.text('Thông tin cấp cứu'));
     await tester.pumpAndSettle();
     expect(find.text('Penicillin'), findsOneWidget);
     expect(find.text('Chưa có nguyện vọng'), findsOneWidget);
@@ -160,9 +189,9 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
     backend.down = true;
-    await tester.tap(find.text('Thẻ khẩn cấp'));
+    await tester.tap(find.text('Thông tin cấp cứu'));
     await tester.pumpAndSettle();
-    expect(find.text('Mất kết nối, chưa mở được thẻ khẩn cấp.'), findsOneWidget);
+    expect(find.text('Mất kết nối, chưa mở được thông tin cấp cứu.'), findsOneWidget);
   });
 
   testWidgets('BR_M05_14_daChuyenVien_baoCuVeKhongCanMoLai', (tester) async {
