@@ -130,7 +130,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                       ),
                       subtitle: Text(
                         [
-                          if (type != null) typeShortName(type),
+                          if (type != null) 'Loại: ${typeShortName(type)}',
                           hhmm(content['discoveredAt'] as String?),
                           incidentStatusNames[i['status']] ?? '${i['status']}',
                         ].where((s) => s.isNotEmpty).join(' · '),
@@ -451,8 +451,14 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                         SizedBox(width: 52, child: Text(hhmm(p['occurredAt'] as String?), style: text.bodyMedium)),
                         Expanded(
                           child: Text(
-                            // Ghi nhanh, ghi chú: chỉ hiện nội dung, bỏ tên loại "Xử lý khác (ghi rõ)"
-                            p['typeCode'] == 'OTHER_ACTION' && '${p['content'] ?? ''}'.isNotEmpty
+                            // Ghi nhanh, ghi chú: chỉ hiện nội dung, bỏ tên loại (khỏi lặp "Sơ cứu… · Đã sơ cứu…")
+                            const {
+                                      'OTHER_ACTION',
+                                      'OTHER_ASSESSMENT',
+                                      'FIRST_AID',
+                                      'CALL_SUPPORT',
+                                    }.contains(p['typeCode']) &&
+                                    '${p['content'] ?? ''}'.isNotEmpty
                                 ? '${p['content']}'
                                 : '${pName(p['progressionTypeId'])}${'${p['content'] ?? ''}'.isEmpty ? '' : ' · ${p['content']}'}',
                             style: text.bodyMedium,
@@ -466,6 +472,10 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                   Wrap(
                     spacing: 8,
                     children: [
+                      ActionChip(
+                        label: const Text('Đã đánh giá'),
+                        onPressed: _busy ? null : () => _quick('OTHER_ASSESSMENT', 'Đã đánh giá ban đầu'),
+                      ),
                       ActionChip(
                         label: const Text('Đã sơ cứu'),
                         onPressed: _busy ? null : () => _quick('FIRST_AID', 'Đã sơ cứu tại chỗ'),
