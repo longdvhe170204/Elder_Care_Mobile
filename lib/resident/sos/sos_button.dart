@@ -19,6 +19,10 @@ import '../../common/theme/app_theme.dart';
 /// Số liên hệ của viện nhận được gần nhất (FR-085: hiện khi mất kết nối, bị từ chối).
 const sosFacilityPhoneKey = 'sos.facilityPhone';
 
+/// Họ tên và số điện thoại của người liên hệ chính, lưu để gọi được cả khi mất mạng (cụ ở nhà hoặc bệnh viện).
+const sosFamilyPhoneKey = 'sos.familyPhone';
+const sosFamilyNameKey = 'sos.familyName';
+
 /// Đã xem màn giới thiệu "nút không thay chuông gọi" (FR-085).
 const sosIntroSeenKey = 'sos.introSeen';
 
@@ -64,7 +68,17 @@ class GeolocatorLocationSource implements SosLocationSource {
 
   @override
   Future<SosPosition?> current() async {
-    final p = await Geolocator.getCurrentPosition();
+    Position p;
+    try {
+      p = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(timeLimit: Duration(seconds: 3)),
+      );
+    } on Exception {
+      // Chưa bắt được GPS kịp: dùng vị trí cuối máy biết (ghi rõ thời điểm đo), không có thì thôi
+      final last = await Geolocator.getLastKnownPosition();
+      if (last == null) return null;
+      p = last;
+    }
     return SosPosition(
       latitude: p.latitude,
       longitude: p.longitude,
@@ -146,21 +160,51 @@ class _SosScreen extends StatefulWidget {
 class _SosScreenState extends State<_SosScreen> {
   bool _sending = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Xin quyền vị trí ngay khi mở màn, trước khi cụ chạm nút to: lúc đang gấp không ai kịp bấm "Cho phép"
+    unawaited(_askLocationEarly());
+  }
+
+  Future<void> _askLocationEarly() async {
+    try {
+      _locationGranted ??= await widget.location.requestPermission();
+    } on Exception {
+      _locationGranted = false;
+    }
+  }
+
+  /// Vị trí lúc bấm, chờ tối đa 3 giây; không có quyền hoặc không bắt được thì gửi SOS không kèm vị trí.
+  Future<Map<String, dynamic>> _positionBody() async {
+    if (_locationGranted != true) return const {};
+    try {
+      final position = await widget.location.current().timeout(const Duration(seconds: 3));
+      return position?.toJson() ?? const {};
+    } on Exception {
+      return const {};
+    }
+  }
+
   Future<void> _send() async {
     if (_sending) return;
     unawaited(HapticFeedback.heavyImpact());
     setState(() => _sending = true);
     final saved = await widget.store.read(sosFacilityPhoneKey);
+    final savedFamily = _Family(
+      name: await widget.store.read(sosFamilyNameKey),
+      phone: await widget.store.read(sosFamilyPhoneKey),
+    );
     final token = await widget.store.read(SessionController.deviceTokenKey);
     if (!mounted) return;
     if (token == null) {
-      _fail('Máy này chưa được gắn với tài khoản.', saved);
+      _fail('Máy này chưa được gắn với tài khoản.', saved, savedFamily);
       return;
     }
     try {
       final body = await widget.api.post(
         '/sos',
-        const {},
+        await _positionBody(),
         headers: {'X-Device-Token': token, 'Idempotency-Key': _uuid()},
       );
       if (!mounted || body == null) return;
@@ -173,11 +217,23 @@ class _SosScreenState extends State<_SosScreen> {
         ),
       );
     } on ApiUnreachable {
-      _fail('Máy chưa kết nối mạng.', saved);
+      _fail('Máy chưa kết nối mạng.', saved, savedFamily);
     } on ApiProblem catch (e) {
-      final phone = (e.properties['contacts'] as Map<String, dynamic>?)?['facilityPhone'] as String?;
+      final contacts = e.properties['contacts'] as Map<String, dynamic>?;
+      final phone = contacts?['facilityPhone'] as String?;
       if (phone != null) await widget.store.write(sosFacilityPhoneKey, phone);
-      _fail(_reason(e), phone ?? saved);
+      final family = _Family(name: contacts?['familyName'] as String?, phone: contacts?['familyPhone'] as String?);
+      if (family.has) {
+        await widget.store.write(sosFamilyPhoneKey, family.phone!);
+        await widget.store.write(sosFamilyNameKey, family.name ?? '');
+      }
+      // Cụ không ở viện: nhân viên không tới được nên gọi người nhà trước; lỗi khác giữ thứ tự cũ (gọi viện trước)
+      _fail(
+        _reason(e),
+        phone ?? saved,
+        family.has ? family : savedFamily,
+        familyFirst: e.errorCode == 'NOT_AT_FACILITY' && family.has,
+      );
     }
   }
 
@@ -188,11 +244,11 @@ class _SosScreenState extends State<_SosScreen> {
     _ => 'Viện chưa nhận được.',
   };
 
-  void _fail(String reason, String? phone) {
+  void _fail(String reason, String? phone, _Family family, {bool familyFirst = false}) {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => _FailedScreen(reason: reason, facilityPhone: phone),
+        builder: (_) => _FailedScreen(reason: reason, facilityPhone: phone, family: family, familyFirst: familyFirst),
       ),
     );
   }
@@ -697,11 +753,32 @@ class _StatusScreenState extends State<_StatusScreen> {
 }
 
 /// Không gửi được: lý do bằng câu thường, gọi viện và 115 (FR-085, DESIGN.md 15.6).
+/// Người liên hệ chính của cụ (họ tên có thể trống).
+class _Family {
+  const _Family({this.name, this.phone});
+
+  final String? name;
+  final String? phone;
+
+  bool get has => phone != null && phone!.isNotEmpty;
+
+  String get label => name == null || name!.isEmpty ? 'Gọi người nhà' : 'Gọi người nhà: $name';
+}
+
 class _FailedScreen extends StatelessWidget {
-  const _FailedScreen({required this.reason, required this.facilityPhone});
+  const _FailedScreen({
+    required this.reason,
+    required this.facilityPhone,
+    this.family = const _Family(),
+    this.familyFirst = false,
+  });
 
   final String reason;
   final String? facilityPhone;
+  final _Family family;
+
+  /// Cụ ở nhà hoặc bệnh viện: nút gọi người nhà to nhất, gọi viện chỉ là nút phụ.
+  final bool familyFirst;
 
   @override
   Widget build(BuildContext context) {
@@ -720,12 +797,30 @@ class _FailedScreen extends StatelessWidget {
             const SizedBox(height: 8),
             Text(reason, style: text.bodyLarge),
             const SizedBox(height: 24),
-            if (facilityPhone != null) ...[
-              FilledButton(onPressed: () => _call(facilityPhone!), child: Text('Gọi viện: $facilityPhone')),
+            if (familyFirst && family.has) ...[
+              SizedBox(
+                height: 72,
+                child: FilledButton(onPressed: () => _call(family.phone!), child: Text(family.label)),
+              ),
               const SizedBox(height: 12),
+              FilledButton(onPressed: () => _call('115'), child: const Text('Gọi cấp cứu 115')),
+              const SizedBox(height: 12),
+              if (facilityPhone != null) ...[
+                OutlinedButton(onPressed: () => _call(facilityPhone!), child: Text('Gọi viện: $facilityPhone')),
+                const SizedBox(height: 12),
+              ],
+            ] else ...[
+              if (facilityPhone != null) ...[
+                FilledButton(onPressed: () => _call(facilityPhone!), child: Text('Gọi viện: $facilityPhone')),
+                const SizedBox(height: 12),
+              ],
+              FilledButton(onPressed: () => _call('115'), child: const Text('Gọi cấp cứu 115')),
+              const SizedBox(height: 12),
+              if (family.has) ...[
+                OutlinedButton(onPressed: () => _call(family.phone!), child: Text(family.label)),
+                const SizedBox(height: 12),
+              ],
             ],
-            FilledButton(onPressed: () => _call('115'), child: const Text('Gọi cấp cứu 115')),
-            const SizedBox(height: 12),
             OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Về màn Hôm nay')),
           ],
         ),

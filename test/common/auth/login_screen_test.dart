@@ -98,7 +98,10 @@ void main() {
   });
 
   testWidgets('quenMatKhau_chiKhiKenhTinNhanCoCauHinh', (tester) async {
-    await pump(tester, backend: FakeBackend()..on('GET', '/auth/password-reset/availability', 200, {'available': true}));
+    await pump(
+      tester,
+      backend: FakeBackend()..on('GET', '/auth/password-reset/availability', 200, {'available': true}),
+    );
     expect(find.text('Quên mật khẩu?'), findsOneWidget);
   });
 

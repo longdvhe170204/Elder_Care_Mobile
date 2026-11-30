@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../common/api/api_client.dart';
 
@@ -222,11 +221,6 @@ String vietnamIso(DateTime local) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${vn.year}-${two(vn.month)}-${two(vn.day)}T${two(vn.hour)}:${two(vn.minute)}:00+07:00';
 }
-
-Future<bool> openDirections(double lat, double lng) => launchUrl(
-  Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'),
-  mode: LaunchMode.externalApplication,
-);
 
 /// Gửi phiếu PDF qua bảng chia sẻ của máy (Zalo, email, lưu, in). Cùng tệp backend dựng như bản trên web.
 Future<void> sharePdf(Uint8List bytes, String name) async {

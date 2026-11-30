@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/maps/place_map_screen.dart';
 import '../../common/theme/app_theme.dart';
 import '../incidents/bf06_shared.dart';
 import '../incidents/incidents_screen.dart' show IncidentDetailPage;
@@ -542,9 +543,19 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
                     ),
                   ),
                   TextButton.icon(
-                    onPressed: () => openDirections(
-                      (location['latitude'] as num).toDouble(),
-                      (location['longitude'] as num).toDouble(),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => PlaceMapScreen(
+                          latitude: (location['latitude'] as num).toDouble(),
+                          longitude: (location['longitude'] as num).toDouble(),
+                          accuracyMeters: (location['accuracyMeters'] as num?)?.toDouble(),
+                          title: 'Vị trí của cụ',
+                          caption:
+                              'Đo lúc ${hhmm(location['measuredAt'] as String?)}, sai số '
+                              '${(location['accuracyMeters'] as num? ?? 0).round()} m'
+                              '${location['isPrimary'] == true ? '' : ' · trong viện chỉ để tham khảo'}',
+                        ),
+                      ),
                     ),
                     icon: const Icon(LucideIcons.navigation),
                     label: const Text('Chỉ đường'),

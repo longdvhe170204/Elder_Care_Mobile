@@ -404,6 +404,53 @@ void main() {
     expect(await store.read(sosFacilityPhoneKey), '02838000002');
   });
 
+  testWidgets('BR_47_notAtFacility_familyCallFirst_facilityCallSecondary_positionSentWithPress', (tester) async {
+    location.granted = true;
+    backend.on('POST', '/sos', 409, {
+      'errorCode': 'NOT_AT_FACILITY',
+      'detail': 'Đang tạm vắng',
+      'contacts': {
+        'facilityPhone': '02838000002',
+        'emergencyNumber': '115',
+        'familyName': 'Nguyễn Thị Lan',
+        'familyPhone': '0901234567',
+      },
+    });
+    await pumpButton(tester);
+    await press(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Vị trí gửi cùng lệnh bấm để người nhà xem
+    expect(jsonDecode(backend.calls('POST', '/sos').single.body), {
+      'latitude': 10.78,
+      'longitude': 106.7,
+      'accuracyMeters': 12,
+      'measuredAt': '2026-11-06T02:00:00.000Z',
+    });
+    // Nút gọi người nhà to nhất, nằm trên cùng; gọi viện chỉ là nút phụ ở dưới 115
+    expect(find.text('Gọi người nhà: Nguyễn Thị Lan'), findsOneWidget);
+    expect(find.byType(OutlinedButton), findsWidgets);
+    final family = tester.getTopLeft(find.text('Gọi người nhà: Nguyễn Thị Lan')).dy;
+    expect(family, lessThan(tester.getTopLeft(find.text('Gọi cấp cứu 115')).dy));
+    expect(
+      tester.getTopLeft(find.text('Gọi cấp cứu 115')).dy,
+      lessThan(tester.getTopLeft(find.text('Gọi viện: 02838000002')).dy),
+    );
+    expect(await store.read(sosFamilyPhoneKey), '0901234567');
+    expect(await store.read(sosFamilyNameKey), 'Nguyễn Thị Lan');
+  });
+
+  testWidgets('BR_47_noLocationPermission_pressStillSent_withoutPosition', (tester) async {
+    await pumpButton(tester);
+    await press(tester);
+    await tester.pump(const Duration(seconds: 5));
+
+    expect(backend.calls('POST', '/sos'), hasLength(1));
+    expect(jsonDecode(backend.calls('POST', '/sos').single.body), isEmpty);
+  });
+
   testWidgets('FR_085_unboundDeviceDoesNotCall', (tester) async {
     await pumpButton(tester, deviceToken: null);
     await press(tester);

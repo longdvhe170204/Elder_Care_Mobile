@@ -127,7 +127,12 @@ void main() {
   });
 
   testWidgets('FR_016_polling_urgentAlreadyThereAtStart_noDialog', (tester) async {
-    backend.on('GET', '/me/notifications', 200, page([notification(id: 5, level: 'URGENT', title: 'Có sẵn')], urgent: 1));
+    backend.on(
+      'GET',
+      '/me/notifications',
+      200,
+      page([notification(id: 5, level: 'URGENT', title: 'Có sẵn')], urgent: 1),
+    );
     await pumpRoot(tester, pollInterval: const Duration(seconds: 10));
     await tester.pump(const Duration(seconds: 10));
     await tester.runAsync(() => pumpEventQueue());
