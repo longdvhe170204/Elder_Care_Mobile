@@ -96,13 +96,55 @@ void main() {
     backend.on('POST', '/alerts/5/receive', 200);
     await pumpScreen(tester, backend);
     await openDetail(tester);
-    expect(find.text('Nơi đã chọn: Hành lang'), findsOneWidget);
+    expect(find.text('Giường của cụ: Tầng 1'), findsOneWidget);
+    expect(find.text('Cụ báo đang ở: Hành lang'), findsOneWidget);
+    expect(
+      find.textContaining('Cụ báo ở tầng khác tầng giường'),
+      findsNothing,
+      reason: 'chưa chọn tầng khác thì không có khung giải thích',
+    );
     expect(find.text('Báo 2 lần, gần nhất 14:38'), findsOneWidget);
 
     await tester.tap(find.text('Tiếp nhận'));
     await tester.pumpAndSettle();
     expect(backend.calls('POST', '/alerts/5/receive').single.headers['Idempotency-Key'], isNotEmpty);
     expect(find.text('Đã tiếp nhận.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('FR_047f_cuBaoOTangKhac_haiDongVaKhungGiaiThich', (tester) async {
+    final alert = {
+      ...sos('NEW', ['receive']),
+      'floorName': 'Tầng 1, Nhà B',
+      'chosenPlace': 'CORRIDOR',
+      'placeNote': 'Tầng 1, Nhà A',
+    };
+    backend.on('GET', '/alerts', 200, [alert]);
+    backend.on('GET', '/alerts/5', 200, alert);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.text('Giường của cụ: Tầng 1, Nhà B'), findsOneWidget);
+    expect(find.text('Cụ báo đang ở: Hành lang · Tầng 1, Nhà A'), findsOneWidget);
+    expect(find.textContaining('Cụ báo ở tầng khác tầng giường'), findsOneWidget);
+    expect(find.textContaining('tầng giường vẫn chịu trách nhiệm'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('FR_047f_cuBaoCungTang_motKhungKhongGiaiThich', (tester) async {
+    final alert = {
+      ...sos('NEW', ['receive']),
+      'floorName': 'Tầng 1, Nhà B',
+      'chosenPlace': 'RESTROOM',
+      'placeNote': 'Phòng B101, Tầng 1, Nhà B',
+    };
+    backend.on('GET', '/alerts', 200, [alert]);
+    backend.on('GET', '/alerts/5', 200, alert);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.textContaining('Cụ báo đang ở: Nhà vệ sinh · Phòng B101, Tầng 1, Nhà B'), findsOneWidget);
+    expect(find.textContaining('Cụ báo ở tầng khác tầng giường'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

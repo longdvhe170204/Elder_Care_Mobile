@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/theme/app_theme.dart';
 import '../incidents/bf06_shared.dart';
 import '../incidents/incidents_screen.dart' show IncidentDetailPage;
 import 'alert_labels.dart';
@@ -373,6 +374,48 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     );
   }
 
+  /// Cảnh báo SOS: hai dòng rõ ràng, giường của cụ (tầng chịu trách nhiệm) và nơi cụ báo đang ở. Khác tầng thì thêm khung
+  /// giải thích, vì tầng đó cũng được báo để tới giúp còn tầng giường vẫn chịu trách nhiệm.
+  List<Widget> _sosPlaceLines(Map<String, dynamic> a, TextTheme text, Color onColor) {
+    final bed = a['floorName'] as String?;
+    final note = a['placeNote'] as String?;
+    final place = a['chosenPlace'] == null ? null : (placeNames[a['chosenPlace']] ?? '${a['chosenPlace']}');
+    final other = note != null && bed != null && !note.contains(bed);
+    return [
+      Text('Giường của cụ: ${bed ?? 'chưa rõ'}', style: text.bodyLarge?.copyWith(color: onColor)),
+      Text(
+        place == null ? 'Cụ chưa báo đang ở đâu' : 'Cụ báo đang ở: $place${note == null ? '' : ' · $note'}',
+        style: text.titleMedium?.copyWith(color: onColor, fontWeight: FontWeight.w700),
+      ),
+      if (other)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: onColor, width: 1.5),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(LucideIcons.info, size: 20, color: onColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Cụ báo ở tầng khác tầng giường. Tầng đó cũng được báo để tới giúp; tầng giường vẫn chịu trách nhiệm.',
+                      style: text.bodyMedium?.copyWith(color: onColor),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
   Widget _body(BuildContext context, Map<String, dynamic> a) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
@@ -410,15 +453,19 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
                 if (a['pressedBy'] != null)
                   Text('Người bấm: ${a['pressedBy']}', style: text.bodyLarge?.copyWith(color: onColor)),
                 const SizedBox(height: 8),
-                if (pressed)
-                  Text(
-                    a['chosenPlace'] != null
-                        ? 'Nơi đã chọn: ${placeNames[a['chosenPlace']] ?? a['chosenPlace']}'
-                        : 'Chưa chọn nơi',
-                    style: text.titleMedium?.copyWith(color: onColor),
-                  ),
-                if (pressed && a['placeNote'] != null)
-                  Text('Vị trí: ${a['placeNote']}', style: text.titleMedium?.copyWith(color: onColor)),
+                if (pressed && a['origin'] == 'SOS')
+                  ..._sosPlaceLines(a, text, onColor)
+                else ...[
+                  if (pressed)
+                    Text(
+                      a['chosenPlace'] != null
+                          ? 'Nơi đã chọn: ${placeNames[a['chosenPlace']] ?? a['chosenPlace']}'
+                          : 'Chưa chọn nơi',
+                      style: text.titleMedium?.copyWith(color: onColor),
+                    ),
+                  if (pressed && a['placeNote'] != null)
+                    Text('Vị trí: ${a['placeNote']}', style: text.titleMedium?.copyWith(color: onColor)),
+                ],
                 if (a['eventType'] != null)
                   Text(
                     assistEvents.where((e) => e.$1 == a['eventType']).map((e) => e.$2).firstOrNull ??

@@ -15,6 +15,11 @@ void main() {
   test('khong co canh bao thi khong co nhan', () {
     expect(followingLabel(const [], 9), isNull);
     expect(followingLabel(null, 9), isNull);
-    expect(followingLabel([{'id': 1, 'residentId': 10, 'type': 'CHI_SO'}], 9), isNull);
+    expect(
+      followingLabel([
+        {'id': 1, 'residentId': 10, 'type': 'CHI_SO'},
+      ], 9),
+      isNull,
+    );
   });
 }
