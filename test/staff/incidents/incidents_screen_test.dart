@@ -123,6 +123,16 @@ void main() {
     expect(find.text('Diễn biến quá ngắn'), findsOneWidget);
     expect(backend.calls('POST', '/incidents/2/progressions'), isEmpty);
 
+    await tester.enterText(field, 'bbbbbbbbbbbbbbbb');
+    await tester.tap(find.text('Gửi'));
+    await tester.pump();
+    expect(find.text('Diễn biến không hợp lệ (lặp một ký tự)'), findsOneWidget);
+    await tester.enterText(field, '12345');
+    await tester.tap(find.text('Gửi'));
+    await tester.pump();
+    expect(find.text('Diễn biến phải có chữ'), findsOneWidget);
+    expect(backend.calls('POST', '/incidents/2/progressions'), isEmpty);
+
     await tester.enterText(field, 'Cụ tỉnh, huyết áp 130/80');
     await tester.tap(find.text('Gửi'));
     await tester.pumpAndSettle();
@@ -130,7 +140,8 @@ void main() {
       'progressionTypeId': 99,
       'content': 'Cụ tỉnh, huyết áp 130/80',
     });
-    expect(find.text('Đã ghi: Cụ tỉnh, huyết áp 130/80.'), findsOneWidget);
+    expect(find.textContaining('Đã ghi:'), findsNothing, reason: 'ghi xong không hiện dòng Đã ghi');
+    expect(find.text('Cụ tỉnh, huyết áp 130/80'), findsNothing, reason: 'ô nhập đã được xóa sau khi gửi');
   });
 
   testWidgets('FR_045_dong_canKetQua', (tester) async {

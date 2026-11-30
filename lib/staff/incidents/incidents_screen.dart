@@ -258,7 +258,6 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
       'progressionTypeId': typeId,
       'content': content,
     }, 'p:$content')) {
-      setState(() => _done = 'Đã ghi: $content.');
       await _load();
     }
   }
@@ -267,14 +266,22 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
 
   String? _noteError;
 
+  /// Diễn biến: 3 đến 500 ký tự, có chữ, không lặp một ký tự quá nhiều lần liền nhau.
+  String? _noteCheck(String raw) {
+    final v = raw.trim();
+    if (v.isEmpty) return 'Nhập diễn biến trước khi gửi';
+    if (v.length < 3) return 'Diễn biến quá ngắn';
+    if (v.length > 500) return 'Diễn biến tối đa 500 ký tự';
+    if (!RegExp(r'\p{L}', unicode: true).hasMatch(v)) return 'Diễn biến phải có chữ';
+    if (RegExp(r'(.)\1{7,}', dotAll: true).hasMatch(v)) return 'Diễn biến không hợp lệ (lặp một ký tự)';
+    return null;
+  }
+
   Future<void> _sendNote() async {
     final content = _noteCtl.text.trim();
-    if (content.length < 3) {
-      setState(() => _noteError = content.isEmpty ? 'Nhập diễn biến trước khi gửi' : 'Diễn biến quá ngắn');
-      return;
-    }
-    if (content.length > 2000) {
-      setState(() => _noteError = 'Diễn biến tối đa 2000 ký tự');
+    final problem = _noteCheck(content);
+    if (problem != null) {
+      setState(() => _noteError = problem);
       return;
     }
     setState(() => _noteError = null);
@@ -529,7 +536,13 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
               ),
               onPressed: _call115,
               icon: const Icon(LucideIcons.phone),
-              label: const Text('Gọi cấp cứu 115'),
+              label: Text(
+                progressions.any(
+                      (p) => p['typeCode'] == 'CALL_EMERGENCY' && '${p['content'] ?? ''}'.contains('Đã gọi được'),
+                    )
+                    ? 'Gọi lại cấp cứu 115'
+                    : 'Gọi cấp cứu 115',
+              ),
             ),
           ),
           if (_call != null && _callResult == null) ...[
