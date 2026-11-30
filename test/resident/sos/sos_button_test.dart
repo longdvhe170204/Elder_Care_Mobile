@@ -77,7 +77,7 @@ Future<void> openSosScreen(WidgetTester tester) async {
 
 Future<void> backHome(WidgetTester tester) async {
   // Màn đã gửi có nút "Đóng"; màn không gửi được có nút "Về màn Hôm nay"
-  final back = find.text('Đóng').evaluate().isNotEmpty ? find.text('Đóng') : find.text('Về màn Hôm nay');
+  final back = find.text('Chưa gửi được.').evaluate().isNotEmpty ? find.text('Về màn Hôm nay') : find.text('Đóng');
   await tester.scrollUntilVisible(back, 200, scrollable: find.byType(Scrollable).first);
   await tester.ensureVisible(back);
   await tester.pump();
@@ -367,6 +367,9 @@ void main() {
   });
 
   testWidgets('FR_047f_floorListUnavailable_fallsBackToSixPlaces', (tester) async {
+    tester.view.physicalSize = const Size(800, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     backend
       ..on('POST', '/sos/7/place', 204)
       ..on('GET', '/sos/floors', 500, {'errorCode': 'X'});

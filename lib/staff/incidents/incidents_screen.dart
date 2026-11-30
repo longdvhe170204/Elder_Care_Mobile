@@ -200,6 +200,7 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     } else {
       viewingIncidents[widget.incidentId] = n;
     }
+    _noteCtl.dispose();
     super.dispose();
   }
 
@@ -262,9 +263,16 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     }
   }
 
-  Future<void> _note() async {
-    final content = await askText(context, title: 'Ghi diễn biến', label: 'Đã làm gì, thấy gì');
-    if (content != null) await _quick('OTHER_ACTION', content);
+  final _noteCtl = TextEditingController();
+
+  Future<void> _sendNote() async {
+    final content = _noteCtl.text.trim();
+    if (content.isEmpty) {
+      setState(() => _error = 'Nhập diễn biến trước khi gửi.');
+      return;
+    }
+    _noteCtl.clear();
+    await _quick('OTHER_ACTION', content);
   }
 
   Future<void> _close() async {
@@ -457,12 +465,7 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
-                    runSpacing: 8,
                     children: [
-                      ActionChip(
-                        label: const Text('Đã tới nơi'),
-                        onPressed: _busy ? null : () => _quick('OTHER_ACTION', 'Đã tới nơi'),
-                      ),
                       ActionChip(
                         label: const Text('Đã sơ cứu'),
                         onPressed: _busy ? null : () => _quick('FIRST_AID', 'Đã sơ cứu tại chỗ'),
@@ -471,7 +474,27 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                         label: const Text('Đã báo bác sĩ'),
                         onPressed: _busy ? null : () => _quick('CALL_SUPPORT', 'Đã báo bác sĩ'),
                       ),
-                      ActionChip(label: const Text('Ghi chú…'), onPressed: _busy ? null : _note),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  // Ô ghi diễn biến hiện sẵn, không phải bấm thêm nút Ghi chú
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _noteCtl,
+                          minLines: 1,
+                          maxLines: 3,
+                          maxLength: 2000,
+                          decoration: const InputDecoration(hintText: 'Ghi diễn biến…', counterText: ''),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 56,
+                        child: FilledButton(onPressed: _busy ? null : _sendNote, child: const Text('Gửi')),
+                      ),
                     ],
                   ),
                 ],
@@ -526,7 +549,7 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
         ],
         Row(
           children: [
-            if (critical) Expanded(child: _secondary('Thẻ khẩn cấp', _openCard)),
+            if (critical) Expanded(child: _secondary('Thông tin cấp cứu', _openCard)),
             if (critical && open && c.contains('close')) const SizedBox(width: 8),
             if (open && c.contains('close')) Expanded(child: _secondary('Đóng sự cố', _close)),
           ],
@@ -599,7 +622,7 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
       final card = await widget.api.get('/incidents/${widget.incidentId}/emergency-card');
       if (mounted) setState(() => _card = card);
     } on ApiUnreachable {
-      if (mounted) setState(() => _error = 'Mất kết nối, chưa mở được thẻ khẩn cấp.');
+      if (mounted) setState(() => _error = 'Mất kết nối, chưa mở được thông tin cấp cứu.');
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }
@@ -658,7 +681,7 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
       shrinkWrap: true,
       padding: const EdgeInsets.all(16),
       children: [
-        Text('Thẻ khẩn cấp', style: text.titleLarge),
+        Text('Thông tin cấp cứu', style: text.titleLarge),
         Text('${id['fullName'] ?? ''}${id['roomBed'] != null ? ' · ${id['roomBed']}' : ''}', style: text.titleMedium),
         const SizedBox(height: 8),
         row(

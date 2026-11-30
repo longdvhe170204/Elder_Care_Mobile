@@ -317,101 +317,48 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     builder: (_) => _ResidentSearch(residents: widget.residents),
   );
 
-  Future<void> _close() async {
-    final resolution = await askText(
-      context,
-      title: 'Đóng cảnh báo',
-      label: 'Kết quả xử lý',
-      action: 'Đóng cảnh báo',
-      maxLength: 200,
-    );
-    if (resolution == null || !mounted) return;
-    if (await _post('/alerts/${widget.alertId}/close', {'resolution': resolution}, 'close') && mounted) {
-      Navigator.of(context).pop('Đã đóng cảnh báo.');
-    }
-  }
-
-  /// Cụ bấm nhầm, nhân viên tới thấy bình thường: đóng ngay, Bác sĩ trực được báo (không cần duyệt).
-  Future<void> _closeFalseAlarm() async {
-    final resolution = await askText(
-      context,
-      title: 'Báo nhầm, cụ bình thường',
-      label: 'Lý do (ví dụ: đã tới, cụ ổn)',
-      action: 'Đóng là báo nhầm',
-      // Kết quả lưu kèm tiền tố "Báo nhầm: " (10 ký tự) trong giới hạn 200
-      maxLength: 190,
-    );
-    if (resolution == null || !mounted) return;
-    if (await _post('/alerts/${widget.alertId}/close', {'resolution': resolution, 'falseAlarm': true}, 'close') &&
-        mounted) {
-      Navigator.of(context).pop('Đã đóng là báo nhầm. Bác sĩ trực được báo.');
-    }
-  }
-
   /// Đã có người tiếp nhận (không còn Mới, Leo thang).
   bool _received(Map<String, dynamic> a) => a['status'] != 'NEW' && a['status'] != 'ESCALATED';
 
-  bool get _canFinish =>
-      _commands.any(['close', 'close-false-alarm', 'activate-emergency', 'convert-to-incident'].contains);
-
-  /// Đã tới nơi: ghi mốc rồi tự chuyển sang Đang xử lý, khỏi bấm thêm "Bắt đầu xử lý".
-  Future<void> _arrive() async {
-    if (!await _post('/alerts/${widget.alertId}/mark-arrived', {}, 'mark-arrived')) return;
-    await _load();
-    if (!mounted) return;
-    if (_commands.contains('start-handling')) {
-      await _post('/alerts/${widget.alertId}/start-handling', {}, 'start-handling');
-    }
-    if (!mounted) return;
-    setState(() => _done = 'Đã ghi tới nơi.');
-    await _load();
-  }
-
-  /// Xử lý xong: một bảng ba lựa chọn thay cho ba nút rời (báo nhầm, đóng, tạo sự cố).
-  Future<void> _finish() async {
-    final c = _commands;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      builder: (sheet) => Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Xử lý xong', style: Theme.of(sheet).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            if (c.contains('close-false-alarm'))
-              _choice(sheet, 'Cụ bình thường, báo nhầm', 'false-alarm', LucideIcons.shieldCheck),
-            if (c.contains('close')) _choice(sheet, 'Đã xử lý, đóng kèm kết quả', 'close', LucideIcons.circleCheck),
-            if (c.contains('activate-emergency'))
-              _choice(sheet, 'Cần cấp cứu, tạo sự cố khẩn cấp', 'activate-emergency', LucideIcons.siren),
-            if (c.contains('convert-to-incident'))
-              _choice(sheet, 'Chuyển thành sự cố', 'convert-to-incident', LucideIcons.fileWarning),
-          ],
-        ),
-      ),
-    );
-    if (choice == null || !mounted) return;
-    switch (choice) {
-      case 'false-alarm':
-        await _closeFalseAlarm();
-      case 'close':
-        await _close();
-      default:
-        await _toIncident(choice);
-    }
-  }
-
-  Widget _choice(BuildContext sheet, String label, String value, IconData icon) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)),
-      onPressed: () => Navigator.of(sheet).pop(value),
-      icon: Icon(icon),
-      label: Text(label),
-    ),
+  bool get _canAssess => _commands.any(
+    ['close', 'close-false-alarm', 'start-handling', 'activate-emergency', 'convert-to-incident'].contains,
   );
+
+  /// Máy chủ chỉ cho đóng khi Đang xử lý: đã nhận mà chưa bắt đầu thì tự bắt đầu xử lý trước, khỏi bấm thêm.
+  Future<bool> _ensureHandling() async {
+    if (!_commands.contains('start-handling')) return true;
+    if (!await _post('/alerts/${widget.alertId}/start-handling', {}, 'start-handling')) return false;
+    await _load();
+    return true;
+  }
+
+  /// "Cụ ổn, đóng cảnh báo": một hộp nhập lý do, có ô tích "Cụ bấm nhầm" (SOS); tích thì lý do không bắt buộc.
+  Future<void> _assessOk() async {
+    final result = await showModalBottomSheet<({String text, bool mistaken})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _CloseWellSheet(allowMistaken: _a?['type'] == 'RESIDENT_HELP_REQUEST'),
+    );
+    if (result == null || !mounted) return;
+    if (!await _ensureHandling()) return;
+    final body = <String, dynamic>{
+      'resolution': result.mistaken && result.text.isEmpty ? 'Cụ bấm nhầm' : result.text,
+      if (result.mistaken) 'falseAlarm': true,
+    };
+    if (await _post('/alerts/${widget.alertId}/close', body, 'close') && mounted) {
+      Navigator.of(context).pop(result.mistaken ? 'Đã đóng là báo nhầm. Bác sĩ trực được báo.' : 'Đã đóng cảnh báo.');
+    }
+  }
+
+  /// "Cụ cần xử lý y tế, tạo sự cố": chọn loại sự cố; SOS mức Khẩn cấp thì thành sự cố Khẩn cấp.
+  Future<void> _assessMedical() async {
+    if (!_commands.contains('activate-emergency') && !_commands.contains('convert-to-incident')) {
+      if (!await _ensureHandling()) return;
+    }
+    if (!mounted) return;
+    await _toIncident(_commands.contains('activate-emergency') ? 'activate-emergency' : 'convert-to-incident');
+  }
 
   Future<void> _followUp() async {
     final content = await askText(context, title: 'Ghi theo dõi', label: 'Kết quả theo dõi');
@@ -610,11 +557,18 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
         ],
         Text(
           [
-            alertStatusNames[a['status']] ?? '${a['status']}',
+            switch (a['status']) {
+              'NEW' || 'ESCALATED' => 'Chờ tiếp nhận',
+              'RECEIVED' => '${a['assignee'] ?? 'Nhân viên'} đã nhận',
+              'IN_PROGRESS' => 'Đang xử lý',
+              _ => alertStatusNames[a['status']] ?? '${a['status']}',
+            },
             if (a['arrivedAt'] != null) 'đã tới lúc ${hhmm(a['arrivedAt'] as String?)}',
             if (helpers.isNotEmpty)
               'đang đến: ${helpers.join(', ')}'
-            else if (a['assignee'] != null)
+            else if (a['assignee'] != null && (a['status'] == 'NEW' || a['status'] == 'ESCALATED'))
+              'điều dưỡng của cụ: ${a['assignee']}'
+            else if (a['assignee'] != null && a['status'] == 'IN_PROGRESS')
               'phụ trách: ${a['assignee']}',
           ].join(' · '),
           style: text.bodyLarge,
@@ -628,15 +582,29 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
               child: Text(_done!, style: text.titleSmall),
             ),
           ),
-        // Mỗi lúc chỉ một nút chính theo thứ tự việc thật: nhận việc → tới nơi (tự bắt đầu xử lý) → xử lý xong
+        // Chưa nhận: một nút Tiếp nhận. Đã nhận: hỏi thẳng tình trạng của cụ, hai nút, không có nút trung gian.
         if (c.contains('receive'))
           _primary('Tiếp nhận', () => _command('receive', 'Đã tiếp nhận.'))
-        else if (c.contains('mark-arrived') && a['arrivedAt'] == null)
-          _primary('Đã tới nơi', _arrive)
-        else if (c.contains('start-handling'))
-          _primary('Bắt đầu xử lý', () => _command('start-handling', 'Đã bắt đầu xử lý.'))
-        else if (_canFinish)
-          _primary('Xử lý xong', _finish),
+        else if (_received(a) && _canAssess) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('Tình trạng của cụ?', style: text.titleMedium),
+          ),
+          _assessButton(
+            'Cụ ổn, đóng cảnh báo',
+            'Bấm nhầm hoặc đã hỗ trợ xong',
+            LucideIcons.circleCheck,
+            _assessOk,
+            filled: false,
+          ),
+          _assessButton(
+            'Cụ cần xử lý y tế, tạo sự cố',
+            'Chọn loại sự cố, cấp cứu nếu nặng',
+            LucideIcons.siren,
+            _assessMedical,
+            filled: true,
+          ),
+        ],
         if (c.contains('call-115')) ...[
           SizedBox(
             height: 56,
@@ -712,6 +680,12 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
               ),
             ),
           ),
+        if (c.contains('mark-arrived') && a['arrivedAt'] == null && _received(a))
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _busy ? null : () => _command('mark-arrived', 'Đã ghi tới nơi.'),
+            child: const Text('Ghi mốc đã tới nơi'),
+          ),
         // Ghi theo dõi chỉ sau khi đã tiếp nhận, dạng chữ nhỏ ở cuối
         if (c.contains('follow-up') && _received(a))
           TextButton(
@@ -729,6 +703,37 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _assessButton(String label, String hint, IconData icon, VoidCallback onPressed, {required bool filled}) {
+    final scheme = Theme.of(context).colorScheme;
+    final child = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon),
+            const SizedBox(width: 8),
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
+        ),
+        Text(hint, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        height: 72,
+        child: filled
+            ? FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
+                onPressed: _busy ? null : onPressed,
+                child: child,
+              )
+            : OutlinedButton(onPressed: _busy ? null : onPressed, child: child),
+      ),
     );
   }
 
@@ -797,6 +802,77 @@ class _ResidentSearchState extends State<_ResidentSearch> {
             subtitle: Text(r.place),
             onTap: () => Navigator.of(context).pop(r),
           ),
+      ],
+    ),
+  );
+}
+
+/// Hộp "Đóng cảnh báo, cụ ổn": lý do và ô tích "Cụ bấm nhầm" (chỉ SOS). Tích bấm nhầm thì lý do không bắt buộc.
+class _CloseWellSheet extends StatefulWidget {
+  const _CloseWellSheet({required this.allowMistaken});
+
+  final bool allowMistaken;
+
+  @override
+  State<_CloseWellSheet> createState() => _CloseWellSheetState();
+}
+
+class _CloseWellSheetState extends State<_CloseWellSheet> {
+  final _text = TextEditingController();
+  bool _mistaken = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _text.text.trim();
+    if (!_mistaken && value.isEmpty) {
+      setState(() => _error = 'Nhập lý do');
+      return;
+    }
+    Navigator.of(context).pop((text: value, mistaken: _mistaken));
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Đóng cảnh báo, cụ ổn', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _text,
+          maxLength: 190,
+          minLines: 1,
+          maxLines: 3,
+          decoration: InputDecoration(
+            labelText: _mistaken ? 'Lý do (không bắt buộc)' : 'Lý do (ví dụ: đã tới, cụ ổn)',
+            errorText: _error,
+          ),
+          onChanged: (_) => setState(() => _error = null),
+        ),
+        if (widget.allowMistaken)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _mistaken,
+            onChanged: (v) => setState(() {
+              _mistaken = v ?? false;
+              _error = null;
+            }),
+            title: const Text('Cụ bấm nhầm'),
+          ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 56,
+          child: FilledButton(onPressed: _submit, child: const Text('Đóng cảnh báo')),
+        ),
       ],
     ),
   );

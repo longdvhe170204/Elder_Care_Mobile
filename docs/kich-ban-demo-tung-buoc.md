@@ -21,14 +21,14 @@
 | # | Tab | Bấm | Sẽ thấy | Lời nói |
 |---|---|---|---|---|
 | 1 | Cụ A | Nút đỏ **SOS** góc phải trên | Màn đỏ, nút trắng to "GỌI NGƯỜI GIÚP", "Bấm nhầm, quay lại" nhỏ ở dưới | "Nút SOS nhỏ, đặt xa ngón cái để tránh bấm nhầm. Mở màn đỏ nhưng **chưa gửi gì**." |
-| 2 | Cụ A | Chạm nút trắng | "Đã gửi. Nhân viên đang được báo.", nút "Bấm nhầm? Hủy" (5 giây), rồi câu hỏi "Bạn đang ở đâu?" | "SOS gửi **ngay**, không chờ vị trí; cụ không nói được vẫn gọi được người." |
+| 2 | Cụ A | Chạm nút trắng | "Đã gửi. Nhân viên đang được báo.", nút "Hủy, tôi bấm nhầm" (5 giây), rồi câu hỏi "Bạn đang ở đâu?" | "SOS gửi **ngay**, không chờ vị trí; cụ không nói được vẫn gọi được người." |
 | 3 | Cụ A | Chạm **một** trong 6 ô (Phòng tôi, Nhà vệ sinh, Hành lang…); bỏ qua cũng được | Nơi đã chọn hiện kèm nút "Chọn lại nơi" | "Tầng tự lấy theo tầng giường, chỉ một chạm. Cụ ở tầng khác thì bấm 'Tôi ở tầng khác'." |
-| 4 | Điều dưỡng | Chờ tối đa 10 giây: hộp **KHẨN CẤP** → **Xem ngay** | Màn cảnh báo: Vũ Văn Hải, Phòng 301 · Tầng 3, một dòng "Cụ đang ở: …", thẻ vị trí GPS (chưa có thì ghi "Chưa có vị trí GPS từ máy cụ") | "Điều dưỡng phụ trách, người phụ trách ca, trưởng tầng, bác sĩ trực và nhân viên chăm sóc tầng giường được báo **cùng lúc**." |
+| 4 | Điều dưỡng | Chờ tối đa 10 giây: hộp **KHẨN CẤP** → **Xem ngay** | Màn cảnh báo (nhãn "Chờ tiếp nhận"): Vũ Văn Hải, Phòng 301 · Tầng 3, một dòng "Cụ đang ở: …", thẻ vị trí GPS (chưa có thì ghi "Chưa có vị trí GPS từ máy cụ") | "Điều dưỡng phụ trách, người phụ trách ca, trưởng tầng, bác sĩ trực và nhân viên chăm sóc tầng giường được báo **cùng lúc**." |
 | 5 | Điều dưỡng | Ở thẻ GPS bấm **Chỉ đường** | Bản đồ trong app, điểm đánh dấu và vòng sai số | "Bản đồ ngay trong app, không nhảy sang ứng dụng khác." |
 | 6 | Điều dưỡng | **Chỉ đường từ chỗ tôi** | Đường đi, "Cách bạn … km, đi ô tô khoảng … phút". Có nút "Mở Google Maps" | "Vẽ đường và thời gian ước tính; ai cần dẫn đường giọng nói thì mở Google Maps." Bấm mũi tên quay lại |
-| 7 | Điều dưỡng | **Tiếp nhận** | Cụ A thấy "Lý Thị Mai đang đến." | "Cụ biết có người đang tới." |
-| 8 | Điều dưỡng | **Đã tới nơi** | Cụ A thấy "đã tới"; cảnh báo tự chuyển "Đang xử lý", hiện nút **Xử lý xong** | "Mốc tới nơi do hệ thống ghi. Một nút, không phải bấm thêm 'Bắt đầu xử lý'." |
-| 9 | Điều dưỡng | **Xử lý xong** → **Cần cấp cứu, tạo sự cố khẩn cấp**, chọn loại (ví dụ "Khó thở, mất ý thức") | Mở sự cố Khẩn cấp, có thẻ thông tin khẩn cấp, "Gọi cấp cứu 115" | "Chuyển cảnh báo thành sự cố; thẻ khẩn cấp có dị ứng, thuốc, nguyện vọng, người liên hệ." |
+| 7 | Điều dưỡng | **Tiếp nhận** | Nhãn đổi từ "Chờ tiếp nhận" sang "Lý Thị Mai đã nhận"; cụ A thấy "Lý Thị Mai đang đến."; hiện câu **"Tình trạng của cụ?"** với hai nút | "Cụ biết có người đang tới." |
+| 8 | Điều dưỡng | (tùy chọn) chữ nhỏ **Ghi mốc đã tới nơi** | Cụ A thấy "đã tới" | "Mốc tới nơi để đo thời gian phản ứng; không bắt buộc, ca nhanh bỏ qua được." |
+| 9 | Điều dưỡng | **Cụ cần xử lý y tế, tạo sự cố**, chọn loại (ví dụ "Khó thở, mất ý thức") | Mở sự cố Khẩn cấp, có khối **Thông tin cấp cứu**, ô **Ghi diễn biến** hiện sẵn, "Gọi cấp cứu 115" | "Chuyển cảnh báo thành sự cố; thẻ khẩn cấp có dị ứng, thuốc, nguyện vọng, người liên hệ." |
 | 10 | Điều dưỡng | **Chuyển viện**, điền *Chuyển đến*, *Người đi cùng*, chọn *Nhân viên bàn giao*, **Xác nhận** | "Đã chuyển viện", phiếu tóm tắt, nút **Gọi người nhà** | "Ca cấp cứu chuyển ngay; có phiếu tóm tắt PDF, báo quản lý ký bổ sung và báo người nhà." |
 | 11 | Bác sĩ (web) | Menu **Cảnh báo, sự cố** → mở sự cố vừa tạo → **Đóng sự cố**, nhập kết quả, xác nhận | Sự cố "Đã đóng" | "Ca Khẩn cấp do **bác sĩ chốt**. Không có bác sĩ trực thì điều dưỡng đóng để không tồn đọng." |
 
@@ -38,13 +38,13 @@
 
 | # | Tình huống | Cách làm | Sẽ thấy | Trả lời hội đồng |
 |---|---|---|---|---|
-| N1 | Cụ bấm nhầm | Cụ A: **SOS** → **Bấm nhầm, quay lại** (trước khi gửi); hoặc sau khi gửi, trong 5 giây bấm **Bấm nhầm? Hủy** | Không có cảnh báo; hủy sau khi gửi thì nhân viên nhận tin "Cụ hủy SOS, không cần tới" và cảnh báo đóng | "Gửi ngay để không chậm; bấm nhầm thì rút lại được trong vài giây, nếu chưa ai nhận." |
+| N1 | Cụ bấm nhầm | Cụ A: **SOS** → **Bấm nhầm, quay lại** (trước khi gửi); hoặc sau khi gửi, trong 5 giây bấm **Hủy, tôi bấm nhầm** | Không có cảnh báo; hủy sau khi gửi thì nhân viên nhận tin "Cụ hủy SOS, không cần tới" và cảnh báo đóng | "Gửi ngay để không chậm; bấm nhầm thì rút lại được trong vài giây, nếu chưa ai nhận." |
 | N2 | Cụ chọn sai nơi | Cụ A: sau khi gửi, chọn một nơi rồi **Chọn lại nơi** | Nơi mới thay nơi cũ (tối đa 5 lần; nhân viên tới rồi thì khóa) | "Dòng cũ giữ để truy vết, dòng mới nhất là nơi hiện hành." |
 | N3 | Cụ báo đang ở tầng khác tầng giường | Cụ A: **Tôi ở tầng khác** → chọn tầng → chọn chỗ | Dòng "Cụ đang ở: … · Tầng khác"; tầng đó được báo thêm; điều dưỡng vẫn chịu trách nhiệm | "Người ở gần tới giúp, người phụ trách không mất quyền kiểm soát." |
 | N4 | Cụ bấm lại khi chưa ai nhận | Cụ A: gửi lại SOS | Báo lại cho nhóm nhận (khóa theo phút, không gửi lặp) | "SOS là Khẩn cấp nên **không leo thang từng cấp**, báo đồng thời; bấm lại thì báo lại." |
 | N5 | Chờ quá 3 phút chưa ai nhận | Cụ A: gửi SOS, **không** tiếp nhận, chờ 3 phút | Hiện "Chưa có ai tới?" và nút **Gọi viện** | "Cụ có đường gọi trực tiếp, hệ thống vẫn tự báo lại." |
-| N6 | Cụ vẫn bình thường (báo nhầm) | Điều dưỡng: **Đã tới nơi** → **Xử lý xong** → **Cụ bình thường, báo nhầm** → nhập lý do → Lưu | "Đã đóng là báo nhầm. Bác sĩ trực được báo." Bác sĩ có tin mức Nhẹ | "Không cần bác sĩ duyệt; bắt buộc ghi lý do; bác sĩ trực được báo để nắm." |
-| N7 | Nhập sai khi đóng | Điều dưỡng: **Xử lý xong** → **Đã xử lý, đóng kèm kết quả** để trống; hoặc nhập quá 200 ký tự (báo nhầm: 190) | Báo lỗi, không đóng | "Kiểm tra cả ở app lẫn máy chủ." |
+| N6 | Cụ vẫn bình thường (báo nhầm) | Điều dưỡng: **Cụ ổn, đóng cảnh báo** → tích **Cụ bấm nhầm** (lý do không bắt buộc) → **Đóng cảnh báo** | "Đã đóng là báo nhầm. Bác sĩ trực được báo." Bác sĩ có tin mức Nhẹ | "Không cần bác sĩ duyệt; bắt buộc ghi lý do; bác sĩ trực được báo để nắm." |
+| N7 | Nhập sai khi đóng | Điều dưỡng: **Cụ ổn, đóng cảnh báo** để trống lý do và không tích bấm nhầm; hoặc nhập quá 200 ký tự (báo nhầm: 190) | Báo lỗi, không đóng | "Kiểm tra cả ở app lẫn máy chủ." |
 | N8 | Form chuyển viện bỏ trống | Điều dưỡng (ở bước 11): bấm **Xác nhận** khi chưa điền | Lỗi đỏ ngay dưới từng ô; *Nhân viên bàn giao* bắt buộc | "Người bàn giao phải có để truy trách nhiệm." |
 | N9 | **Cụ ngoài viện bấm SOS** (cụ B đang Tạm vắng) | Cụ B: **SOS** → nút trắng | "Chưa gửi được"; nút to nhất **Gọi người nhà: Lê Văn Cường**, rồi 115, rồi "Gọi viện" | "Ở nhà hoặc nằm bệnh viện thì nhân viên không tới được; người nhà mới đi được." |
 | N10 | Người nhà nhận tin kèm vị trí | Người nhà: tab **Thông báo** → mở "Cảnh báo Khẩn cấp" → **Xem vị trí lúc bấm SOS** | Bản đồ nơi cụ B bấm, vòng sai số, **Chỉ đường từ chỗ tôi**, "Mở Google Maps" | "Vị trí gửi **một lần** lúc bấm, không theo dõi liên tục. Chỉ người liên hệ chính xem được." |

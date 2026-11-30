@@ -146,7 +146,7 @@ void main() {
     });
     await pumpScreen(tester, backend);
     await openDetail(tester);
-    await tester.tap(find.text('Thẻ khẩn cấp'));
+    await tester.tap(find.text('Thông tin cấp cứu'));
     await tester.pumpAndSettle();
     expect(find.text('Penicillin'), findsOneWidget);
     expect(find.text('Chưa có nguyện vọng'), findsOneWidget);
@@ -160,9 +160,9 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
     backend.down = true;
-    await tester.tap(find.text('Thẻ khẩn cấp'));
+    await tester.tap(find.text('Thông tin cấp cứu'));
     await tester.pumpAndSettle();
-    expect(find.text('Mất kết nối, chưa mở được thẻ khẩn cấp.'), findsOneWidget);
+    expect(find.text('Mất kết nối, chưa mở được thông tin cấp cứu.'), findsOneWidget);
   });
 
   testWidgets('BR_M05_14_daChuyenVien_baoCuVeKhongCanMoLai', (tester) async {

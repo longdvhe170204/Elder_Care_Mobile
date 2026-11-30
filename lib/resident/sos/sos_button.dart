@@ -850,7 +850,7 @@ class _StatusScreenState extends State<_StatusScreen> {
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)),
                   onPressed: _cancel,
                   icon: const Icon(LucideIcons.undo2),
-                  label: const Text('Bấm nhầm? Hủy'),
+                  label: const Text('Hủy, tôi bấm nhầm'),
                 ),
               ),
             if (_cancelProblem != null)

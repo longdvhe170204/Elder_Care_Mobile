@@ -179,7 +179,7 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Đã tới nơi'));
+    await tester.tap(find.text('Ghi mốc đã tới nơi'));
     await tester.pumpAndSettle();
     expect(backend.calls('POST', '/alerts/5/mark-arrived'), hasLength(1));
 
@@ -229,9 +229,7 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Xử lý xong'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Chuyển thành sự cố'));
+    await tester.tap(find.text('Cụ cần xử lý y tế, tạo sự cố'));
     await tester.pumpAndSettle();
     expect(find.text('Chuyện gì đã xảy ra?'), findsOneWidget);
     await tester.tap(find.text('Ngã'));
@@ -267,12 +265,13 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Xử lý xong'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Đã xử lý, đóng kèm kết quả'));
+    await tester.tap(find.text('Cụ ổn, đóng cảnh báo'));
     await tester.pumpAndSettle();
     final confirm = find.widgetWithText(FilledButton, 'Đóng cảnh báo');
-    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(find.text('Nhập lý do'), findsOneWidget, reason: 'chưa tích bấm nhầm thì phải có lý do');
+    expect(backend.calls('POST', '/alerts/5/close'), isEmpty);
 
     await tester.enterText(find.byType(TextField), 'Cụ ổn, đã đỡ về phòng');
     await tester.pump();
@@ -282,69 +281,60 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('BR_47_daToiNoi_tuChuyenDangXuLy_khongCanBamThem', (tester) async {
+  testWidgets('BR_47_daNhan_haiNutTinhTrangCuKhongCoXuLyXong', (tester) async {
     backend.on('GET', '/alerts', 200, [sos('RECEIVED', [])]);
-    backend.on('GET', '/alerts/5', 200, sos('RECEIVED', ['mark-arrived', 'start-handling', 'call-115']));
-    backend.on('POST', '/alerts/5/mark-arrived', 200);
-    backend.on('POST', '/alerts/5/start-handling', 200);
-    await pumpScreen(tester, backend);
-    await openDetail(tester);
-
-    expect(find.text('Bắt đầu xử lý'), findsNothing, reason: 'không còn nút Bắt đầu xử lý riêng khi chưa tới nơi');
-    await tester.tap(find.text('Đã tới nơi'));
-    await tester.pumpAndSettle();
-
-    expect(backend.calls('POST', '/alerts/5/mark-arrived'), hasLength(1));
-    expect(backend.calls('POST', '/alerts/5/start-handling'), hasLength(1), reason: 'tự chuyển Đang xử lý');
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('BR_47_xuLyXong_motBangBaLuaChon_baoNham', (tester) async {
-    backend.on('GET', '/alerts', 200, [sos('IN_PROGRESS', [])]);
     backend.on(
       'GET',
       '/alerts/5',
       200,
-      sos('IN_PROGRESS', ['close', 'close-false-alarm', 'activate-emergency', 'follow-up']),
+      sos('RECEIVED', ['mark-arrived', 'start-handling', 'activate-emergency', 'call-115']),
     );
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.text('Tình trạng của cụ?'), findsOneWidget);
+    expect(find.text('Cụ ổn, đóng cảnh báo'), findsOneWidget);
+    expect(find.text('Cụ cần xử lý y tế, tạo sự cố'), findsOneWidget);
+    expect(find.text('Xử lý xong'), findsNothing);
+    expect(find.text('Bắt đầu xử lý'), findsNothing);
+    expect(find.text('Đã tới nơi'), findsNothing, reason: 'mốc tới nơi chỉ còn là chữ nhỏ tùy chọn');
+    expect(find.text('Ghi mốc đã tới nơi'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BR_47_cuOn_tichBamNham_khongCanLyDo_tuBatDauXuLyRoiDong', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('RECEIVED', [])]);
+    backend.on('GET', '/alerts/5', 200, sos('RECEIVED', ['start-handling', 'activate-emergency']));
+    backend.on('POST', '/alerts/5/start-handling', 200);
     backend.on('POST', '/alerts/5/close', 200);
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    // Ba nút rời không còn ở màn, chỉ có một nút chính
-    expect(find.text('Kích hoạt khẩn cấp'), findsNothing);
-    expect(find.text('Đóng cảnh báo'), findsNothing);
-    expect(find.text('Báo nhầm, cụ bình thường'), findsNothing);
-    await tester.tap(find.text('Xử lý xong'));
+    await tester.tap(find.text('Cụ ổn, đóng cảnh báo'));
     await tester.pumpAndSettle();
-    expect(find.text('Cụ bình thường, báo nhầm'), findsOneWidget);
-    expect(find.text('Đã xử lý, đóng kèm kết quả'), findsOneWidget);
-    expect(find.text('Cần cấp cứu, tạo sự cố khẩn cấp'), findsOneWidget);
-
-    await tester.tap(find.text('Cụ bình thường, báo nhầm'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Đã tới, cụ ổn');
+    await tester.tap(find.text('Cụ bấm nhầm'));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Đóng là báo nhầm'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Đóng cảnh báo'));
     await tester.pumpAndSettle();
+
+    expect(backend.calls('POST', '/alerts/5/start-handling'), hasLength(1), reason: 'tự bắt đầu xử lý trước khi đóng');
     expect(jsonDecode(backend.calls('POST', '/alerts/5/close').single.body), {
-      'resolution': 'Đã tới, cụ ổn',
+      'resolution': 'Cụ bấm nhầm',
       'falseAlarm': true,
     });
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('BR_47_xuLyXong_chiHienLuaChonDuocPhep', (tester) async {
-    backend.on('GET', '/alerts', 200, [sos('IN_PROGRESS', [])]);
-    backend.on('GET', '/alerts/5', 200, sos('IN_PROGRESS', ['close']));
+  testWidgets('BR_47_chuaNhan_chiCoNutTiepNhan', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('NEW', [])]);
+    backend.on('GET', '/alerts/5', 200, sos('NEW', ['receive', 'activate-emergency', 'call-115']));
     await pumpScreen(tester, backend);
     await openDetail(tester);
-    await tester.tap(find.text('Xử lý xong'));
-    await tester.pumpAndSettle();
 
-    expect(find.text('Đã xử lý, đóng kèm kết quả'), findsOneWidget);
-    expect(find.text('Cụ bình thường, báo nhầm'), findsNothing);
-    expect(find.text('Cần cấp cứu, tạo sự cố khẩn cấp'), findsNothing);
+    expect(find.text('Tiếp nhận'), findsOneWidget);
+    expect(find.text('Cụ ổn, đóng cảnh báo'), findsNothing);
+    expect(find.text('Cụ cần xử lý y tế, tạo sự cố'), findsNothing);
+    expect(find.text('Chờ tiếp nhận'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
   });
 
