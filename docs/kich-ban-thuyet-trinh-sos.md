@@ -100,7 +100,7 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 - **Hệ thống làm:** không tạo cảnh báo (nhân viên không tới được). Người liên hệ chính nhận thông báo khẩn kèm nút **"Xem vị trí lúc bấm SOS"**: bản đồ trong app, vòng sai số, "Chỉ đường từ chỗ tôi". Bác sĩ trực và trưởng tầng chỉ nhận tin mức Nhẹ để biết.
 - **Vị trí:** gửi **một lần lúc bấm**, không theo dõi liên tục; không có quyền hoặc không bắt được GPS thì thông báo vẫn đi, chỉ thiếu bản đồ.
 - **Người nhà chưa có tài khoản:** không nhận được thông báo, nhưng cụ vẫn bấm gọi được người đại diện từ máy của mình.
-- **Chờ lâu khi cụ ở viện:** sau 3 phút chưa ai tiếp nhận, màn "Đã gửi" hiện thêm "Chưa có ai tới? Gọi viện".
+- **Chờ lâu khi cụ ở viện:** không thêm nút gọi viện (nhân viên tới được); cụ bấm lại thì hệ thống báo lại.
 - **Lưu ý khi nói:** phần gửi vị trí cho người nhà **trái Q-373** ("người thân không thấy vị trí"), đã ghi đề xuất ở `specs/007-health-alert-incident/de-xuat-sos-ngoai-vien.md`, chờ chủ dự án duyệt.
 
 ### 4.2c Bản đồ trong app

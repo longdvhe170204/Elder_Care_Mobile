@@ -439,7 +439,7 @@ void main() {
     expect(find.text('Gọi viện: 02838000009'), findsOneWidget);
   });
 
-  testWidgets('BR_47_sentOver3MinutesNoOneReceived_showsCallFacilityButton', (tester) async {
+  testWidgets('BR_47_inFacility_sentScreen_hasNoCallFacilityButton_evenAfterLongWait', (tester) async {
     final old = DateTime.now().subtract(const Duration(minutes: 10)).toUtc().toIso8601String();
     backend
       ..on('POST', '/sos', 201, {...status('SENT'), 'sentAt': old})
@@ -448,33 +448,9 @@ void main() {
     await press(tester);
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Chưa có ai tới?'), findsOneWidget);
-    expect(find.text('Gọi viện: 02838000001'), findsOneWidget);
-  });
-
-  testWidgets('BR_47_sentJustNow_noCallFacilityButton', (tester) async {
-    final recent = DateTime.now().toUtc().toIso8601String();
-    backend
-      ..on('POST', '/sos', 201, {...status('SENT'), 'sentAt': recent})
-      ..on('GET', '/sos/current', 200, {...status('SENT'), 'sentAt': recent});
-    await pumpButton(tester);
-    await press(tester);
-    await tester.pump(const Duration(milliseconds: 100));
-
+    // Cụ đang ở viện: nhân viên tới được, không thêm nút gọi viện
     expect(find.text('Chưa có ai tới?'), findsNothing);
-  });
-
-  testWidgets('BR_47_sentOver3Minutes_butReceived_noCallFacilityButton', (tester) async {
-    final old = DateTime.now().subtract(const Duration(minutes: 10)).toUtc().toIso8601String();
-    backend
-      ..on('POST', '/sos', 201, {...status('RECEIVED', receiver: 'Lý Thị Mai'), 'sentAt': old})
-      ..on('GET', '/sos/current', 200, {...status('RECEIVED', receiver: 'Lý Thị Mai'), 'sentAt': old});
-    await pumpButton(tester);
-    await press(tester);
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.text('Lý Thị Mai đang đến.'), findsOneWidget);
-    expect(find.text('Chưa có ai tới?'), findsNothing);
+    expect(find.textContaining('Gọi viện'), findsNothing);
   });
 
   testWidgets('K9_offlineShowsSavedNumberAnd115_noQueue', (tester) async {

@@ -21,7 +21,7 @@
 | A3 | Máy nhân viên (đang mở app) | Trong khoảng 10 giây hiện hộp "KHẨN CẤP"; chạm "Xem ngay" mở đúng cảnh báo | |
 | A4 | Máy nhân viên: xem thẻ vị trí GPS, chạm "Chỉ đường" | Bản đồ trong app hiện điểm của cụ; **nền bản đồ tải được trên mạng di động** | |
 | A5 | Máy nhân viên: "Chỉ đường từ chỗ tôi" (cho phép vị trí) | Vẽ đường đi, hiện km và phút; "Mở Google Maps" mở được ứng dụng bản đồ | |
-| A6 | Máy cụ: chờ quá 3 phút mà nhân viên chưa tiếp nhận | Hiện "Chưa có ai tới? Gọi viện: số"; chạm mở màn quay số với đúng số viện | |
+| A6 | Máy cụ: chờ quá 3 phút mà nhân viên chưa tiếp nhận | Màn vẫn "Đã gửi", **không** có nút gọi viện (cụ đang ở viện); bấm SOS lại thì nhân viên được báo lại | |
 | A7 | Máy nhân viên: Tiếp nhận, Đã tới nơi | Máy cụ hiện "[tên] đang đến", rồi "đã tới" | |
 | A8 | Cụ bình thường: nhân viên chạm "Báo nhầm, cụ bình thường" | Đóng ngay; bác sĩ trực nhận tin mức Nhẹ; máy cụ không báo lỗi | |
 

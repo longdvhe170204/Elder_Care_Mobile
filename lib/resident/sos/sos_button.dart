@@ -858,12 +858,6 @@ class _StatusScreenState extends State<_StatusScreen> {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Text(_cancelProblem!, style: text.bodyLarge, textAlign: TextAlign.center),
               ),
-            if (_waitedLong && _facilityPhone != null) ...[
-              Text('Chưa có ai tới?', style: text.titleMedium, textAlign: TextAlign.center),
-              const SizedBox(height: 8),
-              OutlinedButton(onPressed: () => _call(_facilityPhone!), child: Text('Gọi viện: $_facilityPhone')),
-              const SizedBox(height: 24),
-            ],
             if (_chosenPlace != null)
               ..._doneStep(text, colors)
             else if (!_spotsFailed && _spots == null) ...[
@@ -898,15 +892,6 @@ class _StatusScreenState extends State<_StatusScreen> {
       ),
     );
   }
-
-  /// Đã gửi hơn 3 phút mà chưa có ai nhận: hiện thêm nút gọi viện để cụ yên tâm (hệ thống vẫn tự báo lại và leo thang).
-  bool get _waitedLong {
-    if (_status['status'] != 'SENT') return false;
-    final sentAt = DateTime.tryParse('${_status['sentAt']}');
-    return sentAt != null && DateTime.now().difference(sentAt) >= const Duration(minutes: 3);
-  }
-
-  String? get _facilityPhone => (_status['contacts'] as Map<String, dynamic>?)?['facilityPhone'] as String?;
 }
 
 /// Không gửi được: lý do bằng câu thường, gọi viện và 115 (FR-085, DESIGN.md 15.6).
