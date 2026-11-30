@@ -229,7 +229,11 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
     final content = load.snapshot.content;
     final tasks = (content['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
     final doses = (content['medicationDoses'] as List? ?? []).cast<Map<String, dynamic>>();
-    if (tasks.isEmpty && doses.isEmpty) return const [_NoteBox(text: 'Chưa có công việc trong ca này.')];
+    // Lịch chung của viện trong giờ ca (mốc sinh hoạt cố định, buổi hoạt động toàn viện): chỉ để xem.
+    final common = (content['commonSchedule'] as List? ?? []).cast<Map<String, dynamic>>();
+    if (tasks.isEmpty && doses.isEmpty && common.isEmpty) {
+      return const [_NoteBox(text: 'Chưa có công việc trong ca này.')];
+    }
     final residentNames = {
       for (final task in tasks)
         if ((task['residentCard'] as Map?)?['fullName'] case final String name) task['residentId']: name,
@@ -250,6 +254,7 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
             },
           ),
         ),
+      for (final item in common) (_commonTime(item), _CommonRow(item: item)),
     ]..sort((a, b) => (a.$1?.microsecondsSinceEpoch ?? 0).compareTo(b.$1?.microsecondsSinceEpoch ?? 0));
     return [
       if (load.offline)
@@ -274,6 +279,28 @@ DateTime? _entryTime(Map<String, dynamic> entry) => switch (entry['plannedAt']) 
   final String at => DateTime.tryParse(at),
   _ => null,
 };
+
+DateTime? _commonTime(Map<String, dynamic> item) => switch (item['at']) {
+  final String at => DateTime.tryParse(at),
+  _ => null,
+};
+
+/// Một mục lịch chung của viện trong ca: mốc sinh hoạt hoặc buổi hoạt động toàn viện; không mở, không ghi nhận.
+class _CommonRow extends StatelessWidget {
+  const _CommonRow({required this.item});
+
+  final Map<String, dynamic> item;
+
+  @override
+  Widget build(BuildContext context) => _ChecklistRow(
+    time: _commonTime(item),
+    title: item['name'] as String? ?? '',
+    subtitle: item['kind'] == 'ACTIVITY' ? 'Lịch chung · Hoạt động toàn viện' : 'Lịch chung · Sinh hoạt',
+    urgent: false,
+    onTap: null,
+    tags: const [],
+  );
+}
 
 /// Khối trắng "Lịch tuần": đổi tuần, tháng và khoảng ngày, bảy ngày (đã chọn, có ca, không có ca).
 class _WeekStrip extends StatelessWidget {

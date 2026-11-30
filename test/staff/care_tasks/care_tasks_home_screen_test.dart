@@ -214,6 +214,33 @@ void main() {
     expect(find.text('Đo huyết áp'), findsNothing);
   });
 
+  testWidgets('lichChungCuaVien_hienTrongCaTheoGio', (tester) async {
+    final backend = FakeBackend()
+      ..on('GET', '/me/permissions', 200, [
+        {'function': 'TASK_CHECKLIST', 'operation': 'VIEW'},
+      ])
+      ..on('GET', '/me/shifts', 200, [
+        {'id': 9, 'startsAt': '2026-11-05T00:00:00Z', 'endsAt': '2026-11-05T11:00:00Z', 'status': 'IN_PROGRESS'},
+      ])
+      ..on('GET', '/checklist', 200, {
+        'loadedAt': '2026-11-05T01:00:00Z',
+        'tasks': [],
+        'medicationDoses': [],
+        'commonSchedule': [
+          {'at': '2026-11-05T05:30:00Z', 'kind': 'ROUTINE', 'name': 'Ngủ trưa'},
+          {'at': '2026-11-05T02:00:00Z', 'kind': 'ACTIVITY', 'name': 'Hát karaoke'},
+        ],
+      })
+      ..on('GET', '/result-values', 200, []);
+    final cache = CareChecklistCache(NativeDatabase.memory());
+    addTearDown(cache.close);
+    await home(tester, backend, cache, DateTime.utc(2026, 11, 5, 1));
+    expect(find.text('Chưa có công việc trong ca này.'), findsNothing);
+    expect(find.text('Lịch chung · Hoạt động toàn viện'), findsOneWidget);
+    expect(find.text('Lịch chung · Sinh hoạt'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('09:00')).dy, lessThan(tester.getTopLeft(find.text('12:30')).dy));
+  });
+
   testWidgets('FR_029_caChiCoLieuThuoc_hienTrongLichTuanVaMoDoiChieu', (tester) async {
     final round = RoundFixture();
     addTearDown(round.cache.close);
