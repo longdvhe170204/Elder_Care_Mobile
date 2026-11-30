@@ -10,6 +10,7 @@ import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../resident/sos/sos_button.dart' show GeolocatorLocationSource, SosLocationSource;
 import '../incidents/bf06_shared.dart';
+import 'alerts_screen.dart' show viewingAlerts;
 
 /// Mở trình quay số của máy; `false` khi máy không mở được.
 Future<bool> dialPhone(String phone) async {
@@ -79,6 +80,17 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
   Map<String, dynamic>? _status;
   String? _eventType;
   String? _place;
+  final Set<String> _locked = {};
+  final _placeNote = TextEditingController();
+  String? _placeNoteError;
+  bool _noteSent = false;
+  final _search = TextEditingController();
+  late final ResidentDirectory _dir = ResidentDirectory(widget.api);
+  Timer? _debounce;
+  List<ResidentInfo> _found = const [];
+  List<ResidentInfo> _near = const [];
+  ResidentInfo? _resident;
+  int? _viewingAlert;
   Map<String, dynamic>? _call;
   String? _callResult;
   final String _pressKey = _newKey();
@@ -96,7 +108,30 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
     _countdown?.cancel();
     _poll?.cancel();
     _locationTimer?.cancel();
+    _debounce?.cancel();
+    _placeNote.dispose();
+    _search.dispose();
+    _unregisterViewing();
     super.dispose();
+  }
+
+  /// Cảnh báo của chính người bấm: coi như đang xem để hộp thoại Khẩn cấp không bật lên trên máy họ.
+  void _registerViewing(int alertId) {
+    if (_viewingAlert != null) return;
+    _viewingAlert = alertId;
+    viewingAlerts.update(alertId, (n) => n + 1, ifAbsent: () => 1);
+  }
+
+  void _unregisterViewing() {
+    final id = _viewingAlert;
+    if (id == null) return;
+    _viewingAlert = null;
+    final n = (viewingAlerts[id] ?? 1) - 1;
+    if (n <= 0) {
+      viewingAlerts.remove(id);
+    } else {
+      viewingAlerts[id] = n;
+    }
   }
 
   void _tapButton() {
@@ -132,6 +167,9 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
       final status = await widget.api.post('/emergency-assist', {}, headers: {'Idempotency-Key': _pressKey});
       if (!mounted) return;
       setState(() => _status = status);
+      final alertId = status?['alertId'];
+      if (alertId is int) _registerViewing(alertId);
+      unawaited(_loadNear());
       _poll = Timer.periodic(widget.pollInterval, (_) => _refresh());
       unawaited(_startLocation());
     } on ApiProblem catch (problem) {
@@ -187,17 +225,75 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
     }
   }
 
-  Future<void> _details(String field, String value) async {
+  /// Gợi ý trước khi gõ tìm: người cao tuổi trong phạm vi của nhân viên.
+  Future<void> _loadNear() async {
+    try {
+      final list = await _dir.inScope();
+      if (mounted) setState(() => _near = list);
+    } on Exception {
+      // Không có gợi ý thì vẫn tìm theo tên được
+    }
+  }
+
+  void _onSearch(String q) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final found = await _dir.search(q);
+        if (mounted) setState(() => _found = found);
+      } on Exception {
+        // Giữ danh sách cũ
+      }
+    });
+  }
+
+  /// Gửi một chi tiết (mỗi trường chỉ một lần). Trả về true khi gửi được hoặc trường đã có từ trước.
+  Future<bool> _details(String field, Object value) async {
     final alertId = _status?['alertId'];
-    if (alertId == null) return;
+    if (alertId == null) return false;
     setState(() => _error = null);
     try {
       await widget.api.post('/emergency-assist/$alertId/details', {field: value});
-      if (!mounted) return;
-      setState(() => field == 'eventType' ? _eventType = value : _place = value);
+      return true;
+    } on ApiProblem catch (problem) {
+      if (problem.status == 409) {
+        // Trường này đã gửi từ lần trước (mở lại màn): khóa lại, không báo lỗi
+        if (mounted) setState(() => _locked.add(field));
+        return false;
+      }
+      if (mounted) setState(() => _error = backendMessage(problem));
     } catch (error) {
       if (mounted) setState(() => _error = backendMessage(error));
     }
+    return false;
+  }
+
+  Future<void> _chooseEvent(String value) async {
+    if (await _details('eventType', value) && mounted) setState(() => _eventType = value);
+  }
+
+  Future<void> _choosePlace(String value) async {
+    // Nơi khác: chờ nhân viên ghi rõ nơi, gửi cùng lúc
+    if (value == 'OTHER') {
+      setState(() => _place = value);
+      return;
+    }
+    if (await _details('place', value) && mounted) setState(() => _place = value);
+  }
+
+  Future<void> _sendPlaceNote() async {
+    final note = _placeNote.text.trim();
+    if (note.length < 3) {
+      setState(() => _placeNoteError = 'Ghi rõ nơi xảy ra (ít nhất 3 ký tự)');
+      return;
+    }
+    setState(() => _placeNoteError = null);
+    if (_place == 'OTHER' && !_locked.contains('place')) await _details('place', 'OTHER');
+    if (await _details('placeNote', note) && mounted) setState(() => _noteSent = true);
+  }
+
+  Future<void> _chooseResident(ResidentInfo r) async {
+    if (await _details('residentId', r.id) && mounted) setState(() => _resident = r);
   }
 
   Future<void> _call115() async {
@@ -299,7 +395,7 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
                   label: label,
                   selected: _eventType == value,
                   // Mỗi trường đặt một lần: đã chọn thì khóa (FR-047i)
-                  onTap: _eventType == null ? () => _details('eventType', value) : null,
+                  onTap: _eventType == null && !_locked.contains('eventType') ? () => _chooseEvent(value) : null,
                 ),
             ],
           ),
@@ -314,10 +410,66 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
                   label: label,
                   minHeight: 76,
                   selected: _place == value,
-                  onTap: _place == null ? () => _details('place', value) : null,
+                  onTap: _place == null || (_place == 'OTHER' && !_noteSent && !_locked.contains('place'))
+                      ? () => _choosePlace(value)
+                      : null,
                 ),
             ],
           ),
+          if (_place == 'OTHER' && !_noteSent && !_locked.contains('placeNote')) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _placeNote,
+              maxLength: 200,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Ghi rõ nơi xảy ra',
+                hintText: 'Ví dụ: cầu thang giữa tầng 1 và tầng 2',
+                errorText: _placeNoteError,
+              ),
+              onChanged: (_) => setState(() => _placeNoteError = null),
+              onSubmitted: (_) => _sendPlaceNote(),
+            ),
+            SizedBox(
+              height: 52,
+              child: FilledButton(onPressed: _sendPlaceNote, child: const Text('Gửi nơi này')),
+            ),
+          ],
+          if (_noteSent) ...[
+            const SizedBox(height: 8),
+            Text('Nơi: ${_placeNote.text.trim()}', style: theme.textTheme.bodyMedium),
+          ],
+          const SizedBox(height: 16),
+          Text('Cụ nào? (không bắt buộc)', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          if (_resident != null)
+            Card(
+              child: ListTile(
+                minTileHeight: 56,
+                leading: Icon(LucideIcons.circleCheck, color: theme.colorScheme.primary),
+                title: Text(_resident!.name, style: theme.textTheme.titleMedium),
+                subtitle: _resident!.place.isEmpty ? null : Text(_resident!.place),
+              ),
+            )
+          else if (_locked.contains('residentId'))
+            const Text('Đã chọn cụ cho cảnh báo này')
+          else ...[
+            TextField(
+              controller: _search,
+              decoration: const InputDecoration(labelText: 'Tìm tên hoặc phòng', prefixIcon: Icon(LucideIcons.search)),
+              onChanged: _onSearch,
+            ),
+            const SizedBox(height: 8),
+            for (final r in (_search.text.trim().length >= 2 ? _found : _near).take(5))
+              Card(
+                child: ListTile(
+                  minTileHeight: 56,
+                  title: Text(r.name, style: theme.textTheme.titleMedium),
+                  subtitle: r.place.isEmpty ? null : Text(r.place),
+                  onTap: () => _chooseResident(r),
+                ),
+              ),
+          ],
         ],
         if (_error != null) ...[
           const SizedBox(height: 16),
