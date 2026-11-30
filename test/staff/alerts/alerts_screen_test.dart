@@ -229,7 +229,7 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Cụ cần xử lý y tế, tạo sự cố'));
+    await tester.tap(find.text('Tạo sự cố'));
     await tester.pumpAndSettle();
     expect(find.text('Chuyện gì đã xảy ra?'), findsOneWidget);
     await tester.tap(find.text('Ngã'));
@@ -265,7 +265,7 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Cụ ổn, đóng cảnh báo'));
+    await tester.tap(find.text('Đóng cảnh báo'));
     await tester.pumpAndSettle();
     final confirm = find.widgetWithText(FilledButton, 'Đóng cảnh báo');
     await tester.tap(confirm);
@@ -292,9 +292,8 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    expect(find.text('Tình trạng của cụ?'), findsOneWidget);
-    expect(find.text('Cụ ổn, đóng cảnh báo'), findsOneWidget);
-    expect(find.text('Cụ cần xử lý y tế, tạo sự cố'), findsOneWidget);
+    expect(find.text('Đóng cảnh báo'), findsOneWidget);
+    expect(find.text('Tạo sự cố'), findsOneWidget);
     expect(find.text('Xử lý xong'), findsNothing);
     expect(find.text('Bắt đầu xử lý'), findsNothing);
     expect(find.text('Đã tới nơi'), findsNothing, reason: 'mốc tới nơi chỉ còn là chữ nhỏ tùy chọn');
@@ -310,7 +309,7 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Cụ ổn, đóng cảnh báo'));
+    await tester.tap(find.text('Đóng cảnh báo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cụ bấm nhầm'));
     await tester.pump();
@@ -332,8 +331,8 @@ void main() {
     await openDetail(tester);
 
     expect(find.text('Tiếp nhận'), findsOneWidget);
-    expect(find.text('Cụ ổn, đóng cảnh báo'), findsNothing);
-    expect(find.text('Cụ cần xử lý y tế, tạo sự cố'), findsNothing);
+    expect(find.text('Đóng cảnh báo'), findsNothing);
+    expect(find.text('Tạo sự cố'), findsNothing);
     expect(find.text('Chờ tiếp nhận'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
   });

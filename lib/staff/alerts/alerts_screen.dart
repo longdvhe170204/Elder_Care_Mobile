@@ -584,33 +584,13 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
         if (c.contains('receive'))
           _primary('Tiếp nhận', () => _command('receive', 'Đã tiếp nhận.'))
         else if (_received(a) && _canAssess) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text('Tình trạng của cụ?', style: text.titleMedium),
-          ),
-          _assessButton(
-            'Cụ ổn, đóng cảnh báo',
-            'Bấm nhầm hoặc đã hỗ trợ xong',
-            LucideIcons.circleCheck,
-            _assessOk,
-            filled: false,
-          ),
-          _assessButton(
-            'Cụ cần xử lý y tế, tạo sự cố',
-            'Chọn loại sự cố, cấp cứu nếu nặng',
-            LucideIcons.siren,
-            _assessMedical,
-            filled: true,
-          ),
+          _assessButton('Đóng cảnh báo', LucideIcons.circleCheck, _assessOk),
+          _assessButton('Tạo sự cố', LucideIcons.siren, _assessMedical),
         ],
         if (c.contains('call-115')) ...[
           SizedBox(
             height: 56,
             child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: scheme.error,
-                side: BorderSide(color: scheme.error, width: 1.5),
-              ),
               onPressed: _call115,
               icon: const Icon(LucideIcons.phone),
               label: const Text('Gọi cấp cứu 115'),
@@ -704,36 +684,13 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     );
   }
 
-  Widget _assessButton(String label, String hint, IconData icon, VoidCallback onPressed, {required bool filled}) {
-    final scheme = Theme.of(context).colorScheme;
-    final child = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon),
-            const SizedBox(width: 8),
-            Flexible(child: Text(label, textAlign: TextAlign.center)),
-          ],
-        ),
-        Text(hint, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
-      ],
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: SizedBox(
-        height: 72,
-        child: filled
-            ? FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
-                onPressed: _busy ? null : onPressed,
-                child: child,
-              )
-            : OutlinedButton(onPressed: _busy ? null : onPressed, child: child),
-      ),
-    );
-  }
+  Widget _assessButton(String label, IconData icon, VoidCallback onPressed) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: SizedBox(
+      height: 56,
+      child: OutlinedButton.icon(onPressed: _busy ? null : onPressed, icon: Icon(icon), label: Text(label)),
+    ),
+  );
 
   Widget _primary(String label, VoidCallback onPressed) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
