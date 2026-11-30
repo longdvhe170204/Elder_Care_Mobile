@@ -728,6 +728,9 @@ class _TaskDetailState extends State<_TaskDetail> {
                     ),
                     if (importance != null) _Tag(label: importance, fill: tones.attentionWash, ink: tones.attentionInk),
                     if (carryover != null) _Tag(label: carryover, fill: tones.occupiedWash, ink: tones.occupiedInk),
+                    // Q-475: Điều dưỡng làm thay việc của Nhân viên chăm sóc của người mình phụ trách
+                    if (task['onBehalf'] == true)
+                      _Tag(label: 'Việc của NV chăm sóc', fill: tones.occupiedWash, ink: tones.occupiedInk),
                     if (widget.pending) _Tag(label: 'Chưa đồng bộ', fill: tones.attentionWash, ink: tones.attentionInk),
                     if (task['awaitingRemeasurementConfirmation'] == true)
                       _Tag(label: 'Chờ xác nhận đo lại', fill: tones.attentionWash, ink: tones.attentionInk),

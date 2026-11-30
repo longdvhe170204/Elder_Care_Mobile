@@ -201,6 +201,24 @@ void main() {
     expect(find.text('09:45–10:15'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Q475_dieuDuongThayNhanViecCuaNhanVienChamSoc', (tester) async {
+    gateway.body['tasks'] = [
+      {
+        'id': 5,
+        'taskType': 'Hỗ trợ ăn',
+        'status': 'DUE',
+        'residentId': 77,
+        'residentCard': {'fullName': 'Người kiểm thử'},
+        'performer': 'Nhân viên chăm sóc kiểm thử',
+        'onBehalf': true,
+        'allowedCommands': ['record'],
+      },
+    ];
+    await view(tester);
+    await open(tester, 'Hỗ trợ ăn');
+    expect(find.text('Việc của NV chăm sóc'), findsOneWidget);
+  });
+
   testWidgets('FR_034_sleepFormUsesResultCatalogAndStoresMinutesWithQuality', (tester) async {
     gateway.body['tasks'] = [
       {
