@@ -6,7 +6,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/maps/place_map_screen.dart';
-import '../../common/theme/app_theme.dart';
 import '../incidents/bf06_shared.dart';
 import '../incidents/incidents_screen.dart' show IncidentDetailPage;
 import 'alert_labels.dart';
@@ -349,6 +348,71 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     }
   }
 
+  /// Đã có người tiếp nhận (không còn Mới, Leo thang).
+  bool _received(Map<String, dynamic> a) => a['status'] != 'NEW' && a['status'] != 'ESCALATED';
+
+  bool get _canFinish =>
+      _commands.any(['close', 'close-false-alarm', 'activate-emergency', 'convert-to-incident'].contains);
+
+  /// Đã tới nơi: ghi mốc rồi tự chuyển sang Đang xử lý, khỏi bấm thêm "Bắt đầu xử lý".
+  Future<void> _arrive() async {
+    if (!await _post('/alerts/${widget.alertId}/mark-arrived', {}, 'mark-arrived')) return;
+    await _load();
+    if (!mounted) return;
+    if (_commands.contains('start-handling')) {
+      await _post('/alerts/${widget.alertId}/start-handling', {}, 'start-handling');
+    }
+    if (!mounted) return;
+    setState(() => _done = 'Đã ghi tới nơi.');
+    await _load();
+  }
+
+  /// Xử lý xong: một bảng ba lựa chọn thay cho ba nút rời (báo nhầm, đóng, tạo sự cố).
+  Future<void> _finish() async {
+    final c = _commands;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheet) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Xử lý xong', style: Theme.of(sheet).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            if (c.contains('close-false-alarm'))
+              _choice(sheet, 'Cụ bình thường, báo nhầm', 'false-alarm', LucideIcons.shieldCheck),
+            if (c.contains('close')) _choice(sheet, 'Đã xử lý, đóng kèm kết quả', 'close', LucideIcons.circleCheck),
+            if (c.contains('activate-emergency'))
+              _choice(sheet, 'Cần cấp cứu, tạo sự cố khẩn cấp', 'activate-emergency', LucideIcons.siren),
+            if (c.contains('convert-to-incident'))
+              _choice(sheet, 'Chuyển thành sự cố', 'convert-to-incident', LucideIcons.fileWarning),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case 'false-alarm':
+        await _closeFalseAlarm();
+      case 'close':
+        await _close();
+      default:
+        await _toIncident(choice);
+    }
+  }
+
+  Widget _choice(BuildContext sheet, String label, String value, IconData icon) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)),
+      onPressed: () => Navigator.of(sheet).pop(value),
+      icon: Icon(icon),
+      label: Text(label),
+    ),
+  );
+
   Future<void> _followUp() async {
     final content = await askText(context, title: 'Ghi theo dõi', label: 'Kết quả theo dõi');
     if (content == null || !mounted) return;
@@ -412,42 +476,15 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
   /// Cảnh báo SOS: hai dòng rõ ràng, giường của cụ (tầng chịu trách nhiệm) và nơi cụ báo đang ở. Khác tầng thì thêm khung
   /// giải thích, vì tầng đó cũng được báo để tới giúp còn tầng giường vẫn chịu trách nhiệm.
   List<Widget> _sosPlaceLines(Map<String, dynamic> a, TextTheme text, Color onColor) {
-    final bed = a['floorName'] as String?;
     final note = a['placeNote'] as String?;
-    final place = a['chosenPlace'] == null ? null : (placeNames[a['chosenPlace']] ?? '${a['chosenPlace']}');
-    final other = note != null && bed != null && !note.contains(bed);
+    final chosen = a['chosenPlace'];
+    // Giường của cụ đã nằm ngay dòng "Phòng · Tầng" phía trên nên chỉ hiện một dòng: nơi cụ báo đang ở.
+    final place = chosen == null ? null : (chosen == 'OTHER' ? 'chỗ khác' : (placeNames[chosen] ?? '$chosen'));
     return [
-      Text('Giường của cụ: ${bed ?? 'chưa rõ'}', style: text.bodyLarge?.copyWith(color: onColor)),
       Text(
-        place == null ? 'Cụ chưa báo đang ở đâu' : 'Cụ báo đang ở: $place${note == null ? '' : ' · $note'}',
+        place == null ? 'Cụ chưa báo đang ở đâu' : 'Cụ đang ở: $place${note == null ? '' : ' · $note'}',
         style: text.titleMedium?.copyWith(color: onColor, fontWeight: FontWeight.w700),
       ),
-      if (other)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: onColor, width: 1.5),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(LucideIcons.info, size: 20, color: onColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Cụ báo ở tầng khác tầng giường. Tầng đó cũng được báo để tới giúp; tầng giường vẫn chịu trách nhiệm.',
-                      style: text.bodyMedium?.copyWith(color: onColor),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
     ];
   }
 
@@ -518,6 +555,11 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
           ),
         ),
         const SizedBox(height: 12),
+        if (pressed && a['arrivedAt'] == null && (location == null || location['latitude'] == null))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('Chưa có vị trí GPS từ máy cụ.', style: text.bodyMedium),
+          ),
         if (location != null && location['latitude'] != null) ...[
           Card(
             child: Padding(
@@ -586,15 +628,15 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
               child: Text(_done!, style: text.titleSmall),
             ),
           ),
-        // Mỗi lúc chỉ một nút chính theo thứ tự việc thật: nhận việc → tới nơi (SOS, nút hỗ trợ) → bắt đầu xử lý
+        // Mỗi lúc chỉ một nút chính theo thứ tự việc thật: nhận việc → tới nơi (tự bắt đầu xử lý) → xử lý xong
         if (c.contains('receive'))
           _primary('Tiếp nhận', () => _command('receive', 'Đã tiếp nhận.'))
-        else if (c.contains('mark-arrived') && a['arrivedAt'] == null) ...[
-          _primary('Đã tới nơi', () => _command('mark-arrived', 'Đã ghi tới nơi.')),
-          if (c.contains('start-handling'))
-            _secondary('Bắt đầu xử lý', () => _command('start-handling', 'Đã bắt đầu xử lý.')),
-        ] else if (c.contains('start-handling'))
-          _primary('Bắt đầu xử lý', () => _command('start-handling', 'Đã bắt đầu xử lý.')),
+        else if (c.contains('mark-arrived') && a['arrivedAt'] == null)
+          _primary('Đã tới nơi', _arrive)
+        else if (c.contains('start-handling'))
+          _primary('Bắt đầu xử lý', () => _command('start-handling', 'Đã bắt đầu xử lý.'))
+        else if (_canFinish)
+          _primary('Xử lý xong', _finish),
         if (c.contains('call-115')) ...[
           SizedBox(
             height: 56,
@@ -634,9 +676,20 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
         ],
         if (c.contains('join-help'))
           _secondary('Tôi đến giúp', () => _command('join-help', 'Đã báo bạn đang đến giúp.')),
-        if (c.contains('activate-emergency')) _secondary('Kích hoạt khẩn cấp', () => _toIncident('activate-emergency')),
-        if (c.contains('convert-to-incident'))
-          _secondary('Chuyển thành sự cố', () => _toIncident('convert-to-incident')),
+        if (a['incidentId'] != null)
+          _secondary(
+            'Mở sự cố đã tạo',
+            () => Navigator.of(context).push<String>(
+              MaterialPageRoute(
+                builder: (_) => IncidentDetailPage(
+                  api: widget.api,
+                  incidentId: (a['incidentId'] as num).toInt(),
+                  residents: widget.residents,
+                  dial: widget.dial,
+                ),
+              ),
+            ),
+          ),
         // Các lần ghi theo dõi hiện ngay trên nút ghi
         if (((a['followUps'] as List?) ?? const []).isNotEmpty)
           Card(
@@ -659,9 +712,13 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
               ),
             ),
           ),
-        if (c.contains('follow-up')) _secondary('Ghi theo dõi', _followUp),
-        if (c.contains('close')) _secondary('Đóng cảnh báo', _close),
-        if (c.contains('close-false-alarm')) _secondary('Báo nhầm, cụ bình thường', _closeFalseAlarm),
+        // Ghi theo dõi chỉ sau khi đã tiếp nhận, dạng chữ nhỏ ở cuối
+        if (c.contains('follow-up') && _received(a))
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _busy ? null : _followUp,
+            child: const Text('Ghi theo dõi'),
+          ),
         if (c.isEmpty) Text('Bạn chỉ xem được cảnh báo này.', style: text.bodyMedium),
         if (_error != null)
           Semantics(

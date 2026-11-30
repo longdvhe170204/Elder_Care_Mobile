@@ -433,7 +433,10 @@ class _StaffRootState extends State<StaffRoot> {
     return ShiftHomeScreen(
       api: api,
       urgentCount: _urgent,
-      onOpenInbox: () => _selectTab(StaffTab.inbox),
+      // Dải đỏ "N cảnh báo khẩn cấp": mở thẳng danh sách cảnh báo cần xử lý nếu có quyền; không thì hộp thông báo
+      onOpenInbox: () => (nav.work.contains(StaffFeature.alerts) || nav.tools.contains(StaffFeature.alerts))
+          ? Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => AlertsScreen(api: api)))
+          : _selectTab(StaffTab.inbox),
       refreshDashboard: _refreshDashboard,
       showTaskSummary: checklist && _grants.contains('TASK_CHECKLIST:VIEW'),
       loadMedicationCount: _canRunMedicationRound ? _pendingMedicationCount : null,

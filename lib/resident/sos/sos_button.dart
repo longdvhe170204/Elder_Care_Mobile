@@ -419,7 +419,7 @@ const _areas = [
 
 // Mỗi nơi có biểu tượng Lucide (bộ chung của dự án) kèm chữ; biểu tượng không đứng một mình (WCAG 1.4.1).
 const _places = [
-  ('ROOM', 'Ở phòng', LucideIcons.bed),
+  ('ROOM', 'Phòng tôi', LucideIcons.bed),
   ('RESTROOM', 'Nhà vệ sinh', LucideIcons.toilet),
   ('CORRIDOR', 'Hành lang', LucideIcons.doorOpen),
   ('COMMON_ROOM', 'Phòng sinh hoạt chung', LucideIcons.sofa),
@@ -449,6 +449,12 @@ class _StatusScreenState extends State<_StatusScreen> {
   _SosSpots? _spots;
   bool _spotsFailed = false;
   _SosFloor? _pickedFloor;
+  bool _otherFloor = false;
+  // Nút "Bấm nhầm? Hủy" chỉ hiện vài giây đầu sau khi gửi (máy chủ cho dư 30 giây); đã có người nhận thì máy chủ từ chối
+  late final DateTime _cancelUntil = DateTime.now().add(const Duration(seconds: 5));
+  Timer? _cancelTimer;
+  bool _cancelled = false;
+  String? _cancelProblem;
   String? _savedPlace;
   bool _placeLocked = false;
   bool _stopLocation = false;
@@ -460,6 +466,7 @@ class _StatusScreenState extends State<_StatusScreen> {
   void initState() {
     super.initState();
     _poll = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _cancelTimer = Timer(const Duration(seconds: 5), () => mounted ? setState(() {}) : null);
     _startLocation();
     unawaited(_loadSpots());
   }
@@ -467,6 +474,7 @@ class _StatusScreenState extends State<_StatusScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _cancelTimer?.cancel();
     _locationTimer?.cancel();
     super.dispose();
   }
@@ -536,6 +544,7 @@ class _StatusScreenState extends State<_StatusScreen> {
     setState(() {
       _chosenPlace = text;
       _pickedFloor = null;
+      _otherFloor = false;
     });
     try {
       await widget.api.requestJson(
@@ -558,10 +567,44 @@ class _StatusScreenState extends State<_StatusScreen> {
     }
   }
 
+  bool get _canCancel => !_cancelled && _status['status'] == 'SENT' && DateTime.now().isBefore(_cancelUntil);
+
+  /// Cụ bấm nhầm: hủy ngay. Đã có nhân viên tiếp nhận hoặc quá thời gian thì máy chủ từ chối (409).
+  Future<void> _cancel() async {
+    try {
+      await widget.api.requestJson('POST', '/sos/$_pressId/cancel', headers: _headers);
+      _poll?.cancel();
+      _locationTimer?.cancel();
+      _stopLocation = true;
+      if (mounted) setState(() => _cancelled = true);
+    } on ApiProblem {
+      if (mounted) setState(() => _cancelProblem = 'Đã có nhân viên nhận, không hủy được nữa.');
+    } on Exception {
+      if (mounted) setState(() => _cancelProblem = 'Chưa hủy được, máy chưa kết nối mạng.');
+    }
+  }
+
   void _chooseAgain() => setState(() {
     _chosenPlace = null;
     _pickedFloor = null;
+    _otherFloor = false;
   });
+
+  /// Tầng giường của cụ (khi biết); chọn nơi mặc định nằm ở tầng này.
+  _SosFloor? get _ownFloor {
+    final spots = _spots;
+    if (spots == null) return null;
+    return spots.floors.where((f) => f.id == spots.ownFloorId).firstOrNull;
+  }
+
+  /// Chạm một trong sáu ô: nơi ở tầng giường của cụ. "Ở phòng" gửi kèm phòng của cụ khi biết.
+  Future<void> _submitOwnFloor((String, String, IconData) place) {
+    final floor = _ownFloor;
+    if (floor == null) return _submitPlace(place.$1, place.$2);
+    final spots = _spots!;
+    final room = place.$1 == 'ROOM' ? floor.rooms.where((r) => r.id == spots.ownRoomId).firstOrNull : null;
+    return _submitPlace(place.$1, room?.name ?? place.$2, floor: floor, roomId: room?.id);
+  }
 
   // Ô và nút của màn chọn nơi: đích chạm cao tối thiểu 72–88 (WCAG 2.5.8 chỉ đòi 24), chữ tự xuống dòng khi phóng 200%
   // (1.4.4), biểu tượng luôn kèm chữ (1.4.1), nơi của cụ nổi bật bằng nền đặc và chữ "của bạn" chứ không chỉ bằng màu.
@@ -623,12 +666,23 @@ class _StatusScreenState extends State<_StatusScreen> {
     child: Text(text, style: theme.titleMedium?.copyWith(color: colors.onSurfaceVariant)),
   );
 
-  /// Bước 1: chọn tầng. Tầng của cụ ở đầu, rộng hết hàng; các tầng khác thành lưới.
+  /// Chỉ khi cụ bấm "Tôi ở tầng khác" (hoặc không biết tầng giường): chọn tầng rồi chọn chỗ ở tầng đó.
   List<Widget> _floorStep(TextTheme text, ColorScheme colors) {
     final spots = _spots!;
     final own = spots.floors.where((f) => f.id == spots.ownFloorId).firstOrNull;
     final others = spots.floors.where((f) => f != own).toList();
     return [
+      if (_otherFloor)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(56, 56)),
+            onPressed: () => setState(() => _otherFloor = false),
+            icon: const Icon(LucideIcons.arrowLeft),
+            label: const Text('Quay lại'),
+          ),
+        ),
+      if (_otherFloor) const SizedBox(height: 16),
       _heading('Bạn đang ở tầng nào?', text),
       if (own != null)
         _ownButton('${own.label} (tầng của bạn)', () => setState(() => _pickedFloor = own), LucideIcons.house),
@@ -744,6 +798,34 @@ class _StatusScreenState extends State<_StatusScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
+    if (_cancelled) {
+      return Scaffold(
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const SizedBox(height: 32),
+              Semantics(
+                liveRegion: true,
+                child: Column(
+                  children: [
+                    Icon(LucideIcons.circleCheck, size: 48, color: colors.primary),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Đã hủy. Nhân viên biết là không cần tới.',
+                      style: text.headlineMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Đóng')),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -761,6 +843,21 @@ class _StatusScreenState extends State<_StatusScreen> {
               ),
             ),
             const SizedBox(height: 24),
+            if (_canCancel)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)),
+                  onPressed: _cancel,
+                  icon: const Icon(LucideIcons.undo2),
+                  label: const Text('Bấm nhầm? Hủy'),
+                ),
+              ),
+            if (_cancelProblem != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(_cancelProblem!, style: text.bodyLarge, textAlign: TextAlign.center),
+              ),
             if (_waitedLong && _facilityPhone != null) ...[
               Text('Chưa có ai tới?', style: text.titleMedium, textAlign: TextAlign.center),
               const SizedBox(height: 8),
@@ -773,19 +870,29 @@ class _StatusScreenState extends State<_StatusScreen> {
               _heading('Bạn đang ở đâu?', text),
               const Center(child: CircularProgressIndicator()),
               const SizedBox(height: 24),
-            ] else if (!_spotsFailed && _pickedFloor == null) ...[
-              ..._floorStep(text, colors),
-              const SizedBox(height: 12),
-            ] else if (!_spotsFailed) ...[
+            ] else if (!_spotsFailed && _pickedFloor != null) ...[
               ..._spotStep(text, colors),
               const SizedBox(height: 12),
+            ] else if (!_spotsFailed && (_otherFloor || _ownFloor == null)) ...[
+              ..._floorStep(text, colors),
+              const SizedBox(height: 12),
             ] else ...[
-              // Không tải được tầng và phòng: sáu nơi chung như trước, cũng thành lưới ô lớn
+              // Mặc định một câu hỏi, sáu ô lớn, tầng tự lấy theo tầng giường: cụ chạm đúng một ô (hoặc bỏ qua)
               _heading('Bạn đang ở đâu?', text),
-              ..._grid([for (final p in _places) _tile(p.$2, () => _submitPlace(p.$1, p.$2), icon: p.$3)]),
+              ..._grid([for (final p in _places) _tile(p.$2, () => _submitOwnFloor(p), icon: p.$3)]),
+              if (!_spotsFailed && _ownFloor != null && _spots!.floors.length > 1)
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                  onPressed: () => setState(() => _otherFloor = true),
+                  child: const Text('Tôi ở tầng khác'),
+                ),
               const SizedBox(height: 12),
             ],
-            FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Về màn Hôm nay')),
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Đóng'),
+            ),
           ],
         ),
       ),
