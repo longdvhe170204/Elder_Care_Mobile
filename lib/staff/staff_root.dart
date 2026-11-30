@@ -38,6 +38,7 @@ import 'notifications/staff_inbox_screen.dart';
 import 'nutrition/family_food_screen.dart';
 import 'nutrition/meal_slip_screen.dart';
 import 'nutrition/shared_menu_screen.dart';
+import 'pickups/pickup_screen.dart';
 import 'resident_login_qr/resident_login_qr_screen.dart';
 import 'residents/resident_lookup_screen.dart';
 import 'shift_home/shift_home_screen.dart';
@@ -403,6 +404,7 @@ class _StaffRootState extends State<StaffRoot> {
             StaffShortcutTone.paleGreen,
             () => DayCareAttendanceScreen(
               gateway: ApiDayCareAttendanceGateway(api),
+              onOpenPickups: () => _open('Quy trình đón', () => PickupScreen(api: api)),
               date: DateTime.now().toUtc().add(const Duration(hours: 7)).toIso8601String().substring(0, 10),
             ),
           ),
