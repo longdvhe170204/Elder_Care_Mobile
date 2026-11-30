@@ -505,7 +505,10 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
         if (pressed && a['arrivedAt'] == null && (location == null || location['latitude'] == null))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text('Chưa có vị trí GPS từ máy cụ.', style: text.bodyMedium),
+            child: Text(
+              a['origin'] == 'ASSIST_BUTTON' ? 'Chưa có vị trí GPS từ máy người bấm.' : 'Chưa có vị trí GPS từ máy cụ.',
+              style: text.bodyMedium,
+            ),
           ),
         if (location != null && location['latitude'] != null) ...[
           Card(
@@ -538,7 +541,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
                           latitude: (location['latitude'] as num).toDouble(),
                           longitude: (location['longitude'] as num).toDouble(),
                           accuracyMeters: (location['accuracyMeters'] as num?)?.toDouble(),
-                          title: 'Vị trí của cụ',
+                          title: a['origin'] == 'ASSIST_BUTTON' ? 'Vị trí người bấm' : 'Vị trí của cụ',
                           caption:
                               'Đo lúc ${hhmm(location['measuredAt'] as String?)}, sai số '
                               '${(location['accuracyMeters'] as num? ?? 0).round()} m'
