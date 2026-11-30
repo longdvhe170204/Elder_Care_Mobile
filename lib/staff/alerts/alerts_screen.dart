@@ -9,7 +9,7 @@ import '../../common/maps/place_map_screen.dart';
 import '../incidents/bf06_shared.dart';
 import '../incidents/incidents_screen.dart' show IncidentDetailPage;
 import 'alert_labels.dart';
-import 'emergency_assist_screen.dart' show dialPhone;
+import 'emergency_assist_screen.dart' show EmergencyAssistScreen, dialPhone;
 
 /// Cảnh báo trên app nhân viên (007 T031; US3; FR-027, FR-029, FR-033, FR-036; BR-M05-30, 31). Danh sách tự làm mới, mỗi
 /// dòng có tên người cao tuổi; chi tiết mở trang riêng (nút Quay lại về danh sách). Cảnh báo từ nút SOS, nút hỗ trợ có
@@ -620,6 +620,18 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
             ),
           const SizedBox(height: 8),
         ],
+        if (c.contains('assist-details'))
+          _secondary(
+            'Bổ sung cụ và nơi xảy ra',
+            () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Bổ sung thông tin')),
+                  body: EmergencyAssistScreen(api: widget.api, existingAlertId: widget.alertId),
+                ),
+              ),
+            ),
+          ),
         if (c.contains('join-help'))
           _secondary('Tôi đến giúp', () => _command('join-help', 'Đã báo bạn đang đến giúp.')),
         if (a['incidentId'] != null)

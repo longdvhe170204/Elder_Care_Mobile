@@ -34,7 +34,11 @@ class EmergencyAssistScreen extends StatefulWidget {
     this.pollInterval = const Duration(seconds: 5),
     this.location = const GeolocatorLocationSource(),
     this.autoStart = true,
+    this.existingAlertId,
   });
+
+  /// Mở từ cảnh báo đã gửi: vào thẳng phần bổ sung (chọn cụ, nơi), không đếm ngược, không gửi lại.
+  final int? existingAlertId;
 
   /// Mở màn là bắt đầu đếm ngược (người dùng đã bấm nút Khẩn cấp ở đầu màn).
   final bool autoStart;
@@ -100,7 +104,16 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
   void initState() {
     super.initState();
     // Bấm nút Khẩn cấp ở đầu màn là đã kích hoạt: đếm ngược ngay, chỉ còn việc Hủy nếu bấm nhầm (như nút SOS)
-    if (widget.autoStart) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _tapButton() : null);
+    final existing = widget.existingAlertId;
+    if (existing != null) {
+      _status = {'alertId': existing, 'status': 'NEW'};
+      _registerViewing(existing);
+      _poll = Timer.periodic(widget.pollInterval, (_) => _refresh());
+      unawaited(_refresh());
+      unawaited(_loadNear());
+    } else if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _tapButton() : null);
+    }
   }
 
   @override
