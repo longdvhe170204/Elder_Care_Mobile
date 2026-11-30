@@ -111,6 +111,7 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
       _poll = Timer.periodic(widget.pollInterval, (_) => _refresh());
       unawaited(_refresh());
       unawaited(_loadNear());
+      unawaited(_loadExisting(existing));
     } else if (widget.autoStart) {
       WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _tapButton() : null);
     }
@@ -235,6 +236,29 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
       if (status != null && status['sendLocation'] != true) _locationTimer?.cancel();
     } catch (_) {
       // Giữ trạng thái cũ; lần hỏi sau thử lại.
+    }
+  }
+
+  /// Mở lại từ cảnh báo đã gửi: hiện các mục đã chọn trước đó và khóa chúng (mỗi mục chỉ chọn một lần).
+  Future<void> _loadExisting(int alertId) async {
+    try {
+      final a = await widget.api.get('/alerts/$alertId');
+      if (a == null || !mounted) return;
+      final residentId = a['residentId'] as int?;
+      final info = residentId == null ? null : await _dir.lookup(residentId);
+      if (!mounted) return;
+      setState(() {
+        _eventType = a['eventType'] as String?;
+        _place = a['chosenPlace'] as String?;
+        final note = a['placeNote'] as String?;
+        if (note != null && note.isNotEmpty) {
+          _placeNote.text = note;
+          _noteSent = true;
+        }
+        if (residentId != null) _resident = info ?? ResidentInfo(id: residentId, name: 'Người cao tuổi');
+      });
+    } on Exception {
+      // Không tải được: các mục chọn lại sẽ được khóa khi máy chủ báo đã có
     }
   }
 
