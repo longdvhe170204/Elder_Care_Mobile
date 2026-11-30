@@ -170,6 +170,10 @@ class IncidentDetailPage extends StatefulWidget {
   State<IncidentDetailPage> createState() => _IncidentDetailPageState();
 }
 
+/// Sự cố đang mở trên màn hình (đếm từng trang): hộp thoại khẩn cấp không hiện cho sự cố người dùng đang xem, ví dụ
+/// sự cố vừa tự kích hoạt từ cảnh báo.
+final Map<int, int> viewingIncidents = {};
+
 class _IncidentDetailPageState extends State<IncidentDetailPage> {
   late final ResidentDirectory _dir = widget.residents ?? ResidentDirectory(widget.api);
   Map<String, dynamic>? _i;
@@ -184,7 +188,19 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
   @override
   void initState() {
     super.initState();
+    viewingIncidents.update(widget.incidentId, (n) => n + 1, ifAbsent: () => 1);
     _load();
+  }
+
+  @override
+  void dispose() {
+    final n = (viewingIncidents[widget.incidentId] ?? 1) - 1;
+    if (n <= 0) {
+      viewingIncidents.remove(widget.incidentId);
+    } else {
+      viewingIncidents[widget.incidentId] = n;
+    }
+    super.dispose();
   }
 
   Future<void> _load() async {

@@ -318,7 +318,13 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
   );
 
   Future<void> _close() async {
-    final resolution = await askText(context, title: 'Đóng cảnh báo', label: 'Kết quả xử lý', action: 'Đóng cảnh báo');
+    final resolution = await askText(
+      context,
+      title: 'Đóng cảnh báo',
+      label: 'Kết quả xử lý',
+      action: 'Đóng cảnh báo',
+      maxLength: 200,
+    );
     if (resolution == null || !mounted) return;
     if (await _post('/alerts/${widget.alertId}/close', {'resolution': resolution}, 'close') && mounted) {
       Navigator.of(context).pop('Đã đóng cảnh báo.');
@@ -332,6 +338,8 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
       title: 'Báo nhầm, cụ bình thường',
       label: 'Lý do (ví dụ: đã tới, cụ ổn)',
       action: 'Đóng là báo nhầm',
+      // Kết quả lưu kèm tiền tố "Báo nhầm: " (10 ký tự) trong giới hạn 200
+      maxLength: 190,
     );
     if (resolution == null || !mounted) return;
     if (await _post('/alerts/${widget.alertId}/close', {'resolution': resolution, 'falseAlarm': true}, 'close') &&

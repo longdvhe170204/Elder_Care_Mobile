@@ -199,6 +199,8 @@ class _StaffRootState extends State<StaffRoot> {
       final alertId = src?['type'] == 'M05.ALERT' ? int.tryParse(src?['id'] as String? ?? '') : null;
       // Đang mở đúng cảnh báo này (kể cả tự kích hoạt khẩn cấp): không chặn bằng hộp thoại
       if (alertId != null && viewingAlerts.containsKey(alertId)) return;
+      final incidentId = src?['type'] == 'M05.INCIDENT' ? int.tryParse(src?['id'] as String? ?? '') : null;
+      if (incidentId != null && viewingIncidents.containsKey(incidentId)) return;
       unawaited(
         _showUrgentDialog(
           alertId: alertId,

@@ -386,7 +386,13 @@ Future<Map<String, dynamic>?> pickIncidentType(BuildContext context, List<Map<St
     );
 
 /// Hỏi một dòng chữ (kết quả xử lý, ghi chú); `null` khi bỏ.
-Future<String?> askText(BuildContext context, {required String title, required String label, String action = 'Lưu'}) {
+Future<String?> askText(
+  BuildContext context, {
+  required String title,
+  required String label,
+  String action = 'Lưu',
+  int maxLength = 2000,
+}) {
   final controller = TextEditingController();
   return showModalBottomSheet<String>(
     context: context,
@@ -406,7 +412,7 @@ Future<String?> askText(BuildContext context, {required String title, required S
               autofocus: true,
               minLines: 2,
               maxLines: 4,
-              maxLength: 2000,
+              maxLength: maxLength,
               decoration: InputDecoration(labelText: label),
               onChanged: (_) => setState(() {}),
             ),
