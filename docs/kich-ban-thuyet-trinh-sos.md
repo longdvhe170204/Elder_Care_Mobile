@@ -16,8 +16,9 @@ Hệ thống đang chạy đúng như vậy. Ba điểm cần nói rõ để kh�
 | **Điều dưỡng chuyển viện** | Được phép (điều dưỡng hoặc bác sĩ). Hệ thống tự báo **quản lý viện** để ký giấy chuyển ngoài hệ thống | "Ca cấp cứu chuyển ngay, không chờ ký; quản lý ký bổ sung. Đúng tinh thần Thông tư 14/2014: ca cấp cứu người trực lãnh đạo ký." |
 | **Bác sĩ đóng** | SOS và sự cố Khẩn cấp: bác sĩ đóng. Ca không có bác sĩ trực: điều dưỡng, trưởng tầng được đóng | "Người xử lý và người chốt hồ sơ khác nhau; ca đêm không kẹt." |
 
-**Một điểm yếu thật, nên chủ động nói trước:** SOS do cụ bấm nhầm cũng phải bác sĩ đóng (ban ngày). Việc đó nặng nề.
-Đề xuất cải tiến (chưa làm): cho điều dưỡng đóng khi chọn kết quả "báo nhầm / đã xử lý tại chỗ", bác sĩ chỉ đóng ca có can thiệp y tế.
+**SOS do cụ bấm nhầm (đã làm):** nhân viên tới thấy cụ bình thường thì bấm **"Báo nhầm, cụ bình thường"**. Điều dưỡng, trưởng tầng, bác sĩ đều đóng được dù có bác sĩ trực; bắt buộc ghi lý do, bác sĩ trực được báo, không cần duyệt. Không dùng được khi cảnh báo đã chuyển thành sự cố hoặc đã ghi cờ nguy kịch.
+
+**Báo người nhà (đã làm):** sự cố Khẩn cấp báo người liên hệ chính ngay khi ghi nhận (BF-06 bước 8); sự cố Trung bình, Nhẹ cũng gửi tin ngắn (trừ khi nhân viên đã tick đã báo); chuyển viện gửi tin ghi nơi chuyển đến. Tin không nêu bệnh. Quá hạn báo (30 phút, 4 giờ, 24 giờ) mà chưa ghi thì nhắc điều dưỡng, trưởng tầng. Đóng sự cố chưa có tin cho người nhà.
 
 ---
 
@@ -29,7 +30,7 @@ Hệ thống đang chạy đúng như vậy. Ba điểm cần nói rõ để kh�
 | Ai nhận thông báo | Điều dưỡng phụ trách, người phụ trách ca, trưởng tầng **của tầng giường**; bác sĩ trực (không có thì mọi bác sĩ và quản lý); **nhân viên chăm sóc đang trực tầng giường** (chỉ để tới giúp) |
 | Cụ báo ở tầng khác | Tầng đó được báo thêm và xem được; **tầng giường vẫn chịu trách nhiệm** |
 | Gọi hỗ trợ | Mọi nhân viên có nút "Hỗ trợ khẩn cấp"; ai xem được cảnh báo đều có "Tôi đến giúp" |
-| Tiếp nhận | Điều dưỡng, trưởng tầng, bác sĩ; người tầng báo thêm có quyền xử lý ở đó cũng được; quản lý viện chỉ khi leo thang cấp 2 |
+| Tiếp nhận | Điều dưỡng, trưởng tầng, bác sĩ; người tầng báo thêm có quyền xử lý ở đó cũng được; quản lý viện không tiếp nhận SOS (cảnh báo Khẩn cấp không leo thang cấp 2); chỉ khi không có bác sĩ trực thì quản lý cũng được báo |
 | Xử lý (bắt đầu, đổi mức, chuyển sự cố, kích hoạt khẩn cấp) | Điều dưỡng, trưởng tầng, bác sĩ. Hạ mức từ Khẩn cấp: chỉ bác sĩ. Quản lý viện không xử lý |
 | Chuyển viện | Điều dưỡng, bác sĩ. Sự cố Mới hoặc Đang xử lý |
 | **Đóng** | Nhẹ, Trung bình: điều dưỡng, trưởng tầng, bác sĩ. **Khẩn cấp: bác sĩ**, không có bác sĩ trực thì điều dưỡng, trưởng tầng |
@@ -84,7 +85,7 @@ Hệ thống đang chạy đúng như vậy. Ba điểm cần nói rõ để kh�
 Cảnh báo là *tín hiệu cần phản ứng*, không phải mọi cảnh báo đều thành sự cố. Ví dụ: uống nước thiếu, việc chăm sóc quá hạn.
 - Mức Nhẹ: người xử lý **ghi kết quả rồi đóng thẳng**, không lập sự cố. Nhân viên chăm sóc cũng đóng được loại nhắc việc Nhẹ, kèm lý do.
 - Nếu nguồn đã được làm (công việc đã xong, liều thuốc đã uống): **hệ thống tự đóng**.
-- Chưa ai tiếp nhận: **leo thang** theo cấp (điều dưỡng, trưởng tầng, quản lý viện); tới cấp cao nhất vẫn chưa nhận thì nhắc lại, không thêm cấp.
+- Chưa ai tiếp nhận: cảnh báo **Nhẹ, Trung bình** leo thang theo cấp (cấp 1 trưởng tầng và bác sĩ trực cùng lúc, cấp 2 quản lý viện); tới cấp cao nhất vẫn chưa nhận thì nhắc lại, không thêm cấp. Cảnh báo **Khẩn cấp (gồm SOS) không leo thang theo cấp**: mọi người nhận được báo đồng thời ngay từ đầu (BF-06, Q-67; hạn tiếp nhận của Khẩn cấp là ngay lập tức).
 - Cụ bấm SOS lại khi cảnh báo còn mở: **gộp** vào cảnh báo cũ và **báo lại** nhóm nhận (tối đa 1 lần mỗi phút).
 
 ### 4.2 Sự cố chuyển sang "Đang theo dõi"
@@ -95,7 +96,7 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 - **Ổn định:** đóng thẳng từ "Đang theo dõi" (cùng quy tắc đóng theo mức).
 
 ### 4.3 Vòng đời tóm tắt
-- **Cảnh báo:** Mới → (Leo thang) → Đã tiếp nhận → Đang xử lý → Đã đóng, hoặc → *Chuyển sự cố*.
+- **Cảnh báo:** Mới → (Leo thang, chỉ Nhẹ và Trung bình) → Đã tiếp nhận → Đang xử lý → Đã đóng, hoặc → *Chuyển sự cố*.
 - **Sự cố:** Mới → Đang xử lý ⇄ Đang theo dõi → Đã đóng. *Chuyển viện* ghi vào diễn biến, sự cố vẫn mở cho tới khi bác sĩ đóng.
 
 ---
@@ -106,7 +107,7 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 |---|---|---|
 | 1 | Cụ bấm nhầm thì sao? | Màn đỏ có nút "Bấm nhầm, quay lại"; sau khi gửi vẫn chọn lại được nơi; nhân viên thấy ngay và hủy theo quy trình. |
 | 2 | Cụ không nói được, không biết mình ở đâu? | SOS gửi trước, vị trí sau, không bắt buộc. Nhân viên luôn thấy giường của cụ. GPS gửi thêm nếu cụ cho phép. |
-| 3 | Không ai tiếp nhận thì sao? | Leo thang theo cấp, nhắc lại; cụ bấm lại thì báo lại mỗi phút. |
+| 3 | Không ai tiếp nhận thì sao? | SOS là Khẩn cấp nên không leo thang từng cấp: điều dưỡng phụ trách, người phụ trách ca, trưởng tầng, bác sĩ trực (không có thì mọi bác sĩ và quản lý) và nhân viên chăm sóc tầng giường được báo cùng lúc. Cụ bấm lại thì báo lại mỗi phút. Leo thang theo cấp chỉ áp cho cảnh báo Nhẹ, Trung bình. |
 | 4 | Hai điều dưỡng cùng nhận? | Khóa dòng cảnh báo; người sau nhận thông báo "đã có người tiếp nhận". |
 | 5 | Sao điều dưỡng được chuyển viện? | Ca cấp cứu phải chuyển ngay. Có thông báo quản lý ký bổ sung, nhật ký đầy đủ, phiếu tóm tắt. Bước duyệt trước cho ca không gấp là hướng phát triển. |
 | 6 | Sao bác sĩ mới đóng? | Tách người xử lý và người chốt hồ sơ; ca không có bác sĩ trực thì điều dưỡng đóng để không tồn đọng. |
@@ -116,16 +117,16 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 | 10 | Thông báo đẩy? | Chưa cấu hình Firebase. Hiện app nhân viên tự hỏi máy chủ mỗi 10 giây khi đang mở. Với app tắt, cần Firebase (đã có mã, thiếu khóa cấu hình). |
 | 11 | GPS trong nhà? | Sai số lớn, nên chỉ để tham khảo. Cụ chọn tầng, phòng bằng nút. Hướng sau: BLE hoặc thẻ NFC như hệ thống chuyên dụng. |
 | 12 | Cụ lú lẫn, không thao tác? | Nút không thay chuông gọi đầu giường; nút hỗ trợ của nhân viên và chuông vẫn là kênh chính. |
-| 13 | Đã kiểm thử thế nào? | App 733 test; backend 1030 test đơn vị và 57 test tích hợp (SOS, sự cố, hợp đồng API); đã chạy kịch bản đầu cuối với 16 vai trò thật. |
+| 13 | Đã kiểm thử thế nào? | App 735 test; backend 1030 test đơn vị và 57 test tích hợp (SOS, sự cố, hợp đồng API); đã chạy kịch bản đầu cuối với 16 vai trò thật. |
 | 14 | Chuẩn trợ năng? | Theo WCAG 2.2: đích chạm 72–88 px (chuẩn 24 px), chữ phóng 200% không tràn, biểu tượng luôn kèm chữ, có lối thoát ở mọi bước. Chưa thử với người cao tuổi thật. |
 | 15 | Người thân có được báo không? | SOS không tự báo người thân. Người liên hệ chính được báo theo luồng sự cố Khẩn cấp và khi chuyển viện (người cần báo trong nguyện vọng điều trị). |
-| 16 | Báo nhầm cũng phải bác sĩ đóng? | Đây là điểm hạn chế đã biết; đề xuất cho điều dưỡng đóng khi kết quả là "báo nhầm / xử lý tại chỗ". |
+| 16 | Báo nhầm cũng phải bác sĩ đóng? | Không. Có nút "Báo nhầm, cụ bình thường": điều dưỡng, trưởng tầng đóng ngay, bắt buộc ghi lý do, bác sĩ trực được báo. Ca đã thành sự cố hoặc nguy kịch thì vẫn do bác sĩ đóng. |
 | 17 | Vì sao phải có "tầng báo thêm"? | Để người ở gần cụ nhất tới ngay, mà người chịu trách nhiệm (tầng giường) không mất quyền kiểm soát. |
 
 ---
 
 ## 6. Số liệu để nhắc nhanh
-- App: **733** test đạt, `flutter analyze` sạch.
+- App: **735** test đạt, `flutter analyze` sạch.
 - Backend: **1030** test đơn vị, **57** test tích hợp liên quan SOS và sự cố, test đối chiếu hợp đồng API đạt.
 - Đầu cuối: cụ thử bấm SOS, **16 vai trò** nhân viên kiểm tra ai nhận, ai mở được, ai có lệnh gì.
 
@@ -135,8 +136,26 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 1. **Firebase** (thông báo đẩy khi app tắt): chưa cấu hình.
 2. **Thử với người cao tuổi thật**: chưa. Cần thử nhóm nhỏ trước.
 3. **Duyệt chuyển viện trước (hướng B)**: để sau, cần chủ dự án duyệt hợp đồng.
-4. **Cải tiến báo nhầm** (điều dưỡng đóng khi "báo nhầm"): chưa làm.
-5. **Web quản trị**: chưa cập nhật phần hiển thị hai dòng "Giường / Cụ báo đang ở" và hộp thoại khẩn cấp (mới có trên app di động); nút lệnh trên web vẫn tự theo quyền backend.
+4. **Tin báo người nhà khi đóng sự cố** ("đã xử lý xong"): chưa làm. Người nhà không có tài khoản app thì không nhận được tin tự động, chỉ còn nhân viên gọi điện.
+5. **Lệch với tài liệu nghiệp vụ `luong-nghiep-vu.md` BF-06** (cần cập nhật tài liệu, xem mục 8): quy tắc "SOS và sự cố Khẩn cấp do bác sĩ đóng" và nút "Báo nhầm" là quyết định mới, tài liệu còn ghi bước 6 và BR-M05-09 là điều dưỡng hoặc bác sĩ.
 6. **Hợp đồng API đổi** (`/sos/floors`, `floorId`, `roomId`, `extra_floor_area_id`): cần chủ dự án duyệt; tài liệu `glossary.md` dòng 810 cần thêm `activeFloors`, `activeRooms`.
 7. **Chưa push**: mã nằm ở nhánh cục bộ (app: `claude/flutter-elderly-screen-db21aa`; backend: `feature/gio-sinh-hoat-chung`).
 8. **Giới hạn demo:** bản web Chrome dùng proxy CORS tạm; trên điện thoại thật không cần.
+
+---
+
+## 8. Đối chiếu với luồng nghiệp vụ BF-06 (`docs/business/luong-nghiep-vu.md`)
+
+| Bước BF-06 | Nội dung theo tài liệu | Hệ thống và kịch bản này | Khớp |
+|---|---|---|---|
+| 1, 2, 3 | Tạo cảnh báo, xác định hạn, điều dưỡng phụ trách tiếp nhận | SOS tạo cảnh báo Khẩn cấp, hạn ngay lập tức, điều dưỡng và các nhóm nhận được báo | Khớp |
+| 4, 5 | Quá hạn thì leo thang cấp 1 (trưởng tầng và bác sĩ), cấp 2 (quản lý, chỉ giao người) | Chỉ áp Nhẹ, Trung bình. **Khẩn cấp không leo thang, báo đồng thời** (dòng 213, Q-67) | Khớp (đã sửa lời trong kịch bản) |
+| 6 | Điều dưỡng, bác sĩ, trưởng tầng xử lý, đóng hoặc chuyển sự cố | Đúng. **Riêng SOS: bác sĩ đóng, không có bác sĩ trực thì điều dưỡng, trưởng tầng**; thêm lối "báo nhầm" cho điều dưỡng | **Lệch, cần cập nhật tài liệu** |
+| 7, 7a | Ghi nhận sự cố, kích hoạt khẩn cấp, phân công người xử lý | Đúng (Kích hoạt khẩn cấp, Tiếp nhận xử lý, giao người) | Khớp |
+| 8 | Sự cố Khẩn cấp báo bác sĩ trực, trưởng tầng, quản lý, người liên hệ chính | Đúng, tin người liên hệ chính đã có sẵn | Khớp |
+| 9 | Sự cố ngã: báo bác sĩ, lập việc theo dõi, xem kế hoạch chăm sóc | Không thuộc luồng SOS, nằm ở nghiệp vụ sự cố ngã | Khớp |
+| 10, 10a | Chuyển viện (điều dưỡng, bác sĩ), phiếu tóm tắt, ghi nhận trở về | Đúng. Thêm: báo quản lý ký giấy chuyển, báo người nhà | Mở rộng thêm |
+| 11 | Điều dưỡng hoặc bác sĩ đóng sự cố; Trung bình trở lên cần xác nhận | **Khẩn cấp: bác sĩ đóng** (không có bác sĩ trực thì điều dưỡng, trưởng tầng); Nhẹ, Trung bình không đổi | **Lệch, cần cập nhật tài liệu** |
+| Dòng 214 (SOS) | Cảnh báo Khẩn cấp kèm phòng, giường, nơi tự chọn, GPS gửi lại mỗi 30 giây | Đúng. Thêm chọn tầng rồi chỗ, tầng báo thêm, chọn lại nơi | Khớp, mở rộng |
+
+Hai chỗ lệch là quyết định mới của chủ dự án (ngày 30/11/2026). Khi thuyết trình nói rõ: "tài liệu nghiệp vụ cho điều dưỡng hoặc bác sĩ đóng; theo thực tế viện, ca Khẩn cấp do bác sĩ chốt, nên đã siết lại và sẽ cập nhật tài liệu".
