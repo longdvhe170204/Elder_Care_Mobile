@@ -28,6 +28,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
   Map<int, Map<String, dynamic>> _types = const {};
   final Map<int, ResidentInfo> _info = {};
   String? _error, _notice;
+  bool _showClosed = false;
 
   @override
   void initState() {
@@ -40,9 +41,14 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
       if (_types.isEmpty) {
         _types = {for (final t in await loadIncidentTypes(widget.api)) t['id'] as int: t};
       }
-      final rows = (await widget.api.getList(
-        '/incidents?status=NEW&status=IN_PROGRESS&status=MONITORING',
+      var rows = (await widget.api.getList(
+        _showClosed ? '/incidents?status=CLOSED' : '/incidents?status=NEW&status=IN_PROGRESS&status=MONITORING',
       )).cast<Map<String, dynamic>>();
+      if (_showClosed) {
+        // Chỉ xem lại: 20 sự cố đóng gần nhất
+        rows = [...rows]..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
+        rows = rows.take(20).toList();
+      }
       if (!mounted) return;
       setState(() {
         _incidents = rows;
@@ -58,6 +64,15 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }
+  }
+
+  Future<void> _setClosed(bool closed) async {
+    if (_showClosed == closed) return;
+    setState(() {
+      _showClosed = closed;
+      _incidents = null;
+    });
+    await _load();
   }
 
   Future<void> _report() async {
@@ -106,13 +121,21 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
               ),
             ),
           const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(label: const Text('Đang xử lý'), selected: !_showClosed, onSelected: (_) => _setClosed(false)),
+              ChoiceChip(label: const Text('Đã đóng'), selected: _showClosed, onSelected: (_) => _setClosed(true)),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (_error != null) ...[
             Text(_error!, style: text.bodyMedium),
             OutlinedButton(onPressed: _load, child: const Text('Tải lại')),
           ] else if (_incidents == null)
             const Center(child: CircularProgressIndicator())
           else if (_incidents!.isEmpty)
-            Text('Không có sự cố đang xử lý.', style: text.bodyLarge)
+            Text(_showClosed ? 'Chưa có sự cố nào đã đóng.' : 'Không có sự cố đang xử lý.', style: text.bodyLarge)
           else
             for (final i in _incidents!)
               Builder(
