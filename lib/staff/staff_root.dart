@@ -33,6 +33,8 @@ import 'medication/medication_round_cache.dart';
 import 'medication/medication_round_gateway.dart';
 import 'medication/medication_round_repository.dart';
 import 'medication/medication_round_screen.dart';
+import 'notifications/call_reminder_api.dart';
+import 'notifications/call_reminder_screen.dart';
 import 'notifications/staff_inbox_screen.dart';
 import 'nutrition/family_food_screen.dart';
 import 'nutrition/meal_slip_screen.dart';
@@ -199,11 +201,13 @@ class _StaffRootState extends State<StaffRoot> {
       final alertId = src?['type'] == 'M05.ALERT' ? int.tryParse(src?['id'] as String? ?? '') : null;
       // Đang mở đúng cảnh báo này (kể cả tự kích hoạt khẩn cấp): không chặn bằng hộp thoại
       if (alertId != null && viewingAlerts.containsKey(alertId)) return;
+      final reminderId = src?['type'] == 'M13.CALL_REMINDER' ? int.tryParse(src?['id'] as String? ?? '') : null;
       final incidentId = src?['type'] == 'M05.INCIDENT' ? int.tryParse(src?['id'] as String? ?? '') : null;
       if (incidentId != null && viewingIncidents.containsKey(incidentId)) return;
       unawaited(
         _showUrgentDialog(
           alertId: alertId,
+          reminderId: reminderId,
           title: first['title'] as String?,
           detail: content.map((c) => c['content']).whereType<String>().firstOrNull,
         ),
@@ -213,7 +217,7 @@ class _StaffRootState extends State<StaffRoot> {
     }
   }
 
-  Future<void> _showUrgentDialog({String? title, String? detail, int? alertId}) async {
+  Future<void> _showUrgentDialog({String? title, String? detail, int? alertId, int? reminderId}) async {
     if (_urgentDialogOpen || !mounted) return;
     _urgentDialogOpen = true;
     if (title == null) {
@@ -268,6 +272,12 @@ class _StaffRootState extends State<StaffRoot> {
     // Có cảnh báo thì vào thẳng cảnh báo để tiếp nhận; không thì tới hộp thông báo
     if (alertId != null) {
       await openAlert(context, _session.api, alertId);
+    } else if (reminderId != null) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CallReminderScreen(reminders: CallReminderApi(_session.api), id: reminderId),
+        ),
+      );
     } else {
       _selectTab(StaffTab.inbox);
     }
