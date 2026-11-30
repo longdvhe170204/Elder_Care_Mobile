@@ -107,12 +107,47 @@ Future<void> _call(String number) => launchUrl(Uri(scheme: 'tel', path: number))
 
 /// Nút nhỏ ở góc trên bên phải màn đầu, xa chỗ ngón cái hay chạm (tránh bấm nhầm). Chạm mở màn SOS đỏ; chưa gửi gì cho đến
 /// khi chạm nút to trên màn đó.
-class SosButton extends StatelessWidget {
+class SosButton extends StatefulWidget {
   const SosButton({super.key, required this.api, required this.store, this.location});
 
   final ApiClient api;
   final SecureStore store;
   final SosLocationSource? location;
+
+  @override
+  State<SosButton> createState() => _SosButtonState();
+}
+
+class _SosButtonState extends State<SosButton> {
+  ApiClient get api => widget.api;
+  SecureStore get store => widget.store;
+  SosLocationSource? get location => widget.location;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_saveContacts());
+  }
+
+  /// Lưu sẵn số để gọi (viện, người đại diện) lúc còn mạng, để lần bị chặn đầu tiên mà mất mạng vẫn có số. Lỗi thì bỏ
+  /// qua: số cũ trong máy vẫn dùng được.
+  Future<void> _saveContacts() async {
+    try {
+      final token = await store.read(SessionController.deviceTokenKey);
+      if (token == null) return;
+      final body = await api.requestJson('GET', '/sos/contacts', headers: {'X-Device-Token': token});
+      if (body is! Map<String, dynamic>) return;
+      final facility = body['facilityPhone'] as String?;
+      if (facility != null && facility.isNotEmpty) await store.write(sosFacilityPhoneKey, facility);
+      final familyPhone = body['familyPhone'] as String?;
+      if (familyPhone != null && familyPhone.isNotEmpty) {
+        await store.write(sosFamilyPhoneKey, familyPhone);
+        await store.write(sosFamilyNameKey, body['familyName'] as String? ?? '');
+      }
+    } on Exception {
+      // Mất mạng hoặc lỗi: giữ số đã lưu
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -725,7 +760,13 @@ class _StatusScreenState extends State<_StatusScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+            if (_waitedLong && _facilityPhone != null) ...[
+              Text('Chưa có ai tới?', style: text.titleMedium, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: () => _call(_facilityPhone!), child: Text('Gọi viện: $_facilityPhone')),
+              const SizedBox(height: 24),
+            ],
             if (_chosenPlace != null)
               ..._doneStep(text, colors)
             else if (!_spotsFailed && _spots == null) ...[
@@ -750,6 +791,15 @@ class _StatusScreenState extends State<_StatusScreen> {
       ),
     );
   }
+
+  /// Đã gửi hơn 3 phút mà chưa có ai nhận: hiện thêm nút gọi viện để cụ yên tâm (hệ thống vẫn tự báo lại và leo thang).
+  bool get _waitedLong {
+    if (_status['status'] != 'SENT') return false;
+    final sentAt = DateTime.tryParse('${_status['sentAt']}');
+    return sentAt != null && DateTime.now().difference(sentAt) >= const Duration(minutes: 3);
+  }
+
+  String? get _facilityPhone => (_status['contacts'] as Map<String, dynamic>?)?['facilityPhone'] as String?;
 }
 
 /// Không gửi được: lý do bằng câu thường, gọi viện và 115 (FR-085, DESIGN.md 15.6).

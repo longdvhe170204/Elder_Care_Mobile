@@ -77,6 +77,8 @@ Future<void> openSosScreen(WidgetTester tester) async {
 
 Future<void> backHome(WidgetTester tester) async {
   await tester.scrollUntilVisible(find.text('Về màn Hôm nay'), 200, scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(find.text('Về màn Hôm nay'));
+  await tester.pump();
   await tester.tap(find.text('Về màn Hôm nay'));
 }
 
@@ -366,6 +368,84 @@ void main() {
     expect(jsonDecode(backend.calls('POST', '/sos/7/place').single.body), {'place': 'OTHER'});
     await backHome(tester);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('BR_47_openingHome_savesFacilityAndRepresentativeNumbers_forOfflineUse', (tester) async {
+    backend.on('GET', '/sos/contacts', 200, {
+      'facilityPhone': '02838000007',
+      'emergencyNumber': '115',
+      'familyName': 'Lê Văn Cường',
+      'familyPhone': '0911000101',
+    });
+    await pumpButton(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(await store.read(sosFacilityPhoneKey), '02838000007');
+    expect(await store.read(sosFamilyPhoneKey), '0911000101');
+    expect(await store.read(sosFamilyNameKey), 'Lê Văn Cường');
+  });
+
+  testWidgets('BR_47_contactsUnavailable_keepsOldSavedNumbers', (tester) async {
+    await store.write(sosFamilyPhoneKey, '0900000000');
+    backend.on('GET', '/sos/contacts', 500, {'errorCode': 'X'});
+    await pumpButton(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(await store.read(sosFamilyPhoneKey), '0900000000');
+  });
+
+  testWidgets('BR_47_offlineFirstPress_showsSavedFamilyNumber', (tester) async {
+    await store.write(sosFacilityPhoneKey, '02838000009');
+    await store.write(sosFamilyPhoneKey, '0911000101');
+    await store.write(sosFamilyNameKey, 'Lê Văn Cường');
+    backend.down = true;
+    await pumpButton(tester);
+    await press(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Máy chưa kết nối mạng.'), findsOneWidget);
+    expect(find.text('Gọi người nhà: Lê Văn Cường'), findsOneWidget);
+    expect(find.text('Gọi viện: 02838000009'), findsOneWidget);
+  });
+
+  testWidgets('BR_47_sentOver3MinutesNoOneReceived_showsCallFacilityButton', (tester) async {
+    final old = DateTime.now().subtract(const Duration(minutes: 10)).toUtc().toIso8601String();
+    backend
+      ..on('POST', '/sos', 201, {...status('SENT'), 'sentAt': old})
+      ..on('GET', '/sos/current', 200, {...status('SENT'), 'sentAt': old});
+    await pumpButton(tester);
+    await press(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Chưa có ai tới?'), findsOneWidget);
+    expect(find.text('Gọi viện: 02838000001'), findsOneWidget);
+  });
+
+  testWidgets('BR_47_sentJustNow_noCallFacilityButton', (tester) async {
+    final recent = DateTime.now().toUtc().toIso8601String();
+    backend
+      ..on('POST', '/sos', 201, {...status('SENT'), 'sentAt': recent})
+      ..on('GET', '/sos/current', 200, {...status('SENT'), 'sentAt': recent});
+    await pumpButton(tester);
+    await press(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Chưa có ai tới?'), findsNothing);
+  });
+
+  testWidgets('BR_47_sentOver3Minutes_butReceived_noCallFacilityButton', (tester) async {
+    final old = DateTime.now().subtract(const Duration(minutes: 10)).toUtc().toIso8601String();
+    backend
+      ..on('POST', '/sos', 201, {...status('RECEIVED', receiver: 'Lý Thị Mai'), 'sentAt': old})
+      ..on('GET', '/sos/current', 200, {...status('RECEIVED', receiver: 'Lý Thị Mai'), 'sentAt': old});
+    await pumpButton(tester);
+    await press(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Lý Thị Mai đang đến.'), findsOneWidget);
+    expect(find.text('Chưa có ai tới?'), findsNothing);
   });
 
   testWidgets('K9_offlineShowsSavedNumberAnd115_noQueue', (tester) async {

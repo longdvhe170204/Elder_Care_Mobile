@@ -95,6 +95,18 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 - **Xấu đi:** *Mở lại xử lý* (bắt buộc ghi lý do).
 - **Ổn định:** đóng thẳng từ "Đang theo dõi" (cùng quy tắc đóng theo mức).
 
+### 4.2b Cụ không ở viện bấm SOS (ở nhà hoặc nằm bệnh viện)
+- **Cụ thấy:** màn "Chưa gửi được" với nút to nhất **"Gọi người nhà: tên"** (số của người đại diện, app lưu sẵn trong máy), rồi "Gọi cấp cứu 115", rồi "Gọi viện" ở dạng nút phụ.
+- **Hệ thống làm:** không tạo cảnh báo (nhân viên không tới được). Người liên hệ chính nhận thông báo khẩn kèm nút **"Xem vị trí lúc bấm SOS"**: bản đồ trong app, vòng sai số, "Chỉ đường từ chỗ tôi". Bác sĩ trực và trưởng tầng chỉ nhận tin mức Nhẹ để biết.
+- **Vị trí:** gửi **một lần lúc bấm**, không theo dõi liên tục; không có quyền hoặc không bắt được GPS thì thông báo vẫn đi, chỉ thiếu bản đồ.
+- **Người nhà chưa có tài khoản:** không nhận được thông báo, nhưng cụ vẫn bấm gọi được người đại diện từ máy của mình.
+- **Chờ lâu khi cụ ở viện:** sau 3 phút chưa ai tiếp nhận, màn "Đã gửi" hiện thêm "Chưa có ai tới? Gọi viện".
+- **Lưu ý khi nói:** phần gửi vị trí cho người nhà **trái Q-373** ("người thân không thấy vị trí"), đã ghi đề xuất ở `specs/007-health-alert-incident/de-xuat-sos-ngoai-vien.md`, chờ chủ dự án duyệt.
+
+### 4.2c Bản đồ trong app
+- Nhân viên mở GPS của cảnh báo SOS: bản đồ ngay trong app (OpenStreetMap), nút "Chỉ đường từ chỗ tôi" vẽ đường và thời gian ước tính; "Mở Google Maps" giữ làm phương án phụ để dẫn đường giọng nói.
+- Nền bản đồ và đường đi hiện dùng dịch vụ công cộng dùng thử; bản chạy thật cần máy chủ bản đồ riêng hoặc gói trả phí.
+
 ### 4.3 Vòng đời tóm tắt
 - **Cảnh báo:** Mới → (Leo thang, chỉ Nhẹ và Trung bình) → Đã tiếp nhận → Đang xử lý → Đã đóng, hoặc → *Chuyển sự cố*.
 - **Sự cố:** Mới → Đang xử lý ⇄ Đang theo dõi → Đã đóng. *Chuyển viện* ghi vào diễn biến, sự cố vẫn mở cho tới khi bác sĩ đóng.
@@ -117,16 +129,18 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 | 10 | Thông báo đẩy? | Chưa cấu hình Firebase. Hiện app nhân viên tự hỏi máy chủ mỗi 10 giây khi đang mở. Với app tắt, cần Firebase (đã có mã, thiếu khóa cấu hình). |
 | 11 | GPS trong nhà? | Sai số lớn, nên chỉ để tham khảo. Cụ chọn tầng, phòng bằng nút. Hướng sau: BLE hoặc thẻ NFC như hệ thống chuyên dụng. |
 | 12 | Cụ lú lẫn, không thao tác? | Nút không thay chuông gọi đầu giường; nút hỗ trợ của nhân viên và chuông vẫn là kênh chính. |
-| 13 | Đã kiểm thử thế nào? | App 735 test; backend 1030 test đơn vị và 57 test tích hợp (SOS, sự cố, hợp đồng API); đã chạy kịch bản đầu cuối với 16 vai trò thật. |
+| 13 | Đã kiểm thử thế nào? | App 749 test; backend 1030 test đơn vị và 57 test tích hợp (SOS, sự cố, hợp đồng API); đã chạy kịch bản đầu cuối với 16 vai trò thật. |
 | 14 | Chuẩn trợ năng? | Theo WCAG 2.2: đích chạm 72–88 px (chuẩn 24 px), chữ phóng 200% không tràn, biểu tượng luôn kèm chữ, có lối thoát ở mọi bước. Chưa thử với người cao tuổi thật. |
-| 15 | Người thân có được báo không? | SOS không tự báo người thân. Người liên hệ chính được báo theo luồng sự cố Khẩn cấp và khi chuyển viện (người cần báo trong nguyện vọng điều trị). |
+| 15 | Người thân có được báo không? | Cụ **đang ở viện** bấm SOS: không báo người nhà, để viện xử lý; người liên hệ chính được báo theo luồng sự cố Khẩn cấp và khi chuyển viện. Cụ **không ở viện** (ở nhà, nằm bệnh viện): người liên hệ chính được báo ngay kèm vị trí vì nhân viên không tới được (đề xuất, chờ chủ dự án duyệt). |
+| 18 | Cụ ở nhà bấm SOS thì sao? | Không tạo cảnh báo. Màn cụ hiện nút gọi người đại diện, 115 và viện; người liên hệ chính nhận thông báo kèm bản đồ; bác sĩ và trưởng tầng nhận tin để biết. |
+| 19 | Vị trí của cụ có bị theo dõi liên tục không? | Không. Chỉ gửi một lần lúc cụ bấm SOS khi không ở viện; trong viện gửi mỗi 30 giây chỉ tới khi có người tới nơi; không theo dõi nền. |
 | 16 | Báo nhầm cũng phải bác sĩ đóng? | Không. Có nút "Báo nhầm, cụ bình thường": điều dưỡng, trưởng tầng đóng ngay, bắt buộc ghi lý do, bác sĩ trực được báo. Ca đã thành sự cố hoặc nguy kịch thì vẫn do bác sĩ đóng. |
 | 17 | Vì sao phải có "tầng báo thêm"? | Để người ở gần cụ nhất tới ngay, mà người chịu trách nhiệm (tầng giường) không mất quyền kiểm soát. |
 
 ---
 
 ## 6. Số liệu để nhắc nhanh
-- App: **735** test đạt, `flutter analyze` sạch.
+- App: **749** test đạt, `flutter analyze` sạch.
 - Backend: **1030** test đơn vị, **57** test tích hợp liên quan SOS và sự cố, test đối chiếu hợp đồng API đạt.
 - Đầu cuối: cụ thử bấm SOS, **16 vai trò** nhân viên kiểm tra ai nhận, ai mở được, ai có lệnh gì.
 
@@ -137,7 +151,11 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 2. **Thử với người cao tuổi thật**: chưa. Cần thử nhóm nhỏ trước.
 3. **Duyệt chuyển viện trước (hướng B)**: để sau, cần chủ dự án duyệt hợp đồng.
 4. **Tin báo người nhà khi đóng sự cố** ("đã xử lý xong"): chưa làm. Người nhà không có tài khoản app thì không nhận được tin tự động, chỉ còn nhân viên gọi điện.
-5. **Lệch với tài liệu nghiệp vụ `luong-nghiep-vu.md` BF-06** (cần cập nhật tài liệu, xem mục 8): quy tắc "SOS và sự cố Khẩn cấp do bác sĩ đóng" và nút "Báo nhầm" là quyết định mới, tài liệu còn ghi bước 6 và BR-M05-09 là điều dưỡng hoặc bác sĩ.
+5. **Tài liệu nghiệp vụ BF-06 đã cập nhật ngày 01/12** (bước 6, bước 11, BR-M05-09 trong `luong-nghiep-vu.md`, `nghiep-vu.md`): sự cố Khẩn cấp do bác sĩ đóng, thêm "Báo nhầm". Chưa commit lên nhánh chung, chờ duyệt cùng nhánh.
+5b. **Gửi vị trí GPS cho người nhà khi cụ không ở viện trái Q-373**: đã cài, chưa sửa Q-373, BR-M05-28, spec 009, spec 012; chờ chủ dự án duyệt (xem `specs/007-health-alert-incident/de-xuat-sos-ngoai-vien.md`).
+5c. **Người liên hệ chính chưa có tài khoản app** thì không nhận thông báo và bản đồ; cụ vẫn gọi được người đại diện. Chưa có kênh SMS dự phòng.
+5d. **Bản đồ và đường đi dùng dịch vụ công cộng dùng thử** (OpenStreetMap, OSRM): chưa dùng thật nhiều người được.
+5e. **Chưa thử bằng điện thoại thật** (GPS thật, màn quay số): xem `docs/kiem-thu-may-that-sos.md`.
 6. **Hợp đồng API đổi** (`/sos/floors`, `floorId`, `roomId`, `extra_floor_area_id`): cần chủ dự án duyệt; tài liệu `glossary.md` dòng 810 cần thêm `activeFloors`, `activeRooms`.
 7. **Chưa push**: mã nằm ở nhánh cục bộ (app: `claude/flutter-elderly-screen-db21aa`; backend: `feature/gio-sinh-hoat-chung`).
 8. **Giới hạn demo:** bản web Chrome dùng proxy CORS tạm; trên điện thoại thật không cần.
@@ -150,12 +168,14 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 |---|---|---|---|
 | 1, 2, 3 | Tạo cảnh báo, xác định hạn, điều dưỡng phụ trách tiếp nhận | SOS tạo cảnh báo Khẩn cấp, hạn ngay lập tức, điều dưỡng và các nhóm nhận được báo | Khớp |
 | 4, 5 | Quá hạn thì leo thang cấp 1 (trưởng tầng và bác sĩ), cấp 2 (quản lý, chỉ giao người) | Chỉ áp Nhẹ, Trung bình. **Khẩn cấp không leo thang, báo đồng thời** (dòng 213, Q-67) | Khớp (đã sửa lời trong kịch bản) |
-| 6 | Điều dưỡng, bác sĩ, trưởng tầng xử lý, đóng hoặc chuyển sự cố | Đúng. **Riêng SOS: bác sĩ đóng, không có bác sĩ trực thì điều dưỡng, trưởng tầng**; thêm lối "báo nhầm" cho điều dưỡng | **Lệch, cần cập nhật tài liệu** |
+| 6 | Điều dưỡng, bác sĩ, trưởng tầng xử lý, đóng hoặc chuyển sự cố | Đúng. **Riêng SOS: bác sĩ đóng, không có bác sĩ trực thì điều dưỡng, trưởng tầng**; thêm lối "báo nhầm" cho điều dưỡng | Khớp (tài liệu đã cập nhật 01/12) |
 | 7, 7a | Ghi nhận sự cố, kích hoạt khẩn cấp, phân công người xử lý | Đúng (Kích hoạt khẩn cấp, Tiếp nhận xử lý, giao người) | Khớp |
 | 8 | Sự cố Khẩn cấp báo bác sĩ trực, trưởng tầng, quản lý, người liên hệ chính | Đúng, tin người liên hệ chính đã có sẵn | Khớp |
 | 9 | Sự cố ngã: báo bác sĩ, lập việc theo dõi, xem kế hoạch chăm sóc | Không thuộc luồng SOS, nằm ở nghiệp vụ sự cố ngã | Khớp |
 | 10, 10a | Chuyển viện (điều dưỡng, bác sĩ), phiếu tóm tắt, ghi nhận trở về | Đúng. Thêm: báo quản lý ký giấy chuyển, báo người nhà | Mở rộng thêm |
-| 11 | Điều dưỡng hoặc bác sĩ đóng sự cố; Trung bình trở lên cần xác nhận | **Khẩn cấp: bác sĩ đóng** (không có bác sĩ trực thì điều dưỡng, trưởng tầng); Nhẹ, Trung bình không đổi | **Lệch, cần cập nhật tài liệu** |
+| 11 | Điều dưỡng hoặc bác sĩ đóng sự cố; Trung bình trở lên cần xác nhận | **Khẩn cấp: bác sĩ đóng** (không có bác sĩ trực thì điều dưỡng, trưởng tầng); Nhẹ, Trung bình không đổi | Khớp (tài liệu đã cập nhật 01/12) |
 | Dòng 214 (SOS) | Cảnh báo Khẩn cấp kèm phòng, giường, nơi tự chọn, GPS gửi lại mỗi 30 giây | Đúng. Thêm chọn tầng rồi chỗ, tầng báo thêm, chọn lại nơi | Khớp, mở rộng |
 
-Hai chỗ lệch là quyết định mới của chủ dự án (ngày 30/11/2026). Khi thuyết trình nói rõ: "tài liệu nghiệp vụ cho điều dưỡng hoặc bác sĩ đóng; theo thực tế viện, ca Khẩn cấp do bác sĩ chốt, nên đã siết lại và sẽ cập nhật tài liệu".
+Hai chỗ trước đây lệch là quyết định mới của chủ dự án (ngày 30/11/2026); tài liệu đã cập nhật ngày 01/12/2026. Khi thuyết trình nói rõ: "tài liệu cũ cho điều dưỡng hoặc bác sĩ đóng; theo thực tế viện, ca Khẩn cấp do bác sĩ chốt, nên đã siết lại và cập nhật tài liệu".
+
+Chỗ còn lệch với quy định đã chốt: **Q-373** ("người thân không thấy vị trí") và dòng "người thân không được báo khi cụ bấm nút". Phần cụ không ở viện bấm SOS làm ngược hai dòng này, đã ghi đề xuất, chờ chủ dự án duyệt.
