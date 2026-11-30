@@ -106,6 +106,34 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
 
   bool _noCompanion = false;
 
+  /// Giờ chuyển: mặc định "ngay bây giờ"; ghi nhận sau thì chọn giờ thực tế (không ở tương lai).
+  bool _pickTime = false;
+  TimeOfDay? _time;
+
+  DateTime? get _transferAt {
+    if (!_pickTime || _time == null) return null;
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day, _time!.hour, _time!.minute);
+  }
+
+  String? get _timeError {
+    if (!_pickTime) return null;
+    final at = _transferAt;
+    if (at == null) return 'Chọn giờ chuyển';
+    if (at.isAfter(DateTime.now().add(const Duration(minutes: 1)))) return 'Giờ chuyển không được ở tương lai';
+    return null;
+  }
+
+  Future<void> _chooseTime() async {
+    final picked = await showTimePicker(context: context, initialTime: _time ?? TimeOfDay.now());
+    if (picked != null && mounted) {
+      setState(() {
+        _time = picked;
+        _error = null;
+      });
+    }
+  }
+
   /// Gợi ý theo phiếu nguyện vọng khi điều trị của cụ (người đi cùng: người nhà, nhân viên viện, tùy ca).
   String? get _companionHint => switch ((_info?['treatmentWish'] as Map?)?['accompaniedBy']) {
     'FAMILY' => 'Nguyện vọng của cụ: người nhà đi cùng',
@@ -131,6 +159,8 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
       : _textCheck(_companion.text, 'Người đi cùng', empty: 'Nhập người đi cùng hoặc chọn Không có');
 
   String? get _formError {
+    final timeProblem = _timeError;
+    if (timeProblem != null) return timeProblem;
     final unit = _unitError;
     if (unit != null) return unit;
     final companion = _companionError;
@@ -156,6 +186,7 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
         '/incidents/${widget.incidentId}/transfer-out',
         {
           'transferUnit': _unit.text.trim(),
+          if (_transferAt != null) 'transferAt': _transferAt!.toUtc().toIso8601String(),
           'companion': _noCompanion ? 'Không có người đi cùng' : _companion.text.trim(),
           if (_handoverStaffId != null) 'handoverStaffId': _handoverStaffId,
           if (_mustAsk) 'requiredContactReached': _reached,
@@ -206,7 +237,11 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     // Lỗi của ô nơi chuyển đến, người đi cùng, nhân viên bàn giao đã hiện ngay dưới ô nên không lặp ở cuối form.
-    final fieldError = _unitError != null || _companionError != null || (_staff.isNotEmpty && _handoverStaffId == null);
+    final fieldError =
+        _timeError != null ||
+        _unitError != null ||
+        _companionError != null ||
+        (_staff.isNotEmpty && _handoverStaffId == null);
     final error = _submitted && !fieldError ? _formError : null;
     Widget seg(String label, bool on, VoidCallback onTap) => Expanded(
       child: SizedBox(
@@ -225,6 +260,33 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
         const SizedBox(height: 12),
         _beforeTransfer(context),
         const SizedBox(height: 16),
+        Text('Chuyển lúc', style: text.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('Ngay bây giờ'),
+              selected: !_pickTime,
+              onSelected: (_) => setState(() => _pickTime = false),
+            ),
+            ChoiceChip(
+              label: Text(_pickTime && _time != null ? 'Lúc ${_time!.format(context)}' : 'Chọn giờ khác'),
+              selected: _pickTime,
+              onSelected: (_) async {
+                setState(() => _pickTime = true);
+                if (_time == null) await _chooseTime();
+              },
+            ),
+            if (_pickTime) TextButton(onPressed: _chooseTime, child: const Text('Đổi giờ')),
+          ],
+        ),
+        if (_submitted && _timeError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(_timeError!, style: text.bodySmall?.copyWith(color: scheme.error)),
+          ),
+        const SizedBox(height: 12),
         TextField(
           controller: _unit,
           decoration: InputDecoration(labelText: 'Chuyển đến (bệnh viện)', errorText: _submitted ? _unitError : null),
