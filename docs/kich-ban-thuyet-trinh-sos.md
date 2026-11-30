@@ -134,6 +134,10 @@ Dùng khi **xử lý xong nhưng còn cần quan sát** (ví dụ sau ngã).
 | 15 | Người thân có được báo không? | Cụ **đang ở viện** bấm SOS: không báo người nhà, để viện xử lý; người liên hệ chính được báo theo luồng sự cố Khẩn cấp và khi chuyển viện. Cụ **không ở viện** (ở nhà, nằm bệnh viện): người liên hệ chính được báo ngay kèm vị trí vì nhân viên không tới được (đề xuất, chờ chủ dự án duyệt). |
 | 18 | Cụ ở nhà bấm SOS thì sao? | Không tạo cảnh báo. Màn cụ hiện nút gọi người đại diện, 115 và viện; người liên hệ chính nhận thông báo kèm bản đồ; bác sĩ và trưởng tầng nhận tin để biết. |
 | 19 | Vị trí của cụ có bị theo dõi liên tục không? | Không. Chỉ gửi một lần lúc cụ bấm SOS khi không ở viện; trong viện gửi mỗi 30 giây chỉ tới khi có người tới nơi; không theo dõi nền. |
+| 20 | Sao gọi lại 115 vẫn ghi lại một lần nữa? | Mỗi lượt gọi 115 là một mốc cấp cứu thật nên phải ghi; lần gọi lại thường do lần đầu chưa hiệu quả (máy bận, xe chưa tới), rất đáng truy vết. |
+| 21 | Sao không bắt ghi kết quả mọi lượt gọi? | Lúc đang cấp cứu, mỗi thao tác thêm là chậm. Lần đầu bắt buộc "Đã gọi được / Không gọi được"; các lần gọi lại chỉ có dòng nhỏ "Kết quả?" bỏ qua được, vẫn đủ giờ gọi. |
+| 22 | Bỏ qua kết quả thì báo cáo có thiếu? | Báo cáo vẫn có đủ giờ và số lượt gọi. Kết quả lần đầu luôn có; kết quả các lần sau nhân viên ghi vào Diễn biến nếu cần. |
+| 23 | Có chống bấm nhầm 115 không? | Nút chỉ mở trình quay số của máy; cuộc gọi chỉ diễn ra khi người dùng bấm gọi. Ghi mốc không gọi và không tốn phí. |
 | 16 | Báo nhầm cũng phải bác sĩ đóng? | Không. Có nút "Báo nhầm, cụ bình thường": điều dưỡng, trưởng tầng đóng ngay, bắt buộc ghi lý do, bác sĩ trực được báo. Ca đã thành sự cố hoặc nguy kịch thì vẫn do bác sĩ đóng. |
 | 17 | Vì sao phải có "tầng báo thêm"? | Để người ở gần cụ nhất tới ngay, mà người chịu trách nhiệm (tầng giường) không mất quyền kiểm soát. |
 

@@ -385,6 +385,10 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     final content = (i['content'] as Map?) ?? const {};
     final type = _types[i['currentTypeId'] ?? content['incidentTypeId']];
     final progressions = ((i['progressions'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    // Sự cố đã có lượt gọi 115 được (kể cả lượt ghi từ cảnh báo trước khi chuyển sự cố)
+    final calledBefore = progressions.any(
+      (p) => p['typeCode'] == 'CALL_EMERGENCY' && '${p['content'] ?? ''}'.contains('Đã gọi được'),
+    );
     final c = _commands;
     final open = i['status'] != 'CLOSED' && i['status'] != 'VOIDED';
     final critical = i['level'] == 'CRITICAL' || i['wasEmergency'] == true;
@@ -536,16 +540,11 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
               ),
               onPressed: _call115,
               icon: const Icon(LucideIcons.phone),
-              label: Text(
-                progressions.any(
-                      (p) => p['typeCode'] == 'CALL_EMERGENCY' && '${p['content'] ?? ''}'.contains('Đã gọi được'),
-                    )
-                    ? 'Gọi lại cấp cứu 115'
-                    : 'Gọi cấp cứu 115',
-              ),
+              label: Text(calledBefore ? 'Gọi lại cấp cứu 115' : 'Gọi cấp cứu 115'),
             ),
           ),
-          if (_call != null && _callResult == null) ...[
+          // Lần đầu: hỏi kết quả bằng hai nút to. Gọi lại: vẫn ghi lượt mới, kết quả chỉ là dòng nhỏ bỏ qua được
+          if (_call != null && _callResult == null && !calledBefore) ...[
             const SizedBox(height: 8),
             Row(
               children: [
@@ -559,6 +558,15 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                     child: const Text('Không gọi được'),
                   ),
                 ),
+              ],
+            ),
+          ] else if (_call != null && _callResult == null) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Đã ghi lượt gọi lại. Kết quả?', style: text.bodyMedium),
+                TextButton(onPressed: () => _callResultTap('CONNECTED'), child: const Text('Gọi được')),
+                TextButton(onPressed: () => _callResultTap('NOT_CONNECTED'), child: const Text('Không được')),
               ],
             ),
           ],
