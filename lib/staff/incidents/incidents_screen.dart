@@ -265,12 +265,19 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
 
   final _noteCtl = TextEditingController();
 
+  String? _noteError;
+
   Future<void> _sendNote() async {
     final content = _noteCtl.text.trim();
-    if (content.isEmpty) {
-      setState(() => _error = 'Nhập diễn biến trước khi gửi.');
+    if (content.length < 3) {
+      setState(() => _noteError = content.isEmpty ? 'Nhập diễn biến trước khi gửi' : 'Diễn biến quá ngắn');
       return;
     }
+    if (content.length > 2000) {
+      setState(() => _noteError = 'Diễn biến tối đa 2000 ký tự');
+      return;
+    }
+    setState(() => _noteError = null);
     _noteCtl.clear();
     await _quick('OTHER_ACTION', content);
   }
@@ -469,24 +476,6 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                   ),
                 if (open && c.contains('progressions')) ...[
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ActionChip(
-                        label: const Text('Đã đánh giá'),
-                        onPressed: _busy ? null : () => _quick('OTHER_ASSESSMENT', 'Đã đánh giá ban đầu'),
-                      ),
-                      ActionChip(
-                        label: const Text('Đã sơ cứu'),
-                        onPressed: _busy ? null : () => _quick('FIRST_AID', 'Đã sơ cứu tại chỗ'),
-                      ),
-                      ActionChip(
-                        label: const Text('Đã báo bác sĩ'),
-                        onPressed: _busy ? null : () => _quick('CALL_SUPPORT', 'Đã báo bác sĩ'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
                   // Ô ghi diễn biến hiện sẵn, không phải bấm thêm nút Ghi chú
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,7 +486,12 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                           minLines: 1,
                           maxLines: 3,
                           maxLength: 2000,
-                          decoration: const InputDecoration(hintText: 'Ghi diễn biến…', counterText: ''),
+                          onChanged: (_) => _noteError == null ? null : setState(() => _noteError = null),
+                          decoration: InputDecoration(
+                            hintText: 'Ghi diễn biến…',
+                            counterText: '',
+                            errorText: _noteError,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
