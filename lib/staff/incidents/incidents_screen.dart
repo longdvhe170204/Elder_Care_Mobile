@@ -277,6 +277,12 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
     return null;
   }
 
+  /// Năm diễn biến mới nhất, xếp theo thời gian từ trên xuống: cũ ở trên, mới ở dưới sát ô nhập.
+  List<Map<String, dynamic>> _lastFive(List<Map<String, dynamic>> all) {
+    final sorted = [...all]..sort((a, b) => '${a['occurredAt']}'.compareTo('${b['occurredAt']}'));
+    return sorted.length > 5 ? sorted.sublist(sorted.length - 5) : sorted;
+  }
+
   Future<void> _sendNote() async {
     final content = _noteCtl.text.trim();
     final problem = _noteCheck(content);
@@ -460,7 +466,7 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
                 Text('Diễn biến', style: text.titleMedium),
                 const SizedBox(height: 4),
                 if (progressions.isEmpty) Text('Chưa ghi diễn biến.', style: text.bodyMedium),
-                for (final p in progressions.reversed.take(5))
+                for (final p in _lastFive(progressions))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
