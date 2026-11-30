@@ -325,6 +325,21 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     }
   }
 
+  /// Cụ bấm nhầm, nhân viên tới thấy bình thường: đóng ngay, Bác sĩ trực được báo (không cần duyệt).
+  Future<void> _closeFalseAlarm() async {
+    final resolution = await askText(
+      context,
+      title: 'Báo nhầm, cụ bình thường',
+      label: 'Lý do (ví dụ: đã tới, cụ ổn)',
+      action: 'Đóng là báo nhầm',
+    );
+    if (resolution == null || !mounted) return;
+    if (await _post('/alerts/${widget.alertId}/close', {'resolution': resolution, 'falseAlarm': true}, 'close') &&
+        mounted) {
+      Navigator.of(context).pop('Đã đóng là báo nhầm. Bác sĩ trực được báo.');
+    }
+  }
+
   Future<void> _followUp() async {
     final content = await askText(context, title: 'Ghi theo dõi', label: 'Kết quả theo dõi');
     if (content == null || !mounted) return;
@@ -627,6 +642,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
           ),
         if (c.contains('follow-up')) _secondary('Ghi theo dõi', _followUp),
         if (c.contains('close')) _secondary('Đóng cảnh báo', _close),
+        if (c.contains('close-false-alarm')) _secondary('Báo nhầm, cụ bình thường', _closeFalseAlarm),
         if (c.isEmpty) Text('Bạn chỉ xem được cảnh báo này.', style: text.bodyMedium),
         if (_error != null)
           Semantics(
