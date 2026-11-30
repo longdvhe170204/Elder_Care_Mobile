@@ -87,6 +87,7 @@ void main() {
     await tapText(tester, 'Nguyễn Thị Lan');
     await tapText(tester, 'Đề nghị mua hộ');
     expect(fake.calls('GET', '/purchase-assistance-requests'), hasLength(1));
+    expect(find.widgetWithText(AppBar, 'Đề nghị mua hộ'), findsOneWidget);
   });
 
   testWidgets('BR_M10_10_khongPhaiNguoiDaiDien_khongCoDeNghiMuaHo', (tester) async {
