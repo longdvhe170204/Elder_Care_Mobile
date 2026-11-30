@@ -1,0 +1,80 @@
+# Kịch bản demo SOS từng bước: bấm gì, thấy gì, nói gì
+
+## 0. Các màn đã mở sẵn (khung điện thoại 420x860)
+
+| Tab | Vai trò | Địa chỉ | Tài khoản | Ghi chú |
+|---|---|---|---|---|
+| Cụ A | Cụ **Vũ Văn Hải** (trong viện, Tầng 3 Nhà A) | `localhost:5070` | `cu.test54577` / `CuTest@2026Strong!` | Đang lưu trú |
+| Điều dưỡng | **Lý Thị Mai** (phụ trách Tầng 3) | `localhost:5072` | `demo.dieuduong3` / `Demo2026!` | |
+| Cụ B | Cụ **Lê Thị Cúc** (đang tạm vắng) | `localhost:5073` | `cu.test80007` / `CuTest@2026Strong!` | Dùng cho ca ngoài viện |
+| Người nhà | **Lê Văn Cường** (người đại diện, liên hệ chính của cụ B) | `localhost:5071` | `demo.nguoithan` / `Demo2026!` | |
+| Bác sĩ (web) | **Phạm Đức Bình** | `127.0.0.1:5173` | `demo.bacsi` / `Demo2026!` | Màn máy tính |
+
+- **Không bấm F5** ở 4 tab điện thoại: GPS giả lập (cụ A Hoàn Kiếm, cụ B Cầu Giấy, điều dưỡng Bách Khoa, người nhà Hai Bà Trưng) sẽ mất; nếu lỡ thì nhờ tôi gắn lại.
+- Khung điện thoại bị đặt lại về máy tính thì chọn **Mobile** ở menu Viewport của khung trình duyệt.
+- Đổi trạng thái cụ khi cần: `bash <thư mục scratchpad>/doi-trang-thai-cu.sh <mã cụ> <trạng thái>` (mục 3).
+
+---
+
+## 1. Luồng chính (khoảng 8 phút): cụ ở viện bấm SOS, điều dưỡng xử lý, chuyển viện, bác sĩ đóng
+
+| # | Tab | Bấm | Sẽ thấy | Lời nói |
+|---|---|---|---|---|
+| 1 | Cụ A | Nút đỏ **SOS** góc phải trên | Màn đỏ, nút trắng to "GỌI NGƯỜI GIÚP", "Bấm nhầm, quay lại" nhỏ ở dưới | "Nút SOS nhỏ, đặt xa ngón cái để tránh bấm nhầm. Mở màn đỏ nhưng **chưa gửi gì**." |
+| 2 | Cụ A | Chạm nút trắng | "Đã gửi. Nhân viên đang được báo." rồi "Bạn đang ở đâu?" | "SOS gửi **ngay**, không chờ vị trí; cụ không nói được vẫn gọi được người." |
+| 3 | Cụ A | Chọn **tầng** (ô lớn), rồi chọn **chỗ** (phòng, hành lang, nhà vệ sinh…) | Nơi đã chọn hiện kèm nút "Chọn lại nơi" | "Hai lần chạm, không gõ chữ. Chọn nhầm thì chọn lại được." |
+| 4 | Điều dưỡng | Chờ tối đa 10 giây: hộp **KHẨN CẤP** → **Xem ngay** | Màn cảnh báo: Vũ Văn Hải, Phòng 301 · Tầng 3, giường, nơi cụ báo, thẻ vị trí GPS | "Điều dưỡng phụ trách, người phụ trách ca, trưởng tầng, bác sĩ trực và nhân viên chăm sóc tầng giường được báo **cùng lúc**." |
+| 5 | Điều dưỡng | Ở thẻ GPS bấm **Chỉ đường** | Bản đồ trong app, điểm đánh dấu và vòng sai số | "Bản đồ ngay trong app, không nhảy sang ứng dụng khác." |
+| 6 | Điều dưỡng | **Chỉ đường từ chỗ tôi** | Đường đi, "Cách bạn … km, đi ô tô khoảng … phút". Có nút "Mở Google Maps" | "Vẽ đường và thời gian ước tính; ai cần dẫn đường giọng nói thì mở Google Maps." Bấm mũi tên quay lại |
+| 7 | Điều dưỡng | **Tiếp nhận** | Cụ A thấy "Lý Thị Mai đang đến." | "Cụ biết có người đang tới." |
+| 8 | Điều dưỡng | **Đã tới nơi** | Cụ A thấy "Lý Thị Mai đã tới." | "Mốc tới nơi do hệ thống ghi, dùng để đo thời gian phản ứng." |
+| 9 | Điều dưỡng | **Bắt đầu xử lý** | Hiện các nút kết thúc | |
+| 10 | Điều dưỡng | **Kích hoạt khẩn cấp**, chọn loại (ví dụ "Khó thở, mất ý thức") | Mở sự cố Khẩn cấp, có thẻ thông tin khẩn cấp, "Gọi cấp cứu 115" | "Chuyển cảnh báo thành sự cố; thẻ khẩn cấp có dị ứng, thuốc, nguyện vọng, người liên hệ." |
+| 11 | Điều dưỡng | **Chuyển viện**, điền *Chuyển đến*, *Người đi cùng*, chọn *Nhân viên bàn giao*, **Xác nhận** | "Đã chuyển viện", phiếu tóm tắt, nút **Gọi người nhà** | "Ca cấp cứu chuyển ngay; có phiếu tóm tắt PDF, báo quản lý ký bổ sung và báo người nhà." |
+| 12 | Bác sĩ (web) | Menu **Cảnh báo, sự cố** → mở sự cố vừa tạo → **Đóng sự cố**, nhập kết quả, xác nhận | Sự cố "Đã đóng" | "Ca Khẩn cấp do **bác sĩ chốt**. Không có bác sĩ trực thì điều dưỡng đóng để không tồn đọng." |
+
+---
+
+## 2. Các trường hợp ngoài luồng chính
+
+| # | Tình huống | Cách làm | Sẽ thấy | Trả lời hội đồng |
+|---|---|---|---|---|
+| N1 | Cụ bấm nhầm trước khi gửi | Cụ A: **SOS** → **Bấm nhầm, quay lại** | Về màn Hôm nay, không có cảnh báo | "Màn đỏ chưa gửi gì; chạm nút trắng mới gửi." |
+| N2 | Cụ chọn sai nơi | Cụ A: sau khi gửi, chọn một nơi rồi **Chọn lại nơi** | Nơi mới thay nơi cũ (tối đa 5 lần; nhân viên tới rồi thì khóa) | "Dòng cũ giữ để truy vết, dòng mới nhất là nơi hiện hành." |
+| N3 | Cụ báo đang ở tầng khác tầng giường | Cụ A: chọn **tầng khác** | Tầng đó được báo thêm; điều dưỡng vẫn là người chịu trách nhiệm | "Người ở gần tới giúp, người phụ trách không mất quyền kiểm soát." |
+| N4 | Cụ bấm lại khi chưa ai nhận | Cụ A: gửi lại SOS | Báo lại cho nhóm nhận (khóa theo phút, không gửi lặp) | "SOS là Khẩn cấp nên **không leo thang từng cấp**, báo đồng thời; bấm lại thì báo lại." |
+| N5 | Chờ quá 3 phút chưa ai nhận | Cụ A: gửi SOS, **không** tiếp nhận, chờ 3 phút | Hiện "Chưa có ai tới?" và nút **Gọi viện** | "Cụ có đường gọi trực tiếp, hệ thống vẫn tự báo lại." |
+| N6 | Cụ vẫn bình thường (báo nhầm) | Điều dưỡng: **Bắt đầu xử lý** → **Báo nhầm, cụ bình thường** → nhập lý do → Lưu | "Đã đóng là báo nhầm. Bác sĩ trực được báo." Bác sĩ có tin mức Nhẹ | "Không cần bác sĩ duyệt; bắt buộc ghi lý do; bác sĩ trực được báo để nắm." |
+| N7 | Nhập sai khi đóng | Điều dưỡng: **Đóng cảnh báo** để trống; hoặc nhập quá 200 ký tự (báo nhầm: 190) | Báo lỗi, không đóng | "Kiểm tra cả ở app lẫn máy chủ." |
+| N8 | Form chuyển viện bỏ trống | Điều dưỡng (ở bước 11): bấm **Xác nhận** khi chưa điền | Lỗi đỏ ngay dưới từng ô; *Nhân viên bàn giao* bắt buộc | "Người bàn giao phải có để truy trách nhiệm." |
+| N9 | **Cụ ngoài viện bấm SOS** (cụ B đang Tạm vắng) | Cụ B: **SOS** → nút trắng | "Chưa gửi được"; nút to nhất **Gọi người nhà: Lê Văn Cường**, rồi 115, rồi "Gọi viện" | "Ở nhà hoặc nằm bệnh viện thì nhân viên không tới được; người nhà mới đi được." |
+| N10 | Người nhà nhận tin kèm vị trí | Người nhà: tab **Thông báo** → mở "Cảnh báo Khẩn cấp" → **Xem vị trí lúc bấm SOS** | Bản đồ nơi cụ B bấm, vòng sai số, **Chỉ đường từ chỗ tôi**, "Mở Google Maps" | "Vị trí gửi **một lần** lúc bấm, không theo dõi liên tục. Chỉ người liên hệ chính xem được." |
+| N11 | Bác sĩ nhận tin ngoài viện | Bác sĩ (web): **Thông báo** | Tin mức Nhẹ "Người cao tuổi bấm SOS ngoài viện", không có việc cần tiếp nhận | "Để nắm và hỗ trợ người nhà khi họ gọi." |
+| N12 | Người liên hệ chính **chưa có tài khoản** | Chạy `doi-trang-thai-cu.sh 9105 TEMPORARILY_ABSENT`, Cụ A bấm SOS | Cụ vẫn có nút "Gọi người nhà: Vũ Thị Hằng" (người đại diện); người nhà không nhận tin app | "Giới hạn đã biết: cần viện tạo tài khoản cho người liên hệ chính, hoặc làm kênh SMS." |
+| N13 | Mất mạng khi bấm SOS | Nhờ tôi bật giả lập mất mạng, Cụ A bấm SOS | "Máy chưa kết nối mạng." kèm Gọi viện, 115, Gọi người nhà (số đã lưu sẵn trong máy) | "Không xếp hàng gửi sau (sợ báo muộn); thay vào đó cho số để gọi ngay." |
+| N14 | Không cấp quyền vị trí | Nhờ tôi tắt giả lập GPS, Cụ B bấm SOS | Vẫn báo; người nhà nhận tin **không có** nút xem vị trí | "SOS không bao giờ chờ GPS hay bị chặn vì GPS." |
+| N15 | Cụ đã kết thúc lưu trú hoặc đã mất | (chỉ nói) | Không báo ai, chỉ hiện số để gọi | "Không còn được chăm sóc nên không tạo cảnh báo." |
+| N16 | Người nhà khác (không phải liên hệ chính) xem vị trí | (chỉ nói) | Bị từ chối 403 | "Quyền xem hẹp nhất có thể." |
+| N17 | Điều dưỡng bị chặn đóng Khẩn cấp | (chỉ nói; cần xếp bác sĩ vào ca đang chạy mới thấy) | Có bác sĩ trực thì chỉ bác sĩ đóng | "Hiện demo chưa có bác sĩ trực nên điều dưỡng đóng được." |
+
+---
+
+## 3. Lệnh chuẩn bị và dọn dẹp
+
+| Việc | Lệnh |
+|---|---|
+| Cụ B về lại "Tạm vắng" (cho N9) | `bash doi-trang-thai-cu.sh 9101 TEMPORARILY_ABSENT` |
+| Cụ B ở lại trong viện | `bash doi-trang-thai-cu.sh 9101 IN_RESIDENCE` |
+| Cụ A tạm vắng (cho N12) | `bash doi-trang-thai-cu.sh 9105 TEMPORARILY_ABSENT` |
+| Cụ A về lại trong viện | `bash doi-trang-thai-cu.sh 9105 IN_RESIDENCE` |
+| Dọn cảnh báo còn mở sau khi thử | Nhờ tôi chạy `close-open.js <mã cảnh báo>` |
+
+Tệp lệnh: `C:\Users\Admin\AppData\Local\Temp\claude\e156c16d34adc1dc\706dc3ae-d401-43f5-9d90-5ae2182a85ee\scratchpad\doi-trang-thai-cu.sh`
+
+---
+
+## 4. Ba điểm nên nói thẳng khi hội đồng hỏi
+
+1. Gửi vị trí GPS cho người nhà khi cụ ngoài viện **trái quy định Q-373** đã chốt; đã ghi đề xuất, chờ chủ dự án duyệt.
+2. Bản đồ và đường đi đang dùng dịch vụ công cộng dùng thử (OpenStreetMap, OSRM); bản chạy thật cần máy chủ riêng hoặc gói trả phí.
+3. Chưa thử với điện thoại thật và người cao tuổi thật; có bảng kiểm `docs/kiem-thu-may-that-sos.md`.
