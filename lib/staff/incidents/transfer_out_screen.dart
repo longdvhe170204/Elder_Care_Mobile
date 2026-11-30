@@ -179,7 +179,15 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
   Widget _form(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final error = _submitted ? _formError : null;
+    // Lỗi của ô nơi chuyển đến, người đi cùng, nhân viên bàn giao đã hiện ngay dưới ô nên không lặp ở cuối form.
+    final unit = _unit.text.trim(), companion = _companion.text.trim();
+    final fieldError =
+        unit.isEmpty ||
+        companion.isEmpty ||
+        unit.length > 200 ||
+        companion.length > 200 ||
+        (_staff.isNotEmpty && _handoverStaffId == null);
+    final error = _submitted && !fieldError ? _formError : null;
     Widget seg(String label, bool on, VoidCallback onTap) => Expanded(
       child: SizedBox(
         height: 52,
@@ -199,13 +207,31 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
         const SizedBox(height: 16),
         TextField(
           controller: _unit,
-          decoration: const InputDecoration(labelText: 'Chuyển đến (bệnh viện)'),
+          decoration: InputDecoration(
+            labelText: 'Chuyển đến (bệnh viện)',
+            errorText: !_submitted
+                ? null
+                : _unit.text.trim().isEmpty
+                ? 'Nhập nơi chuyển đến'
+                : _unit.text.trim().length > 200
+                ? 'Nơi chuyển đến tối đa 200 ký tự'
+                : null,
+          ),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _companion,
-          decoration: const InputDecoration(labelText: 'Người đi cùng (họ tên, chức danh)'),
+          decoration: InputDecoration(
+            labelText: 'Người đi cùng (họ tên, chức danh)',
+            errorText: !_submitted
+                ? null
+                : _companion.text.trim().isEmpty
+                ? 'Nhập người đi cùng'
+                : _companion.text.trim().length > 200
+                ? 'Người đi cùng tối đa 200 ký tự'
+                : null,
+          ),
           onChanged: (_) => setState(() {}),
         ),
         if (_staff.isNotEmpty) ...[

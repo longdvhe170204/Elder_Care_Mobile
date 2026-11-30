@@ -355,6 +355,9 @@ class ChoiceGrid extends StatelessWidget {
   );
 }
 
+/// Đồ đạc và cơ sở vật chất không đến từ cảnh báo sức khỏe nên không hiện khi chuyển cảnh báo thành sự cố.
+const _notHealthTypes = {'BELONGINGS_LOST', 'BELONGINGS_DAMAGED', 'FACILITY'};
+
 /// Chọn loại sự cố bằng ô lớn (dùng khi chuyển cảnh báo thành sự cố). Trả `null` khi bỏ.
 Future<Map<String, dynamic>?> pickIncidentType(BuildContext context, List<Map<String, dynamic>> types) =>
     showModalBottomSheet<Map<String, dynamic>>(
@@ -372,7 +375,7 @@ Future<Map<String, dynamic>?> pickIncidentType(BuildContext context, List<Map<St
             const SizedBox(height: 12),
             ChoiceGrid(
               children: [
-                for (final t in types)
+                for (final t in types.where((t) => !_notHealthTypes.contains(t['code'])))
                   ChoiceTile(
                     icon: typeIcon(t['code'] as String?),
                     label: typeShortName(t),
