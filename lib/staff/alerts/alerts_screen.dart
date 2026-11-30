@@ -184,6 +184,10 @@ class AlertDetailPage extends StatefulWidget {
   State<AlertDetailPage> createState() => _AlertDetailPageState();
 }
 
+/// Cảnh báo đang mở trên màn hình (nhiều trang chồng nhau thì đếm từng trang): hộp thoại khẩn cấp không hiện cho cảnh báo
+/// người dùng đang xem.
+final Map<int, int> viewingAlerts = {};
+
 class _AlertDetailPageState extends State<AlertDetailPage> {
   Map<String, dynamic>? _a;
   ResidentInfo? _info;
@@ -197,6 +201,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
   @override
   void initState() {
     super.initState();
+    viewingAlerts.update(widget.alertId, (n) => n + 1, ifAbsent: () => 1);
     _load();
     _timer = Timer.periodic(widget.refreshEvery, (_) => _load());
   }
@@ -204,6 +209,12 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    final n = (viewingAlerts[widget.alertId] ?? 1) - 1;
+    if (n <= 0) {
+      viewingAlerts.remove(widget.alertId);
+    } else {
+      viewingAlerts[widget.alertId] = n;
+    }
     super.dispose();
   }
 

@@ -40,6 +40,24 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
   Future<void> _save() async {
     if (_busy) return;
+    if (_current.text.isEmpty) {
+      setState(() => _error = 'Nhập mật khẩu hiện tại.');
+      return;
+    }
+    if (_next.text.isEmpty) {
+      setState(() {
+        _error = null;
+        _newPasswordError = 'Nhập mật khẩu mới.';
+      });
+      return;
+    }
+    if (_next.text == _current.text) {
+      setState(() {
+        _error = null;
+        _newPasswordError = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -95,7 +113,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: _next,
-                        decoration: InputDecoration(labelText: 'Mật khẩu mới', errorText: _newPasswordError),
+                        decoration: InputDecoration(
+                          labelText: 'Mật khẩu mới',
+                          errorText: _newPasswordError,
+                          errorMaxLines: 6,
+                        ),
                         obscureText: true,
                         autofillHints: const [AutofillHints.newPassword],
                       ),

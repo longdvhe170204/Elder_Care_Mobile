@@ -107,13 +107,19 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
   String? get _formError {
     if (_unit.text.trim().isEmpty) return 'Nhập nơi chuyển đến';
     if (_companion.text.trim().isEmpty) return 'Nhập người đi cùng';
+    if (_unit.text.trim().length > 200) return 'Nơi chuyển đến tối đa 200 ký tự';
+    if (_companion.text.trim().length > 200) return 'Người đi cùng tối đa 200 ký tự';
+    if (_staff.isNotEmpty && _handoverStaffId == null) return 'Chọn nhân viên bàn giao';
     if (_mustAsk && _reached == null) return 'Chọn đã liên hệ người nhà chưa';
     if (_mustAsk && _reached == false && !_emergency && _reason.text.trim().isEmpty) return 'Nhập lý do chưa hỏi được';
     return null;
   }
 
   Future<void> _submit() async {
-    setState(() => _submitted = true);
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
     if (_formError != null) return;
     setState(() {
       _busy = true;
@@ -207,12 +213,18 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
           DropdownButtonFormField<int>(
             initialValue: _handoverStaffId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Nhân viên bàn giao'),
+            decoration: InputDecoration(
+              labelText: 'Nhân viên bàn giao (bắt buộc)',
+              errorText: _submitted && _handoverStaffId == null ? 'Chọn nhân viên bàn giao' : null,
+            ),
             items: [
               for (final s in _staff)
                 DropdownMenuItem(value: s['id'] as int, child: Text('${s['fullName']} · ${s['position'] ?? ''}')),
             ],
-            onChanged: (v) => setState(() => _handoverStaffId = v),
+            onChanged: (v) => setState(() {
+              _handoverStaffId = v;
+              _error = null;
+            }),
           ),
         ],
         if (_mustAsk) ...[

@@ -197,6 +197,8 @@ class _StaffRootState extends State<StaffRoot> {
       final content = (first['content'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>();
       final src = first['sourceRecord'] as Map<String, dynamic>?;
       final alertId = src?['type'] == 'M05.ALERT' ? int.tryParse(src?['id'] as String? ?? '') : null;
+      // Đang mở đúng cảnh báo này (kể cả tự kích hoạt khẩn cấp): không chặn bằng hộp thoại
+      if (alertId != null && viewingAlerts.containsKey(alertId)) return;
       unawaited(
         _showUrgentDialog(
           alertId: alertId,

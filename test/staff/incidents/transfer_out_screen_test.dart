@@ -68,6 +68,15 @@ void main() {
     );
     await tester.tap(find.text('Đã liên hệ'));
     await tester.pumpAndSettle();
+    // Chưa chọn nhân viên bàn giao thì chưa gửi
+    await tester.tap(find.text('Xác nhận chuyển viện'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn nhân viên bàn giao'), findsWidgets);
+    expect(backend.calls('POST', '/incidents/2/transfer-out'), isEmpty);
+    await tester.tap(find.text('Nhân viên bàn giao (bắt buộc)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hoàng Thị Dung · Điều dưỡng').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận chuyển viện'));
     await tester.pumpAndSettle();
 
@@ -76,6 +85,7 @@ void main() {
     expect(jsonDecode(call.body), {
       'transferUnit': 'Bệnh viện Xanh Pôn',
       'companion': 'Hoàng Thị Dung, điều dưỡng',
+      'handoverStaffId': 9005,
       'requiredContactReached': true,
     });
     expect(find.text('Hoàng Văn Em đã chuyển đến Bệnh viện Xanh Pôn'), findsOneWidget);
