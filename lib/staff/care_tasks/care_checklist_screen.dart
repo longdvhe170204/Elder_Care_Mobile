@@ -166,8 +166,6 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
 
   Future<void> report(int? residentId) => widget.links!.reportIncident(context, residentId);
 
-  Future<void> openHandover() => widget.links!.openHandover(context, widget.shiftId);
-
   /// Trả `true` khi đã nhận việc để khung chi tiết đóng lại, checklist tải mới.
   Future<bool> claim(Map<String, dynamic> task) async {
     setState(() => busy = true);
@@ -346,7 +344,6 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
     ];
     final doses = (data?['medicationDoses'] as List? ?? []).map((d) => Map<String, dynamic>.from(d as Map)).toList();
     final alerts = (openAlerts ?? []).map((a) => Map<String, dynamic>.from(a as Map)).toList();
-    final handoverTasks = data?['handoverTasks'] as Map?;
     final offlineNote = widget.repository.lastQueued
         ? 'Chưa đồng bộ. Bản ghi đã lưu trên máy, sẽ đồng bộ khi có mạng.'
         : loaded?.offline == true
@@ -435,25 +432,6 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
                             onTap: widget.alertsApi == null || alert['residentId'] == null
                                 ? null
                                 : () => openFollowUps(widget.alertsApi!, openAlerts, alert['residentId']),
-                          ),
-                      ],
-                    ),
-                  if (handoverTasks?['receiveAtStart'] == true || handoverTasks?['prepareAtEnd'] == true)
-                    _Section(
-                      label: 'Bàn giao',
-                      color: scheme.onSurfaceVariant,
-                      rows: [
-                        if (handoverTasks?['receiveAtStart'] == true)
-                          _ChecklistRow(
-                            icon: LucideIcons.arrowLeftRight,
-                            title: 'Nhận bàn giao đầu ca',
-                            onTap: widget.links == null ? null : openHandover,
-                          ),
-                        if (handoverTasks?['prepareAtEnd'] == true)
-                          _ChecklistRow(
-                            icon: LucideIcons.arrowLeftRight,
-                            title: 'Lập bàn giao cuối ca',
-                            onTap: widget.links == null ? null : openHandover,
                           ),
                       ],
                     ),

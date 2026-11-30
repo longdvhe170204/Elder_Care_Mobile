@@ -28,6 +28,9 @@ Map<String, dynamic> bundle({required bool mine}) => {
   'floorAreaId': 9001,
   'givenAt': '2026-11-30T07:10:00Z',
   'mine': mine,
+  'status': mine ? 'PENDING_APPROVAL' : 'APPROVED',
+  'allowedCommands': [mine ? 'cancel' : 'receive'],
+  'recipients': <Map<String, dynamic>>[],
   'items': [
     {'type': 'CARE_TASK', 'id': 11, 'title': 'Đo huyết áp', 'status': 'DUE'},
     {'type': 'INCIDENT', 'id': 1, 'title': 'Sự cố #1 · Ăn kém', 'status': 'MONITORING'},
@@ -39,7 +42,11 @@ void main() {
   setUp(() {
     backend = FakeBackend()
       ..on('GET', '/me/shifts', 200, [
-        {'id': 1, 'status': 'IN_PROGRESS'},
+        {
+          'id': 1,
+          'status': 'IN_PROGRESS',
+          'allowedCommands': ['createPersonalHandover'],
+        },
       ]);
   });
 
@@ -51,7 +58,7 @@ void main() {
     await tester.tap(find.text('Bàn giao việc còn lại'));
     await tester.pumpAndSettle();
     expect(backend.calls('POST', '/shifts/1/personal-handover').single.headers['Idempotency-Key'], isNotEmpty);
-    expect(find.text('Đã bàn giao, chờ đồng nghiệp bấm Nhận.'), findsOneWidget);
+    expect(find.text('Đã gửi đơn, chờ Trưởng tầng duyệt và chỉ định người nhận.'), findsOneWidget);
   });
 
   testWidgets('Q_467_nhan_guiLenh', (tester) async {
@@ -83,12 +90,56 @@ void main() {
     expect(find.text('Người nhận phải cùng vai trò với người giao'), findsOneWidget);
   });
 
+  testWidgets('Q476_truongTangDuyet_vaKhongNhanTruocDuyet', (tester) async {
+    final pending = {
+      ...bundle(mine: false),
+      'status': 'PENDING_APPROVAL',
+      'allowedCommands': ['approve'],
+      'recipients': [
+        {'staffId': 9008, 'fullName': '[Điều dưỡng nhận]', 'role': 'NURSING_STAFF'},
+      ],
+    };
+    backend
+      ..on('GET', '/personal-handovers', 200, [pending])
+      ..on('POST', '/personal-handovers/9005-1-1700000000000/approve', 200);
+    await pumpScreen(tester, backend);
+    expect(find.text('Nhận 2 việc'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('[Điều dưỡng nhận] · Điều dưỡng').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duyệt và chỉ định'));
+    await tester.pumpAndSettle();
+    expect(backend.calls('POST', '/personal-handovers/9005-1-1700000000000/approve'), hasLength(1));
+    expect(backend.calls('POST', '/personal-handovers/9005-1-1700000000000/receive'), isEmpty);
+  });
+
+  testWidgets('Q476_donChoDuyet_oManHep_vaChuLon_khongTran', (tester) async {
+    backend.on('GET', '/personal-handovers', 200, [
+      {
+        ...bundle(mine: false),
+        'status': 'PENDING_APPROVAL',
+        'allowedCommands': ['approve'],
+        'recipients': [
+          {'staffId': 9008, 'fullName': '[Điều dưỡng nhận]', 'role': 'NURSING_STAFF'},
+        ],
+      },
+    ]);
+    await pumpScreen(tester, backend);
+    tester.view.physicalSize = const Size(375, 900);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Nhận 2 việc'), findsNothing);
+  });
+
   testWidgets('Q_467_goiCuaToi_huy', (tester) async {
     backend
       ..on('GET', '/personal-handovers', 200, [bundle(mine: true)])
       ..on('DELETE', '/shifts/1/personal-handover', 204);
     await pumpScreen(tester, backend);
-    expect(find.text('Đang chờ người nhận'), findsOneWidget);
+    expect(find.text('Chờ Trưởng tầng duyệt'), findsOneWidget);
     await tester.tap(find.text('Hủy bàn giao'));
     await tester.pumpAndSettle();
     expect(backend.calls('DELETE', '/shifts/1/personal-handover'), hasLength(1));

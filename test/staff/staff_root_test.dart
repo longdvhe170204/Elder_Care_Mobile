@@ -169,13 +169,13 @@ void main() {
       ],
     );
     expect(find.text('Lịch ca và đơn'), findsOneWidget);
-    expect(find.text('Chốt công việc ca'), findsOneWidget);
+    expect(find.text('Bàn giao việc còn lại'), findsOneWidget);
 
     backend.down = true;
     await tester.runAsync(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh);
     await tester.pumpAndSettle();
     expect(find.text('Lịch ca và đơn'), findsOneWidget);
-    expect(find.text('Chốt công việc ca'), findsOneWidget);
+    expect(find.text('Bàn giao việc còn lại'), findsOneWidget);
   });
 
   // 003 T060: ô ⁴⁰ (Người phụ trách ca) không có trong `/me/permissions`; mục Giường của Trưởng tầng hiện khi danh sách

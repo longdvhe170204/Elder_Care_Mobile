@@ -442,8 +442,8 @@ void main() {
     await view(tester);
     expect(find.text('Liều thuốc kiểm thử'), findsOneWidget);
     expect(find.text('Cảnh báo #22'), findsOneWidget);
-    expect(find.text('Nhận bàn giao đầu ca'), findsOneWidget);
-    expect(find.text('Lập bàn giao cuối ca'), findsOneWidget);
+    expect(find.text('Nhận bàn giao đầu ca'), findsNothing);
+    expect(find.text('Lập bàn giao cuối ca'), findsNothing);
   });
 
   group('Lối đi từ Checklist ca', () {
@@ -491,9 +491,9 @@ void main() {
     testWidgets('dongBanGiao_moManBanGiaoCuaCa', (tester) async {
       gateway.body['handoverTasks'] = {'prepareAtEnd': true};
       await withLinks(tester);
-      await tester.tap(find.text('Lập bàn giao cuối ca'));
+      expect(find.text('Lập bàn giao cuối ca'), findsNothing);
       await tester.pumpAndSettle();
-      expect(opened, ['handover:9']);
+      expect(opened, isEmpty);
     });
 
     testWidgets('khongCoLinks_khongCoNutKeHoach', (tester) async {

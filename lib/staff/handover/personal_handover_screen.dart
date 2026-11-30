@@ -4,8 +4,8 @@ import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../incidents/bf06_shared.dart' show newIdempotencyKey;
 
-// Bàn giao việc còn lại giữa ca (Q-467): người giao bấm một nút, không chọn người nhận; người cùng vai trò, cùng tầng,
-// ca này hoặc ca sau thấy gói ở "Chờ bạn nhận" và bấm Nhận một lần lấy cả gói. Mọi điều kiện kiểm ở backend.
+// Q-476: Trưởng tầng duyệt và chỉ định người nhận; người được chỉ định bấm Nhận mới chuyển cả gói.
+// Điều kiện vai trò, tầng, ca và chứng chỉ được kiểm ở backend.
 class PersonalHandoverScreen extends StatefulWidget {
   const PersonalHandoverScreen({super.key, required this.api});
 
@@ -21,6 +21,8 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
   bool _loading = true, _busy = false;
   String? _error, _done;
   final _keys = <String, String>{};
+  final _recipients = <String, int>{};
+  int _loadVersion = 0;
 
   @override
   void initState() {
@@ -29,17 +31,31 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
   }
 
   Future<void> _load() async {
+    final version = ++_loadVersion;
     try {
       final shifts = (await widget.api.getList('/me/shifts')).cast<Map<String, dynamic>>();
       final bundles = (await widget.api.getList('/personal-handovers')).cast<Map<String, dynamic>>();
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
       setState(() {
-        _shiftId = shifts.where((s) => s['status'] == 'IN_PROGRESS').map((s) => s['id'] as int).firstOrNull;
+        _shiftId = shifts
+            .where((s) => (s['allowedCommands'] as List<dynamic>? ?? []).contains('createPersonalHandover'))
+            .map((s) => s['id'] as int)
+            .firstOrNull;
         _bundles = bundles;
+        _recipients.removeWhere(
+          (key, id) => !bundles.any(
+            (b) =>
+                b['key'] == key &&
+                (b['recipients'] as List<dynamic>? ?? []).any(
+                  (dynamic r) => (r as Map<String, dynamic>)['staffId'] == id,
+                ),
+          ),
+        );
+        _error = null;
         _loading = false;
       });
     } on Exception catch (e) {
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           _error = backendMessage(e);
           _loading = false;
@@ -49,6 +65,7 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
   }
 
   Future<void> _run(String key, Future<void> Function(String idempotency) command, String done) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -69,17 +86,81 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
   Future<void> _give() => _run(
     'give',
     (key) => widget.api.post('/shifts/$_shiftId/personal-handover', {}, headers: {'Idempotency-Key': key}),
-    'Đã bàn giao, chờ đồng nghiệp bấm Nhận.',
+    'Đã gửi đơn, chờ Trưởng tầng duyệt và chỉ định người nhận.',
   );
-
-  Future<void> _cancel() =>
-      _run('cancel', (_) => widget.api.requestResponse('DELETE', '/shifts/$_shiftId/personal-handover'), 'Đã hủy bàn giao.');
 
   Future<void> _receive(Map<String, dynamic> bundle) => _run(
     'receive:${bundle['key']}',
     (key) => widget.api.post('/personal-handovers/${bundle['key']}/receive', {}, headers: {'Idempotency-Key': key}),
     'Đã nhận ${(bundle['items'] as List).length} việc từ ${bundle['fromName']}.',
   );
+
+  bool _allowed(Map<String, dynamic> bundle, String command) =>
+      (bundle['allowedCommands'] as List<dynamic>? ?? []).contains(command);
+
+  Future<void> _approve(Map<String, dynamic> bundle) => _run(
+    'approve:${bundle['key']}:${_recipients[bundle['key']]}',
+    (key) => widget.api.post(
+      '/personal-handovers/${bundle['key']}/approve',
+      {'staffId': _recipients[bundle['key']]},
+      headers: {'Idempotency-Key': key},
+    ),
+    'Đã duyệt, chờ người được chỉ định nhận.',
+  );
+
+  Widget _actions(Map<String, dynamic> bundle) {
+    final recipients = (bundle['recipients'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_allowed(bundle, 'approve')) ...[
+          DropdownButtonFormField<int>(
+            decoration: const InputDecoration(labelText: 'Người nhận bàn giao'),
+            isExpanded: true,
+            initialValue: _recipients[bundle['key']],
+            items: [
+              for (final person in recipients)
+                DropdownMenuItem<int>(
+                  value: person['staffId'] as int,
+                  child: Text(
+                    "${person['fullName']} · ${person['role'] == 'NURSING_STAFF' ? 'Điều dưỡng' : 'Nhân viên chăm sóc'}",
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: _busy
+                ? null
+                : (value) => setState(() {
+                    if (value != null) _recipients[bundle['key'] as String] = value;
+                  }),
+          ),
+          const SizedBox(height: 12),
+          if (recipients.isEmpty)
+            const Text('Chưa có người đủ điều kiện nhận. Kiểm tra lịch ca và chứng chỉ rồi tải lại.'),
+          FilledButton(
+            onPressed: _busy || !_recipients.containsKey(bundle['key']) ? null : () => _approve(bundle),
+            child: const Text('Duyệt và chỉ định'),
+          ),
+        ],
+        if (_allowed(bundle, 'receive'))
+          FilledButton(
+            onPressed: _busy ? null : () => _receive(bundle),
+            child: Text("Nhận ${(bundle['items'] as List).length} việc"),
+          ),
+        if (_allowed(bundle, 'cancel'))
+          OutlinedButton(
+            onPressed: _busy
+                ? null
+                : () => _run(
+                    'cancel:${bundle['key']}',
+                    (_) => widget.api.requestResponse('DELETE', "/shifts/${bundle['shiftId']}/personal-handover"),
+                    'Đã hủy bàn giao.',
+                  ),
+            child: const Text('Hủy bàn giao'),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,14 +176,10 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
           Text('Việc của bạn', style: text.titleMedium),
           const SizedBox(height: 8),
           if (mine != null)
-            _Bundle(
-              title: 'Đang chờ người nhận',
-              bundle: mine,
-              action: OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Hủy bàn giao')),
-            )
+            _Bundle(title: 'Đơn bàn giao của bạn', bundle: mine, action: _actions(mine))
           else ...[
             Text(
-              'Phải rời ca giữa chừng? Bấm bàn giao, đồng nghiệp cùng tầng đã nhận lời sẽ bấm Nhận để làm tiếp.',
+              'Lập đơn bàn giao việc còn lại. Trưởng tầng duyệt và chỉ định người nhận; người đó bấm Nhận mới chuyển trách nhiệm.',
               style: text.bodyMedium,
             ),
             const SizedBox(height: 12),
@@ -116,17 +193,14 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
             ],
           ],
           const SizedBox(height: 24),
-          Text('Chờ bạn nhận', style: text.titleMedium),
+          Text('Đơn cần xử lý', style: text.titleMedium),
           const SizedBox(height: 8),
-          if (others.isEmpty) Text('Không có việc nào đang chờ bạn nhận.', style: text.bodyMedium),
+          if (others.isEmpty) Text('Không có đơn bàn giao cần xử lý.', style: text.bodyMedium),
           for (final bundle in others) ...[
             _Bundle(
               title: '${bundle['fromName']} bàn giao ${(bundle['items'] as List).length} việc',
               bundle: bundle,
-              action: FilledButton(
-                onPressed: _busy ? null : () => _receive(bundle),
-                child: Text('Nhận ${(bundle['items'] as List).length} việc'),
-              ),
+              action: _actions(bundle),
             ),
             const SizedBox(height: 8),
           ],
@@ -134,6 +208,7 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
           if (_error != null) ...[
             const SizedBox(height: 16),
             Text(_error!, style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
+            OutlinedButton(onPressed: _busy ? null : _load, child: const Text('Thử lại')),
           ],
         ],
       ),
@@ -160,6 +235,13 @@ class _Bundle extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: text.titleSmall),
+            const SizedBox(height: 8),
+            Text(
+              bundle['status'] == 'APPROVED' ? 'Đã duyệt, chờ nhận' : 'Chờ Trưởng tầng duyệt',
+              style: text.bodyMedium,
+            ),
+            if (bundle['assignedName'] != null)
+              Text('Người được chỉ định: ${bundle['assignedName']}', style: text.bodyMedium),
             const SizedBox(height: 8),
             for (final item in items)
               Padding(

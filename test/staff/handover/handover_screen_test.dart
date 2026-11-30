@@ -438,7 +438,7 @@ void main() {
 
     final put = b.calls('PUT', '/handovers/21/items/40').single;
     expect(put.headers['If-Match'], '"5"');
-    expect(jsonDecode(put.body)['note'], 'Thiếu người trong ca');
+    expect((jsonDecode(put.body) as Map<String, dynamic>)['note'], 'Thiếu người trong ca');
     final post = b.calls('POST', '/handovers/21/items').single;
     expect(jsonDecode(post.body), {
       'group': 'TASK',
