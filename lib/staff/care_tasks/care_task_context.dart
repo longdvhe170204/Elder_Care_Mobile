@@ -19,6 +19,7 @@ class CareTaskContext extends StatelessWidget {
     'AD_HOC': 'Phát sinh',
     'AD_HOC_RECORDING': 'Ghi nhận phát sinh',
     'REWORK': 'Làm lại',
+    'DAILY_ROUTINE': 'Lịch sinh hoạt',
   };
 
   @override
