@@ -196,6 +196,41 @@ void main() {
     });
   }
 
+  testWidgets('chỉ chọn ca gần nhất (ca trước, ca đang làm, ca sau), không có nút đổi tháng', (tester) async {
+    final now = DateTime.now().toUtc();
+    Map<String, dynamic> row(int id, Duration from) => {
+      'id': id,
+      'scopeType': 'FLOOR',
+      'scopeId': 1,
+      'startsAt': now.add(from).toIso8601String(),
+      'endsAt': now.add(from + const Duration(hours: 8)).toIso8601String(),
+    };
+    final b = backend()
+      ..on('GET', '/me/shifts', 200, [
+        row(1, const Duration(days: -3)),
+        row(2, const Duration(hours: -20)),
+        row(12, const Duration(hours: -1)),
+        row(4, const Duration(hours: 20)),
+        row(5, const Duration(days: 3)),
+      ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: HandoverScreen(api: b.client())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tháng trước'), findsNothing);
+    expect(find.text('Tháng sau'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    final ids = tester
+        .widgetList<DropdownMenuItem<int>>(find.byType(DropdownMenuItem<int>))
+        .map((item) => item.value)
+        .toSet();
+    expect(ids, {2, 12, 4});
+  });
+
   testWidgets('FR_060_bản lưu có hạn phạm vi xem được khi mất mạng, không có lệnh', (tester) async {
     final store = MemoryStore();
     final b = backend(commands: ['confirm'])
@@ -364,6 +399,55 @@ void main() {
     expect(b.calls('PUT', '/handovers/21/assessments'), isEmpty);
     expect(find.text('Đã gửi bàn giao'), findsOneWidget);
     expect(find.text('Về Ca của tôi'), findsOneWidget);
+  });
+
+  // Chủ dự án 2026-11-29: nhiều việc thiếu lý do thì điền một lần; vẫn ghi vào từng mục, việc đã có lý do giữ nguyên.
+  testWidgets('BR_M09_06_motLyDoChung_ghiChoMoiViecThieuLyDo', (tester) async {
+    final draft = {
+      ...handover(commands: ['addItem', 'updateItem', 'assess', 'complete']),
+      'status': 'DRAFT',
+      'items': [
+        {'id': 40, 'group': 'TASK', 'sourceType': 'M04.TASK', 'sourceId': '77', 'description': 'Vệ sinh cá nhân'},
+        {
+          'id': 41,
+          'group': 'TASK',
+          'sourceType': 'M04.TASK',
+          'sourceId': '79',
+          'description': 'Đo huyết áp',
+          'note': 'Đã có lý do',
+        },
+      ],
+    };
+    final b = backend()
+      ..on('GET', '/shifts/12/handovers', 200, draft)
+      ..on('GET', '/handovers/21', 200, draft, {'etag': '"5"'})
+      ..on('GET', '/handovers/21/source-records', 200, [
+        {'group': 'TASK', 'sourceType': 'M04.TASK', 'sourceId': '78', 'description': 'Hỗ trợ ăn', 'hasItem': false},
+      ])
+      ..on('PUT', '/handovers/21/items/40', 200)
+      ..on('POST', '/handovers/21/items', 201);
+    await pump(tester, b);
+    expect(find.text('Còn 2 việc thiếu lý do'), findsOneWidget);
+
+    await tester.tap(find.text('Điền một lý do cho 2 việc'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('handover.reason')), 'Thiếu người trong ca');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu lý do'));
+    await tester.pumpAndSettle();
+
+    final put = b.calls('PUT', '/handovers/21/items/40').single;
+    expect(put.headers['If-Match'], '"5"');
+    expect((jsonDecode(put.body) as Map<String, dynamic>)['note'], 'Thiếu người trong ca');
+    final post = b.calls('POST', '/handovers/21/items').single;
+    expect(jsonDecode(post.body), {
+      'group': 'TASK',
+      'sourceType': 'M04.TASK',
+      'sourceId': '78',
+      'description': 'Hỗ trợ ăn',
+      'note': 'Thiếu người trong ca',
+    });
+    expect(b.calls('PUT', '/handovers/21/items/41'), isEmpty);
   });
 
   test('ghiChuMuc_tachLyDoVaViecCaSau', () {

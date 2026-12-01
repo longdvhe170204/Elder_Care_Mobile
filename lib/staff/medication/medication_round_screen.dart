@@ -161,7 +161,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
     final load = loaded;
     final groups = load == null ? null : _groups();
     return Scaffold(
-      appBar: headerAppBar(context, title: 'Phát thuốc'),
+      appBar: headerAppBar(context, title: 'Nhận thuốc'),
       body: PageBody(
         child: RefreshIndicator(
           onRefresh: this.load,

@@ -153,8 +153,9 @@ class _LoadedState extends State<_Loaded> {
   }
 }
 
-/// "Lịch hôm nay": lượt thăm, buổi hoạt động, giờ đến, về của người bán trú (012 FR-083 (a)); không có việc chăm sóc,
-/// giờ thuốc.
+/// "Lịch hôm nay" (012 FR-083 (a), Q-416): gộp lượt thăm, giờ đến, về của người bán trú (`/resident-channel/today`) với
+/// mốc chung, bữa, hoạt động và công việc chăm sóc của chính mình kèm trạng thái (`/resident-channel/daily-care-schedule`);
+/// không có kết quả đo, giờ thuốc. Lịch chăm sóc không tải được thì vẫn hiện phần còn lại, hoạt động lấy từ `today`.
 class ScheduleScreen extends StatelessWidget {
   const ScheduleScreen({super.key, required this.api});
 
@@ -163,71 +164,67 @@ class ScheduleScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Loaded(
     title: 'Lịch hôm nay',
-    load: () => api.get('/resident-channel/today'),
-    build: (context, data) {
-      final lines = todayLines(data as Map<String, dynamic>);
-      if (lines.isEmpty) return [Text('Hôm nay chưa có lịch.', style: Theme.of(context).textTheme.bodyLarge)];
-      return [for (final line in lines) _Line(title: line)];
+    load: () async {
+      final care = api
+          .get('/resident-channel/daily-care-schedule')
+          .then<Object?>((v) => v, onError: (Object _) => null);
+      final today = await api.get('/resident-channel/today') as Map<String, dynamic>;
+      return todayEntries(today, await care as Map<String, dynamic>?);
     },
-  );
-}
-
-/// "Chăm sóc hôm nay" (012 FR-083 (a), Q-416): mốc chung, bữa, hoạt động và công việc chăm sóc của chính mình kèm trạng
-/// thái; không có kết quả đo, giờ thuốc.
-class CareScheduleScreen extends StatelessWidget {
-  const CareScheduleScreen({super.key, required this.api});
-
-  final ApiClient api;
-
-  @override
-  Widget build(BuildContext context) => _Loaded(
-    title: 'Chăm sóc hôm nay',
-    load: () => api.get('/resident-channel/daily-care-schedule'),
     build: (context, data) {
-      final items = (((data as Map<String, dynamic>?)?['items'] as List<dynamic>?) ?? const [])
-          .cast<Map<String, dynamic>>();
-      if (items.isEmpty) return [Text('Hôm nay chưa có lịch.', style: Theme.of(context).textTheme.bodyLarge)];
+      final entries = data! as List<TodayEntry>;
+      if (entries.isEmpty) return [Text('Hôm nay chưa có lịch.', style: Theme.of(context).textTheme.bodyLarge)];
       return [
-        for (final item in items)
+        for (final e in entries)
           _Line(
-            title: '${formatTime(DateTime.parse(item['at'] as String))} ${item['name'] ?? ''}',
-            trailing: item['status'] == null
+            title: e.line,
+            trailing: e.status == null
                 ? null
-                : StatusPill(
-                    label: dailyCareStatusLabels[item['status']] ?? '${item['status']}',
-                    tone: dailyCareStatusTone(item['status'] as String),
-                  ),
+                : StatusPill(label: dailyCareStatusLabels[e.status] ?? e.status!, tone: dailyCareStatusTone(e.status!)),
           ),
       ];
     },
   );
 }
 
-/// Các dòng của lịch hôm nay theo giờ: "10:00 Tập dưỡng sinh", "15:00 [người thăm] đến thăm".
-List<String> todayLines(Map<String, dynamic> today) => [for (final l in _todayEntries(today)) l.$2];
+/// Một dòng của lịch hôm nay: giờ "HH:mm", dòng hiện ("10:00 Tập dưỡng sinh"), trạng thái của công việc chăm sóc.
+typedef TodayEntry = ({String at, String line, String? status});
+
+/// Lịch hôm nay theo giờ, gộp [today] với lịch chăm sóc [care] (`null` khi không tải được). Hoạt động có ở cả hai nguồn
+/// nên chỉ lấy từ [care] khi có, tránh hiện hai lần.
+List<TodayEntry> todayEntries(Map<String, dynamic> today, Map<String, dynamic>? care) {
+  final entries = <TodayEntry>[];
+  void add(String at, String name, [String? status]) => entries.add((at: at, line: '$at $name', status: status));
+  for (final v in (today['visits'] as List<dynamic>).cast<Map<String, dynamic>>().map(ChannelVisit.new)) {
+    add(v.startTime, '${v.who} đến thăm');
+  }
+  for (final d in (today['dayCareSchedule'] as List<dynamic>).cast<Map<String, dynamic>>()) {
+    add(d['arrivalTime'] as String, 'Đến viện');
+    add(d['departureTime'] as String, 'Về nhà');
+  }
+  if (care != null && care['available'] == true) {
+    for (final item in (care['items'] as List<dynamic>).cast<Map<String, dynamic>>()) {
+      add(formatTime(DateTime.parse(item['at'] as String)), '${item['name'] ?? ''}', item['status'] as String?);
+    }
+  } else {
+    for (final a in (today['activities'] as List<dynamic>).cast<Map<String, dynamic>>().map(ChannelActivity.new)) {
+      add(formatTime(a.startAt), a.name);
+    }
+  }
+  // sort ổn định giữ thứ tự nguồn khi trùng giờ
+  final indexed = entries.indexed.toList()
+    ..sort((a, b) {
+      final c = a.$2.at.compareTo(b.$2.at);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
+    });
+  return [for (final e in indexed) e.$2];
+}
 
 /// Việc đầu tiên của lịch hôm nay từ giờ [now] (giờ Việt Nam) trở đi, cho khối "Sắp tới" (spec 2026-11-20 mục 7);
 /// `null` khi không còn việc.
-String? nextTodayLine(Map<String, dynamic> today, DateTime now) {
+String? nextTodayLine(List<TodayEntry> entries, DateTime now) {
   final at = formatTime(now);
-  return _todayEntries(today).where((l) => l.$1.compareTo(at) >= 0).firstOrNull?.$2;
-}
-
-List<(String, String)> _todayEntries(Map<String, dynamic> today) {
-  final lines = <(String, String)>[];
-  for (final v in (today['visits'] as List<dynamic>).cast<Map<String, dynamic>>().map(ChannelVisit.new)) {
-    lines.add((v.startTime, '${v.startTime} ${v.who} đến thăm'));
-  }
-  for (final a in (today['activities'] as List<dynamic>).cast<Map<String, dynamic>>().map(ChannelActivity.new)) {
-    final at = formatTime(a.startAt);
-    lines.add((at, '$at ${a.name}'));
-  }
-  for (final d in (today['dayCareSchedule'] as List<dynamic>).cast<Map<String, dynamic>>()) {
-    lines.add((d['arrivalTime'] as String, '${d['arrivalTime']} Đến viện'));
-    lines.add((d['departureTime'] as String, '${d['departureTime']} Về nhà'));
-  }
-  lines.sort((a, b) => a.$1.compareTo(b.$1));
-  return lines;
+  return entries.where((e) => e.at.compareTo(at) >= 0).firstOrNull?.line;
 }
 
 /// "Bữa ăn": thực đơn tuần và suất ăn dự kiến (012 FR-083 (b)); không có tên chế độ ăn. 011 chưa có nguồn thì báo chưa có.

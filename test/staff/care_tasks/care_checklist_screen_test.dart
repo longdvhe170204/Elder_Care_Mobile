@@ -201,6 +201,24 @@ void main() {
     expect(find.text('09:45–10:15'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Q475_dieuDuongThayNhanViecCuaNhanVienChamSoc', (tester) async {
+    gateway.body['tasks'] = [
+      {
+        'id': 5,
+        'taskType': 'Hỗ trợ ăn',
+        'status': 'DUE',
+        'residentId': 77,
+        'residentCard': {'fullName': 'Người kiểm thử'},
+        'performer': 'Nhân viên chăm sóc kiểm thử',
+        'onBehalf': true,
+        'allowedCommands': ['record'],
+      },
+    ];
+    await view(tester);
+    await open(tester, 'Hỗ trợ ăn');
+    expect(find.text('Việc của NV chăm sóc'), findsOneWidget);
+  });
+
   testWidgets('FR_034_sleepFormUsesResultCatalogAndStoresMinutesWithQuality', (tester) async {
     gateway.body['tasks'] = [
       {
@@ -424,8 +442,8 @@ void main() {
     await view(tester);
     expect(find.text('Liều thuốc kiểm thử'), findsOneWidget);
     expect(find.text('Cảnh báo #22'), findsOneWidget);
-    expect(find.text('Nhận bàn giao đầu ca'), findsOneWidget);
-    expect(find.text('Lập bàn giao cuối ca'), findsOneWidget);
+    expect(find.text('Nhận bàn giao đầu ca'), findsNothing);
+    expect(find.text('Lập bàn giao cuối ca'), findsNothing);
   });
 
   group('Lối đi từ Checklist ca', () {
@@ -473,9 +491,9 @@ void main() {
     testWidgets('dongBanGiao_moManBanGiaoCuaCa', (tester) async {
       gateway.body['handoverTasks'] = {'prepareAtEnd': true};
       await withLinks(tester);
-      await tester.tap(find.text('Lập bàn giao cuối ca'));
+      expect(find.text('Lập bàn giao cuối ca'), findsNothing);
       await tester.pumpAndSettle();
-      expect(opened, ['handover:9']);
+      expect(opened, isEmpty);
     });
 
     testWidgets('khongCoLinks_khongCoNutKeHoach', (tester) async {

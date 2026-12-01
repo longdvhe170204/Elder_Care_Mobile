@@ -23,8 +23,7 @@ import 'beds/beds_screen.dart';
 import 'care_tasks/care_api_gateways.dart';
 import 'care_tasks/care_tasks_home_screen.dart';
 import 'care_tasks/day_care_attendance_screen.dart';
-import 'handover/handover_cache.dart';
-import 'handover/handover_screen.dart';
+import 'handover/personal_handover_screen.dart';
 import 'incidents/incidents_screen.dart';
 import 'incidents/record_incident_screen.dart';
 import 'medication/family_medication_screen.dart';
@@ -39,6 +38,7 @@ import 'notifications/staff_inbox_screen.dart';
 import 'nutrition/family_food_screen.dart';
 import 'nutrition/meal_slip_screen.dart';
 import 'nutrition/shared_menu_screen.dart';
+import 'pickups/pickup_screen.dart';
 import 'resident_login_qr/resident_login_qr_screen.dart';
 import 'residents/resident_lookup_screen.dart';
 import 'shift_home/shift_home_screen.dart';
@@ -482,19 +482,20 @@ class _StaffRootState extends State<StaffRoot> {
           ),
         if (_canRunMedicationRound)
           _shortcut(
-            'Phát thuốc',
+            'Nhận thuốc',
             icon('pill'),
             StaffShortcutTone.green,
             () => MedicationRoundScreen(repository: _medicationRepository(), accountId: _accountId),
             standalone: true,
             summary: StaffShortcutSummary.pendingDoses,
           ),
+        // Q-467: bàn giao việc còn lại giữa ca, cả phần nhận của đồng nghiệp.
         if (nav.showHandover)
           _shortcut(
-            'Bàn giao ca',
+            'Bàn giao việc còn lại',
             icon('handover'),
-            StaffShortcutTone.gold,
-            () => HandoverScreen(api: api, cache: HandoverCache(_session.store, _accountId)),
+            StaffShortcutTone.paleGold,
+            () => PersonalHandoverScreen(api: api),
           ),
       ],
       tools: [
@@ -518,6 +519,7 @@ class _StaffRootState extends State<StaffRoot> {
             StaffShortcutTone.paleGreen,
             () => DayCareAttendanceScreen(
               gateway: ApiDayCareAttendanceGateway(api),
+              onOpenPickups: () => _open('Quy trình đón', () => PickupScreen(api: api)),
               date: DateTime.now().toUtc().add(const Duration(hours: 7)).toIso8601String().substring(0, 10),
             ),
           ),

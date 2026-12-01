@@ -226,7 +226,7 @@ void main() {
     await tester.tap(find.text('08:00 Paracetamol 500 mg, 1 viên, đường uống'));
     await settle(tester);
 
-    await tester.tap(find.text('Nhận thuốc'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Nhận thuốc'));
     await settle(tester);
     f.backend.on('GET', '/medication-doses/rounds', 200, [
       dose('10-202611050800', prescriptionId: 10, status: 'DUE', scheduled: '2026-11-05T01:00:00Z', receivedBy: 7),

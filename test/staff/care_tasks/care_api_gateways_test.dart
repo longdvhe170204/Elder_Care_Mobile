@@ -10,6 +10,7 @@ void main() {
       'items': [
         {
           'id': 7,
+          'currentResidenceType': 'DAY_CARE',
           'personalInfo': {'fullName': 'Trần An Kiểm'},
         },
       ],
@@ -26,6 +27,44 @@ void main() {
     final attendance = await ApiDayCareAttendanceGateway(api).load('2026-11-10');
     expect(planning.residents.single['fullName'], 'Trần An Kiểm');
     expect(attendance.residents.single['fullName'], 'Trần An Kiểm');
+  });
+  test('FR_013_attendanceLoadsEveryResidentPageAndKeepsOnlyDayCare', () async {
+    final backend = FakeBackend();
+    backend.onRequest(
+      'GET',
+      '/residents',
+      (request) => request.url.queryParameters['cursor'] == null
+          ? {
+              'items': [
+                {
+                  'id': 7,
+                  'currentResidenceType': 'DAY_CARE',
+                  'personalInfo': {'fullName': 'Bán trú 1'},
+                },
+                {
+                  'id': 8,
+                  'currentResidenceType': 'LONG_TERM_RESIDENTIAL',
+                  'personalInfo': {'fullName': 'Nội trú'},
+                },
+              ],
+              'nextCursor': 'p2',
+            }
+          : {
+              'items': [
+                {
+                  'id': 9,
+                  'currentResidenceType': 'DAY_CARE',
+                  'personalInfo': {'fullName': 'Bán trú 2'},
+                },
+              ],
+              'nextCursor': null,
+            },
+    );
+    backend.on('GET', '/me/permissions', 200, []);
+    backend.on('GET', '/day-care-attendances', 200, []);
+    final attendance = await ApiDayCareAttendanceGateway(backend.client()).load('2026-11-10');
+    expect(attendance.residents.map((r) => r['id']), [7, 9]);
+    expect(backend.calls('GET', '/residents').last.url.queryParameters['cursor'], 'p2');
   });
   test('FR_017_adapterSendsArrayAndKeepsRowErrors', () async {
     final backend = FakeBackend();

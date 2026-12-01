@@ -98,6 +98,7 @@ void main() {
     expect(find.text('Chưa có thực đơn'), findsOneWidget);
     expect(find.text('SOS'), findsOneWidget);
     expect(find.textContaining('sức khỏe'), findsNothing);
+    expect(find.text('Chăm sóc hôm nay'), findsNothing); // đã gộp vào Lịch hôm nay
   });
 
   testWidgets('FR_083_cardsOpenSections', (tester) async {

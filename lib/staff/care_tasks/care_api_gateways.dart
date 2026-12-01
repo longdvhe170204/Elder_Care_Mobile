@@ -107,13 +107,26 @@ class ApiDayCareAttendanceGateway implements DayCareAttendanceGateway {
 
   @override
   Future<DayCareAttendanceData> load(String date) async {
-    final residents = await api.get('/residents');
+    // Mọi trang hồ sơ, chỉ giữ người có hợp đồng bán trú hiện hành (api-001 currentResidenceType)
+    final residents = <dynamic>[];
+    String? cursor;
+    do {
+      final page = await api.get(
+        cursor == null ? '/residents' : '/residents?cursor=${Uri.encodeQueryComponent(cursor)}',
+      );
+      residents.addAll(page?['items'] as List<dynamic>? ?? []);
+      cursor = page?['nextCursor'] as String?;
+    } while (cursor != null);
     return DayCareAttendanceData(
       rows: _rows(await api.getList('/day-care-attendances?date=$date')),
-      residents: _residentRows(residents?['items'] as List<dynamic>? ?? []),
+      residents: _residentRows(residents.where((r) => r is Map && r['currentResidenceType'] == 'DAY_CARE').toList()),
       canCreate: await _can(api, 'DAY_CARE_ATTENDANCE', 'CREATE'),
     );
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> pickupRecords(int residentId) async =>
+      _rows(await api.getList('/residents/$residentId/pickup-records'));
 
   @override
   Future<void> checkIn(int residentId, String idempotencyKey) async {

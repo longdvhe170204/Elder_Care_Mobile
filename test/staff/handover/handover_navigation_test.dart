@@ -22,15 +22,17 @@ void main() {
         {'function': 'SHIFT_HANDOVER', 'operation': 'VIEW'},
       ])
       ..on('GET', '/me/shifts', 200, [])
-      ..on('GET', '/staff', 200, []);
+      ..on('GET', '/staff', 200, [])
+      ..on('GET', '/personal-handovers', 200, []);
 
     await pumpStaff(tester, backend);
     expect(find.byType(NavigationDestination), findsNWidgets(3));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bàn giao ca'));
+    await tester.tap(find.text('Bàn giao việc còn lại'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Chọn ca để xem bàn giao.'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Không có đơn bàn giao cần xử lý.'), 200);
+    expect(find.text('Không có đơn bàn giao cần xử lý.'), findsOneWidget);
     expect(backend.calls('GET', '/me/permissions').first.headers['Authorization'], 'Bearer test-session');
     expect(find.byType(NavigationBar), findsNothing);
     await tester.pageBack();
@@ -48,9 +50,9 @@ void main() {
     testWidgets('FR_054_doesNotExposeHandoversWithoutView_$grants', (tester) async {
       final backend = FakeBackend()..on('GET', '/me/permissions', 200, grants);
       await pumpStaff(tester, backend);
-      expect(find.text('Bàn giao ca'), findsNothing);
+      expect(find.text('Bàn giao việc còn lại'), findsNothing);
       await tester.pumpAndSettle();
-      expect(find.text('Bàn giao ca'), findsNothing);
+      expect(find.text('Bàn giao việc còn lại'), findsNothing);
       expect(find.byType(NavigationDestination), findsNWidgets(3));
     });
   }
@@ -67,14 +69,16 @@ void main() {
         {'function': 'SHIFT_HANDOVER', 'operation': 'VIEW'},
       ])
       ..on('GET', '/me/shifts', 200, [])
-      ..on('GET', '/staff', 200, []);
+      ..on('GET', '/staff', 200, [])
+      ..on('GET', '/personal-handovers', 200, []);
 
     await pumpStaff(tester, backend);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Bàn giao ca'));
+    await tester.tap(find.text('Bàn giao việc còn lại'));
     await tester.pumpAndSettle();
-    expect(find.text('Chọn ca để xem bàn giao.'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Không có đơn bàn giao cần xử lý.'), 200);
+    expect(find.text('Không có đơn bàn giao cần xử lý.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -54,6 +54,7 @@ void stub(FakeBackend backend) {
       {'id': 98, 'code': 'FIRST_AID', 'name': 'Sơ cứu, chăm sóc tại chỗ', 'group': 'ACTION'},
       {'id': 99, 'code': 'OTHER_ACTION', 'name': 'Xử lý khác (ghi rõ)', 'group': 'ACTION'},
       {'id': 64, 'code': 'CALL_SUPPORT', 'name': 'Gọi hỗ trợ', 'group': 'NOTIFICATION'},
+      {'id': 100, 'code': 'OTHER_ASSESSMENT', 'name': 'Đánh giá khác (ghi rõ)', 'group': 'EVALUATION'},
     ])
     ..on('GET', '/residents', 200, {
       'items': [
@@ -142,6 +143,48 @@ void main() {
     });
     expect(find.textContaining('Đã ghi:'), findsNothing, reason: 'ghi xong không hiện dòng Đã ghi');
     expect(find.text('Cụ tỉnh, huyết áp 130/80'), findsNothing, reason: 'ô nhập đã được xóa sau khi gửi');
+  });
+
+  // BR-M05-20: chuyển theo dõi cần một diễn biến đánh giá; app phải ghi được nhóm đánh giá.
+  testWidgets('BR_M05_20_ghiDanhGia_loaiDanhGiaKhac', (tester) async {
+    backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'LOW', [])]);
+    backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'LOW', ['progressions']));
+    backend.on('POST', '/incidents/2/progressions', 201);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    final noteField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Ghi diễn biến…');
+    await tester.enterText(noteField, 'Đang theo dõi tại phòng');
+    await tester.tap(find.text('Đánh giá…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField)),
+      'Mạch 78, tỉnh táo',
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(backend.calls('POST', '/incidents/2/progressions').single.body), {
+      'progressionTypeId': 100,
+      'content': 'Mạch 78, tỉnh táo',
+    });
+    expect(tester.widget<TextField>(noteField).controller!.text, 'Đang theo dõi tại phòng');
+  });
+
+  testWidgets('BR_M05_20_chuyenTheoDoi_biChan_hienDieuKienThieu', (tester) async {
+    backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'LOW', [])]);
+    backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'LOW', ['move-to-monitoring']));
+    backend.on('POST', '/incidents/2/move-to-monitoring', 409, {
+      'errorCode': 'CONDITION_NOT_MET',
+      'detail': 'Điều kiện chưa thỏa',
+      'unmetConditions': [
+        {'code': 'BR-M05-20', 'description': 'Cần ít nhất một diễn biến đánh giá và một diễn biến xử lý'},
+      ],
+    });
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    await tester.tap(find.text('Chuyển sang theo dõi'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cần ít nhất một diễn biến đánh giá và một diễn biến xử lý'), findsOneWidget);
   });
 
   testWidgets('FR_045_dong_canKetQua', (tester) async {

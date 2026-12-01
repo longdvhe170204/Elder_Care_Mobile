@@ -45,6 +45,7 @@ class _ShiftTaskPlanningScreenState extends State<ShiftTaskPlanningScreen> {
     'SHIFT_START_CHECK': 'Kiểm tra đầu ca',
     'SUPERVISION': 'Giám sát',
     'AD_HOC': 'Phát sinh',
+    'DAILY_ROUTINE': 'Lịch sinh hoạt',
   };
   static const _importance = {'NORMAL': 'Thường', 'IMPORTANT': 'Quan trọng', 'MANDATORY': 'Bắt buộc'};
   static const _errors = {

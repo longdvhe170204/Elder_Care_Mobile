@@ -47,6 +47,7 @@ class _TodayScreenState extends State<TodayScreen> {
   int? _unread;
   late final SecureStore _store = widget.store ?? MemoryStore();
   Map<String, dynamic>? _today;
+  Map<String, dynamic>? _care;
   Map<String, dynamic>? _activities;
   Map<String, dynamic>? _visits;
   Map<String, dynamic>? _belongings;
@@ -103,7 +104,14 @@ class _TodayScreenState extends State<TodayScreen> {
       }
     }
 
-    final parts = await Future.wait([get('today'), get('activities'), get('visits'), get('belongings'), get('menu')]);
+    final parts = await Future.wait([
+      get('today'),
+      get('activities'),
+      get('visits'),
+      get('belongings'),
+      get('menu'),
+      get('daily-care-schedule'),
+    ]);
     if (!mounted) return;
     setState(() {
       _today = parts[0];
@@ -111,6 +119,7 @@ class _TodayScreenState extends State<TodayScreen> {
       _visits = parts[2];
       _belongings = parts[3];
       _menu = parts[4];
+      _care = parts[5];
     });
   }
 
@@ -122,13 +131,13 @@ class _TodayScreenState extends State<TodayScreen> {
   String? get _scheduleLine {
     final today = _today;
     if (today == null) return null;
-    final lines = todayLines(today);
-    return lines.isEmpty ? 'Hôm nay chưa có lịch' : lines.first;
+    final entries = todayEntries(today, _care);
+    return entries.isEmpty ? 'Hôm nay chưa có lịch' : entries.first.line;
   }
 
   String? get _nextLine {
     final today = _today;
-    return today == null ? null : nextTodayLine(today, widget.now ?? DateTime.now());
+    return today == null ? null : nextTodayLine(todayEntries(today, _care), widget.now ?? DateTime.now());
   }
 
   String? get _activityLine {
@@ -329,12 +338,6 @@ class _TodayScreenState extends State<TodayScreen> {
                         'Lịch hôm nay',
                         _scheduleLine,
                         () => _open(ScheduleScreen(api: api)),
-                      ),
-                      _card(
-                        LucideIcons.calendarClock,
-                        'Chăm sóc hôm nay',
-                        null,
-                        () => _open(CareScheduleScreen(api: api)),
                       ),
                       _card(LucideIcons.utensils, 'Bữa ăn', _menuLine, () => _open(MenuScreen(api: api))),
                       _card(LucideIcons.activity, 'Hoạt động', _activityLine, () => _open(ActivitiesScreen(api: api))),
