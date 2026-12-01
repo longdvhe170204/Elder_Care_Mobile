@@ -358,7 +358,7 @@ class _StaffRootState extends State<StaffRoot> {
           ),
         if (_canRunMedicationRound)
           _shortcut(
-            'Phát thuốc',
+            'Nhận thuốc',
             icon('pill'),
             StaffShortcutTone.green,
             () => MedicationRoundScreen(repository: _medicationRepository(), accountId: _accountId),
