@@ -3,7 +3,35 @@ import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+/// Giữ kênh Khẩn cấp `urgent_alerts` của develop cùng các kênh `urgent`, `general` đang dùng.
+const urgentChannelId = 'urgent_alerts';
+
+/// Tin tới khi app chạy nền hoặc tắt: tin có phần `notification` hệ điều hành tự hiện trên kênh khẩn cấp, nên chỉ cần khởi
+/// tạo Firebase để tiến trình nền chạy được.
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+}
+
+/// Tạo kênh Android mức cao nhất, có âm thanh và rung, để thông báo khẩn cấp hiện đầu màn hình kể cả khi máy khóa.
+Future<void> _createUrgentChannel() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  final android = FlutterLocalNotificationsPlugin()
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  await android?.createNotificationChannel(
+    const AndroidNotificationChannel(
+      urgentChannelId,
+      'Khẩn cấp',
+      description: 'Gọi người giúp, sự cố cần xử lý ngay',
+      importance: Importance.max,
+      playSound: true,
+      enableVibration: true,
+    ),
+  );
+}
 
 /// Nhận đẩy của thiết bị (009 FR-016, Q-305); test và máy chưa cấu hình Firebase dùng bản khác.
 abstract class PushMessaging {
@@ -81,6 +109,7 @@ class FirebasePushMessaging implements PushMessaging {
   Future<bool> start() async {
     try {
       await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     } on Object {
       return false;
     }
@@ -101,6 +130,7 @@ class FirebasePushMessaging implements PushMessaging {
     final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await android?.createNotificationChannel(_urgentChannel);
     await android?.createNotificationChannel(_generalChannel);
+    await _createUrgentChannel();
     final launch = await _local.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp ?? false) {
       _launchedFromBanner = int.tryParse(launch!.notificationResponse?.payload ?? '');

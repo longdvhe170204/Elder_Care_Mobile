@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/format/date_time.dart';
+import '../my_work/my_work_section.dart';
 import '../staff_dashboard_style.dart';
 
 enum StaffShortcutSummary { overdueTasks, pendingDoses }
@@ -31,6 +32,7 @@ class ShiftHomeScreen extends StatefulWidget {
     required this.refreshDashboard,
     this.showTaskSummary = false,
     this.loadMedicationCount,
+    this.onOpenApproval,
     this.clock = DateTime.now,
   });
 
@@ -43,6 +45,9 @@ class ShiftHomeScreen extends StatefulWidget {
   final Future<void> Function() refreshDashboard;
   final bool showTaskSummary;
   final Future<int> Function()? loadMedicationCount;
+
+  /// Có thì Trang chủ hiện khối Việc của tôi (000 T122); mở yêu cầu chờ duyệt bằng màn duyệt của app.
+  final OpenApproval? onOpenApproval;
   final DateTime Function() clock;
 
   @override
@@ -57,6 +62,7 @@ class _ShiftHomeScreenState extends State<ShiftHomeScreen> {
   bool _loaded = false;
   bool _shiftError = false;
   int _request = 0;
+  final _myWork = GlobalKey<MyWorkSectionState>();
 
   @override
   void initState() {
@@ -148,13 +154,21 @@ class _ShiftHomeScreenState extends State<ShiftHomeScreen> {
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 720),
       child: RefreshIndicator(
-        onRefresh: () => Future.wait([_load(), widget.refreshDashboard()]),
+        onRefresh: () => Future.wait([
+          _load(),
+          widget.refreshDashboard(),
+          if (_myWork.currentState != null) _myWork.currentState!.reload(),
+        ]),
         child: ListView(
           key: const PageStorageKey('staff-home'),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             _shiftCard(context),
+            if (widget.onOpenApproval != null) ...[
+              const SizedBox(height: 10),
+              MyWorkSection(key: _myWork, api: widget.api, onOpenApproval: widget.onOpenApproval!),
+            ],
             if (widget.urgentCount > 0) ...[
               const SizedBox(height: 10),
               _UrgentAlert(count: widget.urgentCount, onTap: widget.onOpenInbox),

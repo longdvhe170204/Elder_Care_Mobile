@@ -51,6 +51,8 @@ dependencies:
   share_plus: 13.3.1
   flutter_svg: ^2.3.4
   flutter_local_notifications: ^22.3.3
+  flutter_map: ^8.3.2
+  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:

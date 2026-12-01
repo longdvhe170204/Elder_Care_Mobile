@@ -66,10 +66,41 @@ class _FamilyBalanceScreenState extends State<FamilyBalanceScreen> {
   Map<String, dynamic>? _balance;
   String? _error;
 
+  /// Phiếu báo phí theo mã bảng chi phí (BR-M11-21; góp ý demo BF-10 2026-11-29).
+  Map<int, Map<String, dynamic>> _notices = const {};
+
   @override
   void initState() {
     super.initState();
     _load();
+    _loadNotices();
+  }
+
+  // Không đọc được chứng từ thì chỉ thiếu nút, số dư vẫn xem được
+  Future<void> _loadNotices() async {
+    try {
+      final rows = (await widget.api.getList(
+        '/family-portal/residents/${widget.residentId}/documents',
+      )).cast<Map<String, dynamic>>();
+      if (!mounted) return;
+      setState(
+        () => _notices = {
+          for (final d in rows)
+            if (d['type'] == 'PAYMENT_NOTICE' && d['costStatementId'] != null) d['costStatementId'] as int: d,
+        },
+      );
+    } on Exception {
+      return;
+    }
+  }
+
+  Future<void> _notice(Map<String, dynamic> d) async {
+    try {
+      final bytes = await widget.api.getBytes('/family-portal/documents/PAYMENT_NOTICE/${d['id']}/file?format=PDF');
+      await widget.share(bytes, '${d['code']}.pdf', 'application/pdf');
+    } on Exception catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(backendMessage(e))));
+    }
   }
 
   Future<void> _load() async {
@@ -182,6 +213,11 @@ class _FamilyBalanceScreenState extends State<FamilyBalanceScreen> {
                           ),
                           if (_hasReceipt(t))
                             TextButton(onPressed: () => _receipt(t), child: const Text('Tải biên nhận')),
+                          if (t['type'] == 'STATEMENT_PAYMENT' && _notices[t['costStatementId']] != null)
+                            TextButton(
+                              onPressed: () => _notice(_notices[t['costStatementId']]!),
+                              child: const Text('Xem phiếu báo phí'),
+                            ),
                         ],
                       ),
                     ),

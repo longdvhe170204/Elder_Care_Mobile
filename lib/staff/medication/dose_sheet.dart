@@ -70,7 +70,9 @@ class _Draft {
 }
 
 class _DoseSheetState extends State<DoseSheet> {
-  late final List<_Draft> drafts = [for (final item in widget.items) _Draft(widget.clock(), requiredMeasurementCodes(item))];
+  late final List<_Draft> drafts = [
+    for (final item in widget.items) _Draft(widget.clock(), requiredMeasurementCodes(item)),
+  ];
   bool busy = false;
   int online = 0;
   int queued = 0;
@@ -331,7 +333,10 @@ class _DoseSheetState extends State<DoseSheet> {
                       maxLength: 2000,
                       decoration: InputDecoration(labelText: 'Lý do trả lại', errorText: d.returnError),
                     ),
-                    OutlinedButton(onPressed: enabled ? () => giveBack(index) : null, child: const Text('Xác nhận trả lại')),
+                    OutlinedButton(
+                      onPressed: enabled ? () => giveBack(index) : null,
+                      child: const Text('Xác nhận trả lại'),
+                    ),
                   ],
                 ],
                 const SizedBox(height: 8),
@@ -365,7 +370,8 @@ class _DoseSheetState extends State<DoseSheet> {
                       enabled: enabled,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
-                        labelText: '${measurementLabels[code]?.$1 ?? code} trước khi dùng (${measurementLabels[code]?.$2 ?? ''})',
+                        labelText:
+                            '${measurementLabels[code]?.$1 ?? code} trước khi dùng (${measurementLabels[code]?.$2 ?? ''})',
                       ),
                     ),
                   if (d.measureError != null)

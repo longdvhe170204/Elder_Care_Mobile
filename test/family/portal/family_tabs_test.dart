@@ -73,6 +73,11 @@ void main() {
     await _pump(tester, resident(representative: true));
     await _openTab(tester, 'Chi phí');
     expect(find.text('Đề nghị mua hộ'), findsOneWidget);
+    // Góp ý demo BF-10 (2026-11-29): màn mở ra chỉ một thanh tiêu đề
+    await tester.tap(find.text('Đề nghị mua hộ'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.widgetWithText(AppBar, 'Đề nghị mua hộ'), findsOneWidget);
   });
 
   testWidgets('khongDaiDien_khongCoMucDaiDien', (tester) async {

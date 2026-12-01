@@ -81,11 +81,15 @@ class ApiMedicationRoundGateway implements MedicationRoundGateway {
 
   @override
   Future<void> correctLate(int resultId, DateTime administeredAt, String reason, String key) async {
-    await api.post('/corrections/M07.DOSE_RESULT/$resultId', {
-      'type': 'AMEND_CONTENT',
-      'correctedContent': {'resultType': 'ADMINISTERED', 'administeredAt': vnIso(administeredAt)},
-      'reason': reason,
-    }, headers: {'Idempotency-Key': key});
+    await api.post(
+      '/corrections/M07.DOSE_RESULT/$resultId',
+      {
+        'type': 'AMEND_CONTENT',
+        'correctedContent': {'resultType': 'ADMINISTERED', 'administeredAt': vnIso(administeredAt)},
+        'reason': reason,
+      },
+      headers: {'Idempotency-Key': key},
+    );
   }
 
   @override

@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/format/date_time.dart';
 import '../../common/notifications/notification_inbox.dart';
 import '../../common/notifications/push_coordinator.dart';
 import '../../common/theme/app_theme.dart';
+import '../alerts/alerts_screen.dart' show AlertDetailPage;
+import '../incidents/bf06_shared.dart' show ResidentDirectory;
 import 'call_reminder_api.dart';
 import 'call_reminder_screen.dart';
+
+/// Mở thẳng chi tiết một cảnh báo (từ thông báo hoặc hộp thoại KHẨN CẤP).
+Future<void> openAlert(BuildContext context, ApiClient api, int alertId) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => AlertDetailPage(api: api, alertId: alertId, residents: ResidentDirectory(api)),
+  ),
+);
 
 /// Tab Thông báo của nhân viên (009 T022; US1): hộp thông báo chung, trên cùng là khối "Cần gọi điện" các lượt nhắc đang Chờ
 /// kết quả (FR-027, FR-029). Quản lý viện thấy cả lượt đang nhắc người khác, dòng "Đang nhắc" cho biết ai đang giữ. Không
@@ -48,6 +58,16 @@ class _StaffInboxScreenState extends State<StaffInboxScreen> {
   /// Thông báo của lượt nhắc gọi có nguồn `M13.CALL_REMINDER` (research B-08).
   Widget? _sourceAction(BuildContext context, Map<String, dynamic> n) {
     final source = n['sourceRecord'] as Map<String, dynamic>?;
+    // Thông báo của cảnh báo (SOS, nút hỗ trợ, sự cố sức khỏe): một chạm tới thẳng cảnh báo để tiếp nhận, khỏi quay ra tìm
+    final alertId = source?['type'] == 'M05.ALERT' ? int.tryParse(source?['id'] as String? ?? '') : null;
+    if (alertId != null) {
+      return FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
+        onPressed: () => openAlert(context, widget.api, alertId),
+        icon: const Icon(LucideIcons.siren),
+        label: const Text('Mở cảnh báo'),
+      );
+    }
     final id = source?['type'] == 'M13.CALL_REMINDER' ? int.tryParse(source?['id'] as String? ?? '') : null;
     if (id == null) return null;
     return OutlinedButton(onPressed: () => _openReminder(context, id), child: const Text('Mở lượt nhắc gọi'));

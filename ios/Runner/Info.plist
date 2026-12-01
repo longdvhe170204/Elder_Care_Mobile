@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Dùng camera để quét mã QR đăng nhập.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Gửi vị trí của bạn cho nhân viên khi bấm Gọi người giúp.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Mở ứng dụng bằng khuôn mặt.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

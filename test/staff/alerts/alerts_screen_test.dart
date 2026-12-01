@@ -96,13 +96,78 @@ void main() {
     backend.on('POST', '/alerts/5/receive', 200);
     await pumpScreen(tester, backend);
     await openDetail(tester);
-    expect(find.text('Nơi đã chọn: Hành lang'), findsOneWidget);
+    expect(find.textContaining('Giường của cụ'), findsNothing, reason: 'giường đã nằm ở dòng Phòng · Tầng phía trên');
+    expect(find.text('Cụ đang ở: Hành lang'), findsOneWidget);
     expect(find.text('Báo 2 lần, gần nhất 14:38'), findsOneWidget);
 
     await tester.tap(find.text('Tiếp nhận'));
     await tester.pumpAndSettle();
     expect(backend.calls('POST', '/alerts/5/receive').single.headers['Idempotency-Key'], isNotEmpty);
     expect(find.text('Đã tiếp nhận.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('FR_047f_cuBaoOTangKhac_chiMotDongNoiCuBao_khongKhungGiaiThich', (tester) async {
+    final alert = {
+      ...sos('NEW', ['receive']),
+      'floorName': 'Tầng 1, Nhà B',
+      'chosenPlace': 'CORRIDOR',
+      'placeNote': 'Tầng 1, Nhà A',
+    };
+    backend.on('GET', '/alerts', 200, [alert]);
+    backend.on('GET', '/alerts/5', 200, alert);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.text('Cụ đang ở: Hành lang · Tầng 1, Nhà A'), findsOneWidget);
+    expect(find.textContaining('Giường của cụ'), findsNothing);
+    expect(find.textContaining('Cụ báo ở tầng khác tầng giường'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('FR_047f_cuBaoCungTang_motDongNoiCuBao', (tester) async {
+    final alert = {
+      ...sos('NEW', ['receive']),
+      'floorName': 'Tầng 1, Nhà B',
+      'chosenPlace': 'RESTROOM',
+      'placeNote': 'Phòng B101, Tầng 1, Nhà B',
+    };
+    backend.on('GET', '/alerts', 200, [alert]);
+    backend.on('GET', '/alerts/5', 200, alert);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.textContaining('Cụ đang ở: Nhà vệ sinh · Phòng B101, Tầng 1, Nhà B'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('FR_047f_cuChonChoKhac_ghiChoKhacKemTang', (tester) async {
+    final alert = {
+      ...sos('NEW', ['receive']),
+      'chosenPlace': 'OTHER',
+      'placeNote': 'Tầng 3, Nhà A',
+    };
+    backend.on('GET', '/alerts', 200, [alert]);
+    backend.on('GET', '/alerts/5', 200, alert);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.text('Cụ đang ở: chỗ khác · Tầng 3, Nhà A'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('FR_047f_cuChuaBaoNoi_hienChuaBao', (tester) async {
+    final alert = {
+      ...sos('NEW', ['receive']),
+      'chosenPlace': null,
+      'placeNote': null,
+    };
+    backend.on('GET', '/alerts', 200, [alert]);
+    backend.on('GET', '/alerts/5', 200, alert);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.text('Cụ chưa báo đang ở đâu'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -114,7 +179,7 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Đã tới nơi'));
+    await tester.tap(find.text('Ghi mốc đã tới nơi'));
     await tester.pumpAndSettle();
     expect(backend.calls('POST', '/alerts/5/mark-arrived'), hasLength(1));
 
@@ -164,7 +229,7 @@ void main() {
     await pumpScreen(tester, backend);
     await openDetail(tester);
 
-    await tester.tap(find.text('Chuyển thành sự cố'));
+    await tester.tap(find.text('Tạo sự cố'));
     await tester.pumpAndSettle();
     expect(find.text('Chuyện gì đã xảy ra?'), findsOneWidget);
     await tester.tap(find.text('Ngã'));
@@ -203,13 +268,105 @@ void main() {
     await tester.tap(find.text('Đóng cảnh báo'));
     await tester.pumpAndSettle();
     final confirm = find.widgetWithText(FilledButton, 'Đóng cảnh báo');
-    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(find.text('Nhập lý do'), findsOneWidget, reason: 'chưa tích bấm nhầm thì phải có lý do');
+    expect(backend.calls('POST', '/alerts/5/close'), isEmpty);
 
     await tester.enterText(find.byType(TextField), 'Cụ ổn, đã đỡ về phòng');
     await tester.pump();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(jsonDecode(backend.calls('POST', '/alerts/5/close').single.body), {'resolution': 'Cụ ổn, đã đỡ về phòng'});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BR_47_daNhan_haiNutTinhTrangCuKhongCoXuLyXong', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('RECEIVED', [])]);
+    backend.on(
+      'GET',
+      '/alerts/5',
+      200,
+      sos('RECEIVED', ['mark-arrived', 'start-handling', 'activate-emergency', 'call-115']),
+    );
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.text('Đóng cảnh báo'), findsOneWidget);
+    expect(find.text('Tạo sự cố'), findsOneWidget);
+    expect(find.text('Xử lý xong'), findsNothing);
+    expect(find.text('Bắt đầu xử lý'), findsNothing);
+    expect(find.text('Đã tới nơi'), findsNothing, reason: 'mốc tới nơi chỉ còn là chữ nhỏ tùy chọn');
+    expect(find.text('Ghi mốc đã tới nơi'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BR_47_cuOn_tichBamNham_khongCanLyDo_tuBatDauXuLyRoiDong', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('RECEIVED', [])]);
+    backend.on('GET', '/alerts/5', 200, sos('RECEIVED', ['start-handling', 'activate-emergency']));
+    backend.on('POST', '/alerts/5/start-handling', 200);
+    backend.on('POST', '/alerts/5/close', 200);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    await tester.tap(find.text('Đóng cảnh báo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cụ bấm nhầm'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Đóng cảnh báo'));
+    await tester.pumpAndSettle();
+
+    expect(backend.calls('POST', '/alerts/5/start-handling'), hasLength(1), reason: 'tự bắt đầu xử lý trước khi đóng');
+    expect(jsonDecode(backend.calls('POST', '/alerts/5/close').single.body), {
+      'resolution': 'Cụ bấm nhầm',
+      'falseAlarm': true,
+    });
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BR_47_chuaNhan_chiCoNutTiepNhan', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('NEW', [])]);
+    backend.on('GET', '/alerts/5', 200, sos('NEW', ['receive', 'activate-emergency', 'call-115']));
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    expect(find.text('Tiếp nhận'), findsOneWidget);
+    expect(find.text('Đóng cảnh báo'), findsNothing);
+    expect(find.text('Tạo sự cố'), findsNothing);
+    expect(find.text('Chờ tiếp nhận'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BR_47_ghiTheoDoi_chiSauKhiDaTiepNhan', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('NEW', [])]);
+    backend.on('GET', '/alerts/5', 200, sos('NEW', ['receive', 'follow-up']));
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    expect(find.text('Ghi theo dõi'), findsNothing, reason: 'chưa tiếp nhận thì chưa ghi theo dõi');
+    await tester.pumpWidget(const SizedBox());
+
+    backend.on('GET', '/alerts/5', 200, sos('RECEIVED', ['mark-arrived', 'follow-up']));
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    expect(find.text('Ghi theo dõi'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BR_47_chuaCoGps_hienDongChuaCoViTri', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('NEW', [])]);
+    backend.on('GET', '/alerts/5', 200, sos('NEW', ['receive']));
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    expect(find.text('Chưa có vị trí GPS từ máy cụ.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('BR_47_canhBaoDaChuyenSuCo_coNutMoSuCoDaTao', (tester) async {
+    backend.on('GET', '/alerts', 200, [sos('CONVERTED_TO_INCIDENT', [])]);
+    backend.on('GET', '/alerts/5', 200, {...sos('CONVERTED_TO_INCIDENT', []), 'incidentId': 3});
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    expect(find.text('Mở sự cố đã tạo'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -89,7 +89,10 @@ void main() {
   });
 
   testWidgets('Q_463_nguoiKhacNhan_hienTen_khongChoGhi', (tester) async {
-    await pumpSheet(tester, await items(tester, [due('10-202611050800', receivedBy: 8, receivedByName: 'Trần Thu Hà')]));
+    await pumpSheet(
+      tester,
+      await items(tester, [due('10-202611050800', receivedBy: 8, receivedByName: 'Trần Thu Hà')]),
+    );
 
     expect(find.text('Đã nhận: Trần Thu Hà · 07:52'), findsOneWidget);
     expect(find.text('Đã dùng'), findsNothing);

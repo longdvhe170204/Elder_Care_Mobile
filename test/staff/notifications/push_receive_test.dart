@@ -30,7 +30,7 @@ void main() {
     backend.on('GET', '/sync/results', 200, {'items': <Map<String, dynamic>>[]});
   });
 
-  Future<void> pumpRoot(WidgetTester tester) async {
+  Future<void> pumpRoot(WidgetTester tester, {Duration? pollInterval}) async {
     await tester.runAsync(() async {
       push = await startedPush(backend, fake, 'STAFF');
       final store = MemoryStore();
@@ -42,7 +42,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
-        home: StaffRoot(session: s, queue: queue, push: push),
+        home: StaffRoot(session: s, queue: queue, push: push, pollInterval: pollInterval),
       ),
     );
     await tester.pumpAndSettle();
@@ -86,12 +86,58 @@ void main() {
     await toOtherTab(tester);
 
     await arrive(tester, 'URGENT');
+    // Hộp thoại giữa màn hình để nhân viên thấy ngay; "Để sau" thì còn dải báo ở đầu màn
+    expect(find.text('KHẨN CẤP'), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
     expect(find.text('Có thông báo khẩn cấp mới'), findsOneWidget);
 
     await tapButton(tester, 'Mở hộp thông báo');
 
     expect(find.text('Có thông báo khẩn cấp mới'), findsNothing);
     expect(find.descendant(of: find.byType(AppBar), matching: find.text('Thông báo')), findsOneWidget);
+  });
+
+  testWidgets('FR_016_polling_newUrgent_showsDialogAndBand_withoutPush', (tester) async {
+    await pumpRoot(tester, pollInterval: const Duration(seconds: 10));
+    await toOtherTab(tester);
+    expect(find.text('KHẨN CẤP'), findsNothing);
+
+    backend.on(
+      'GET',
+      '/me/notifications',
+      200,
+      page([notification(id: 77, level: 'URGENT', title: 'Cụ Trịnh Thị Mận bấm SOS')], urgent: 1),
+    );
+    await tester.pump(const Duration(seconds: 10));
+    await tester.runAsync(() => pumpEventQueue());
+    await tester.pumpAndSettle();
+
+    expect(find.text('KHẨN CẤP'), findsOneWidget);
+    expect(find.text('Cụ Trịnh Thị Mận bấm SOS'), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
+    expect(find.text('Có thông báo khẩn cấp mới'), findsOneWidget);
+
+    // Đã thấy rồi thì lần tải sau không hiện lại
+    await tester.pump(const Duration(seconds: 10));
+    await tester.runAsync(() => pumpEventQueue());
+    await tester.pumpAndSettle();
+    expect(find.text('KHẨN CẤP'), findsNothing);
+  });
+
+  testWidgets('FR_016_polling_urgentAlreadyThereAtStart_noDialog', (tester) async {
+    backend.on(
+      'GET',
+      '/me/notifications',
+      200,
+      page([notification(id: 5, level: 'URGENT', title: 'Có sẵn')], urgent: 1),
+    );
+    await pumpRoot(tester, pollInterval: const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 10));
+    await tester.runAsync(() => pumpEventQueue());
+    await tester.pumpAndSettle();
+    expect(find.text('KHẨN CẤP'), findsNothing);
   });
 
   testWidgets('FR_016_lowLevelOnOtherTab_noBand', (tester) async {
@@ -114,6 +160,9 @@ void main() {
     );
 
     await arrive(tester, 'URGENT');
+    expect(find.text('KHẨN CẤP'), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Có thông báo khẩn cấp mới'), findsNothing);
     expect(find.text('Sự cố vừa tới'), findsOneWidget);

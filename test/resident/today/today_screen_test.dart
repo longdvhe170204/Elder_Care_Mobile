@@ -96,7 +96,7 @@ void main() {
     expect(find.text('15:00 Lê M đến thăm'), findsWidgets);
     expect(find.text('1 món đang giữ'), findsOneWidget);
     expect(find.text('Chưa có thực đơn'), findsOneWidget);
-    expect(find.text('Gọi người giúp'), findsOneWidget);
+    expect(find.text('SOS'), findsOneWidget);
     expect(find.textContaining('sức khỏe'), findsNothing);
     expect(find.text('Chăm sóc hôm nay'), findsNothing); // đã gộp vào Lịch hôm nay
   });

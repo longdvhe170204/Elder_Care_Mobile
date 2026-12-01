@@ -18,6 +18,7 @@ import 'activities/trip_list_screen.dart';
 import 'alerts/alerts_screen.dart';
 import 'alerts/emergency_assist_screen.dart';
 import 'approval_requests/approval_inbox_screen.dart';
+import 'approval_requests/approval_request_screen.dart';
 import 'beds/beds_screen.dart';
 import 'care_tasks/care_api_gateways.dart';
 import 'care_tasks/care_tasks_home_screen.dart';
@@ -31,7 +32,8 @@ import 'medication/medication_round_cache.dart';
 import 'medication/medication_round_gateway.dart';
 import 'medication/medication_round_repository.dart';
 import 'medication/medication_round_screen.dart';
-import 'medication/supplied_intake_screen.dart';
+import 'notifications/call_reminder_api.dart';
+import 'notifications/call_reminder_screen.dart';
 import 'notifications/staff_inbox_screen.dart';
 import 'nutrition/family_food_screen.dart';
 import 'nutrition/meal_slip_screen.dart';
@@ -48,11 +50,15 @@ import 'staff_navigation.dart';
 
 /// Ba tab của app nhân viên. Các lối vào nghiệp vụ trên Trang chủ lọc theo vai trò và quyền.
 class StaffRoot extends StatefulWidget {
-  const StaffRoot({super.key, required this.session, required this.queue, this.push});
+  const StaffRoot({super.key, required this.session, required this.queue, this.push, this.pollInterval});
 
   final SessionController session;
   final OfflineQueue queue;
   final PushCoordinator? push;
+
+  /// Chu kỳ tự tải hộp thông báo khi app đang mở, để thấy thông báo Khẩn cấp (SOS) khi chưa có thông báo đẩy; `null` là không
+  /// tự tải (test).
+  final Duration? pollInterval;
 
   @override
   State<StaffRoot> createState() => _StaffRootState();
@@ -64,6 +70,10 @@ class _StaffRootState extends State<StaffRoot> {
   StaffTab _tab = StaffTab.home;
   int _urgent = 0;
   bool _urgentBand = false;
+  bool _urgentDialogOpen = false;
+  Timer? _poll;
+  final Set<int> _seenUrgent = {};
+  bool _polled = false;
   Future<void>? _syncing;
 
   /// Quyền hiện hành dạng `CHUC_NANG:THAO_TAC` từ `/me/permissions`; chưa tải được thì rỗng, mục theo quyền không hiện.
@@ -85,6 +95,11 @@ class _StaffRootState extends State<StaffRoot> {
   void initState() {
     super.initState();
     widget.push?.addListener(_onPush);
+    final interval = widget.pollInterval;
+    if (interval != null) {
+      unawaited(_pollUrgent());
+      _poll = Timer.periodic(interval, (_) => unawaited(_pollUrgent()));
+    }
     unawaited(_loadPermissions());
     if (_nav.primary != null) unawaited(_retryOfflineRecords());
     // Thông báo không còn là tab mở mặc định: tải số Khẩn cấp chưa xác nhận cho huy hiệu ngay khi vào (009 T022).
@@ -141,6 +156,7 @@ class _StaffRootState extends State<StaffRoot> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     widget.push?.removeListener(_onPush);
     unawaited(_medicationCache?.close());
     super.dispose();
@@ -153,6 +169,7 @@ class _StaffRootState extends State<StaffRoot> {
   void _onPush() {
     final push = widget.push!;
     final urgent = push.takeUrgent();
+    if (urgent) unawaited(_showUrgentDialog());
     if (_tab == StaffTab.inbox) return;
     if (push.hasOpened) {
       _selectTab(StaffTab.inbox);
@@ -160,6 +177,110 @@ class _StaffRootState extends State<StaffRoot> {
     }
     if (urgent) setState(() => _urgentBand = true);
     _refreshUrgent();
+  }
+
+  /// Thông báo Khẩn cấp (gồm SOS của người cao tuổi) tới khi app đang mở: hộp thoại giữa màn hình để nhân viên thấy ngay.
+  /// Tự tải thông báo Khẩn cấp chưa xác nhận: lần đầu chỉ ghi nhận số có sẵn; thông báo mới sau đó thì hiện hộp thoại giữa màn
+  /// hình và dải đỏ đầu màn (không cần thông báo đẩy).
+  Future<void> _pollUrgent() async {
+    try {
+      final page = await NotificationApi(_session.api).page(filter: const NotificationFilter(level: 'URGENT'));
+      if (!mounted) return;
+      _setUrgent(page.urgentCount);
+      final open = page.items.where((n) => n['level'] == 'URGENT' && n['acknowledgedAt'] == null).toList();
+      final fresh = open.where((n) => _seenUrgent.add(n['id'] as int)).toList();
+      if (!_polled) {
+        _polled = true;
+        return;
+      }
+      if (fresh.isEmpty) return;
+      if (_tab != StaffTab.inbox) setState(() => _urgentBand = true);
+      final first = fresh.first;
+      final content = (first['content'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>();
+      final src = first['sourceRecord'] as Map<String, dynamic>?;
+      final alertId = src?['type'] == 'M05.ALERT' ? int.tryParse(src?['id'] as String? ?? '') : null;
+      // Đang mở đúng cảnh báo này (kể cả tự kích hoạt khẩn cấp): không chặn bằng hộp thoại
+      if (alertId != null && viewingAlerts.containsKey(alertId)) return;
+      final reminderId = src?['type'] == 'M13.CALL_REMINDER' ? int.tryParse(src?['id'] as String? ?? '') : null;
+      final incidentId = src?['type'] == 'M05.INCIDENT' ? int.tryParse(src?['id'] as String? ?? '') : null;
+      if (incidentId != null && viewingIncidents.containsKey(incidentId)) return;
+      unawaited(
+        _showUrgentDialog(
+          alertId: alertId,
+          reminderId: reminderId,
+          title: first['title'] as String?,
+          detail: content.map((c) => c['content']).whereType<String>().firstOrNull,
+        ),
+      );
+    } on Exception {
+      // Mất mạng: lần sau tải lại
+    }
+  }
+
+  Future<void> _showUrgentDialog({String? title, String? detail, int? alertId, int? reminderId}) async {
+    if (_urgentDialogOpen || !mounted) return;
+    _urgentDialogOpen = true;
+    if (title == null) {
+      title = 'Có thông báo khẩn cấp mới';
+      try {
+        final page = await NotificationApi(
+          _session.api,
+        ).page(filter: const NotificationFilter(level: 'URGENT', unread: true));
+        final first = page.items.firstOrNull;
+        if (first != null && first['title'] is String) title = first['title'] as String;
+      } on Exception {
+        // Không tải được nội dung: vẫn hiện hộp thoại với câu chung
+      }
+    }
+    if (!mounted) {
+      _urgentDialogOpen = false;
+      return;
+    }
+    unawaited(HapticFeedback.heavyImpact());
+    final open = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        final theme = Theme.of(context);
+        return AlertDialog(
+          icon: Icon(LucideIcons.siren, size: 48, color: theme.colorScheme.error),
+          title: Text(
+            'KHẨN CẤP',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title!, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              if (detail != null && detail != title) ...[
+                const SizedBox(height: 8),
+                Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+              ],
+            ],
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Để sau')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Xem ngay')),
+          ],
+        );
+      },
+    );
+    _urgentDialogOpen = false;
+    if (open != true || !mounted) return;
+    // Có cảnh báo thì vào thẳng cảnh báo để tiếp nhận; không thì tới hộp thông báo
+    if (alertId != null) {
+      await openAlert(context, _session.api, alertId);
+    } else if (reminderId != null) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CallReminderScreen(reminders: CallReminderApi(_session.api), id: reminderId),
+        ),
+      );
+    } else {
+      _selectTab(StaffTab.inbox);
+    }
   }
 
   Future<void> _refreshUrgent() async {
@@ -218,12 +339,6 @@ class _StaffRootState extends State<StaffRoot> {
   _Item _feature(StaffFeature feature) {
     final api = _session.api;
     return switch (feature) {
-      StaffFeature.medicationIntake => (
-        'Tiếp nhận thuốc',
-        'Thuốc viện cung cấp',
-        LucideIcons.packageCheck,
-        () => SuppliedIntakeScreen(api: api),
-      ),
       StaffFeature.familyMedication => (
         'Thuốc gia đình gửi',
         'Lô thuốc gia đình gửi',
@@ -328,10 +443,19 @@ class _StaffRootState extends State<StaffRoot> {
     return ShiftHomeScreen(
       api: api,
       urgentCount: _urgent,
-      onOpenInbox: () => _selectTab(StaffTab.inbox),
+      // Dải đỏ "N cảnh báo khẩn cấp": mở thẳng danh sách cảnh báo cần xử lý nếu có quyền; không thì hộp thông báo
+      onOpenInbox: () => (nav.work.contains(StaffFeature.alerts) || nav.tools.contains(StaffFeature.alerts))
+          ? Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => AlertsScreen(api: api)))
+          : _selectTab(StaffTab.inbox),
       refreshDashboard: _refreshDashboard,
       showTaskSummary: checklist && _grants.contains('TASK_CHECKLIST:VIEW'),
       loadMedicationCount: _canRunMedicationRound ? _pendingMedicationCount : null,
+      // Việc của tôi (000 T122): yêu cầu chờ duyệt mở màn duyệt của app
+      onOpenApproval: (id, code) => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ApprovalRequestScreen(api: api, id: id, displayCode: code, onChanged: (_) {}),
+        ),
+      ),
       work: [
         if (checklist)
           _shortcut(
