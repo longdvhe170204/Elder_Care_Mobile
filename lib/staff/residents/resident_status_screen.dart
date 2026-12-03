@@ -372,11 +372,25 @@ class _CommandSheetState extends State<_CommandSheet> {
   int? _handoverStaffId;
   bool _takesMedication = false;
 
+  // Ghi nhận qua đời (004 FR-069; test luồng qua đời 2026-12-03: trước đây chỉ gửi tệp bằng chứng nên backend luôn trả 422):
+  // thời điểm, nơi mất, người phát hiện, người xác nhận (nhân viên; Hành chính không xem được danh sách nhân viên nên chỉ chọn
+  // được chính mình), nguyên nhân nếu đã xác định.
+  final _deathAt = TextEditingController();
+  final _place = TextEditingController();
+  final _discoveredBy = TextEditingController();
+  final _cause = TextEditingController();
+  List<Map<String, dynamic>> _confirmers = const [];
+  int? _confirmedById;
+
   bool get _isGrant => widget.command == 'GRANT_TEMPORARY_ABSENCE';
 
+  bool get _isDeath => widget.command == 'RECORD_DEATH';
+
+  DateTime? get _expectedReturnAt => _vietnamTime(_expectedReturn.text);
+
   /// Giờ Việt Nam dd/MM/yyyy HH:mm thành thời điểm UTC; null khi sai khuôn dạng hoặc ngày không có thật.
-  DateTime? get _expectedReturnAt {
-    final m = RegExp(r'^(\d{2})/(\d{2})/(\d{4}) (\d{2}):(\d{2})$').firstMatch(_expectedReturn.text.trim());
+  static DateTime? _vietnamTime(String input) {
+    final m = RegExp(r'^(\d{2})/(\d{2})/(\d{4}) (\d{2}):(\d{2})$').firstMatch(input.trim());
     if (m == null) return null;
     final p = [for (var i = 1; i <= 5; i++) int.parse(m.group(i)!)];
     final local = DateTime.utc(p[2], p[1], p[0], p[3], p[4]);
@@ -420,6 +434,7 @@ class _CommandSheetState extends State<_CommandSheet> {
     super.initState();
     _loadConditions();
     if (_isGrant) _loadAbsenceSources();
+    if (_isDeath) _loadConfirmers();
   }
 
   @override
@@ -427,7 +442,31 @@ class _CommandSheetState extends State<_CommandSheet> {
     _reason.dispose();
     _basisText.dispose();
     _expectedReturn.dispose();
+    _deathAt.dispose();
+    _place.dispose();
+    _discoveredBy.dispose();
+    _cause.dispose();
     super.dispose();
+  }
+
+  /// Người xác nhận qua đời: chính mình (GET /me) rồi nhân viên đang làm việc. Lỗi thì bỏ nguồn đó, backend vẫn kiểm lại.
+  Future<void> _loadConfirmers() async {
+    final confirmers = <Map<String, dynamic>>[];
+    int? self;
+    try {
+      final me = await widget.api.get('/me');
+      self = me?['staffId'] as int?;
+      if (self != null) confirmers.add({'id': self, 'fullName': 'Tôi (${me!['fullName']})'});
+    } on Exception {
+      // không có chính mình trong danh sách
+    }
+    try {
+      final staff = (await widget.api.getList('/staff?status=WORKING')).cast<Map<String, dynamic>>();
+      confirmers.addAll(staff.where((s) => s['id'] != self));
+    } on Exception {
+      // Hành chính không xem được danh sách nhân viên
+    }
+    if (mounted) setState(() => _confirmers = confirmers);
   }
 
   /// Bản ghi đón Chưa dùng của Tạm vắng, Đi chơi với gia đình (có người đón) và nhân viên đang làm việc. Mỗi nguồn lỗi riêng
@@ -486,6 +525,12 @@ class _CommandSheetState extends State<_CommandSheet> {
       if (_pickupRecord == null) errors['pickupRecord'] = 'Chọn bản ghi đón của người đón';
       if (_handoverStaffId == null) errors['staff'] = 'Chọn nhân viên bàn giao';
     }
+    if (_isDeath) {
+      if (_vietnamTime(_deathAt.text) == null) errors['deathAt'] = 'Nhập thời điểm qua đời dạng dd/MM/yyyy HH:mm';
+      if (_place.text.trim().isEmpty) errors['place'] = 'Nhập nơi mất';
+      if (_discoveredBy.text.trim().isEmpty) errors['discoveredBy'] = 'Nhập người phát hiện';
+      if (_confirmedById == null) errors['confirmedBy'] = 'Chọn người xác nhận';
+    }
     setState(() {
       _errors = errors;
       _failure = null;
@@ -508,6 +553,13 @@ class _CommandSheetState extends State<_CommandSheet> {
               'takesMedication': _takesMedication,
             },
             if (widget.command == 'TRANSFER_OUT') 'basis': {kind!.value: kind.numeric ? int.parse(value) : value},
+            if (_isDeath) ...{
+              'deathAt': _vietnamTime(_deathAt.text)!.toIso8601String(),
+              'place': _place.text.trim(),
+              'discoveredBy': _discoveredBy.text.trim(),
+              'confirmedById': _confirmedById,
+              if (_cause.text.trim().isNotEmpty) 'cause': _cause.text.trim(),
+            },
             if (widget.command == 'RECORD_DEATH' && fileIds.isNotEmpty) 'evidenceFileId': fileIds.first,
           },
           if (widget.command != 'RECORD_DEATH' && fileIds.isNotEmpty) 'attachmentFileIds': fileIds,
@@ -669,6 +721,45 @@ class _CommandSheetState extends State<_CommandSheet> {
                 title: const Text('Mang theo thuốc'),
                 value: _takesMedication,
                 onChanged: _busy ? null : (v) => setState(() => _takesMedication = v),
+              ),
+            ],
+            if (_isDeath) ...[
+              const SizedBox(height: 4),
+              TextField(
+                controller: _deathAt,
+                keyboardType: TextInputType.datetime,
+                decoration: InputDecoration(
+                  labelText: 'Thời điểm qua đời (dd/MM/yyyy HH:mm)',
+                  errorText: _errors['deathAt'],
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _place,
+                decoration: InputDecoration(labelText: 'Nơi mất (bắt buộc)', errorText: _errors['place']),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _discoveredBy,
+                decoration: InputDecoration(
+                  labelText: 'Người phát hiện (bắt buộc)',
+                  errorText: _errors['discoveredBy'],
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int>(
+                initialValue: _confirmedById,
+                decoration: InputDecoration(labelText: 'Người xác nhận (bắt buộc)', errorText: _errors['confirmedBy']),
+                items: [
+                  for (final s in _confirmers)
+                    DropdownMenuItem(value: s['id'] as int, child: Text(s['fullName'] as String)),
+                ],
+                onChanged: _busy ? null : (v) => setState(() => _confirmedById = v),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _cause,
+                decoration: const InputDecoration(labelText: 'Nguyên nhân (nếu đã xác định)'),
               ),
             ],
             if (widget.command == 'TRANSFER_OUT') ...[
