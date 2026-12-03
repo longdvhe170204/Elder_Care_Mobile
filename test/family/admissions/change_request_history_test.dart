@@ -117,4 +117,57 @@ void main() {
     await pump(tester, backend([]));
     expect(find.text('Bạn chưa gửi đề nghị điều chỉnh hợp đồng nào.'), findsOneWidget);
   });
+
+  Map<String, dynamic> row(String status, {Map<String, dynamic>? addendum}) => {
+    'approvalRequestId': 7,
+    'contractId': 31,
+    'changeTypes': ['RESIDENCE_TYPE'],
+    'newValue': {'residenceType': 'DAY_CARE'},
+    'requestedEffectiveDate': '2026-12-01',
+    'status': status,
+    'addendum': ?addendum,
+  };
+
+  Future<List<String>> phases(WidgetTester tester) async => [
+    for (final e in tester.widgetList<Icon>(find.byType(Icon))) e.semanticLabel ?? '',
+  ];
+
+  // BF-08: người đại diện theo dõi từng bước: gửi → Hành chính hoàn thiện → duyệt → ký phụ lục → có hiệu lực
+  testWidgets('BF08_theoDoiTungBuoc_chuKyPhuLuc_laBuocHienTai', (tester) async {
+    await pump(
+      tester,
+      backend([
+        row('APPROVED', addendum: {'status': 'PENDING_SIGNATURE'}),
+      ]),
+    );
+    expect(find.text('Ký phụ lục hợp đồng tại viện'), findsOneWidget);
+    expect(await phases(tester), ['Đã xong', 'Đã xong', 'Đã xong', 'Đang ở bước này', 'Chưa tới']);
+  });
+
+  testWidgets('BF08_theoDoiTungBuoc_choHieuLuc_hienNgayHieuLuc', (tester) async {
+    await pump(
+      tester,
+      backend([
+        row('APPROVED', addendum: {'status': 'PENDING_EFFECTIVE', 'effectiveDate': '2026-12-10'}),
+      ]),
+    );
+    expect(find.text('Có hiệu lực từ 10/12/2026'), findsOneWidget);
+    expect(await phases(tester), ['Đã xong', 'Đã xong', 'Đã xong', 'Đã xong', 'Đang ở bước này']);
+  });
+
+  testWidgets('BF08_theoDoiTungBuoc_tuChoi_dungOBuocDuyet', (tester) async {
+    await pump(tester, backend([row('REJECTED')]));
+    expect(await phases(tester), ['Đã xong', 'Đã xong', 'Dừng ở bước này', 'Chưa tới', 'Chưa tới']);
+  });
+
+  testWidgets('BF08_daApDung_moiBuocDaXong', (tester) async {
+    await pump(tester, backend([row('APPLIED')]));
+    expect(await phases(tester), List.filled(5, 'Đã xong'));
+  });
+
+  testWidgets('BF08_daHuy_khongHienBuoc', (tester) async {
+    await pump(tester, backend([row('CANCELLED')]));
+    expect(find.text('Đã hủy'), findsOneWidget);
+    expect(find.text('Gửi đề nghị'), findsNothing);
+  });
 }
