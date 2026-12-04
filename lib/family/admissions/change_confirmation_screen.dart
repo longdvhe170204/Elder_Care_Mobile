@@ -6,6 +6,7 @@ import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/format/date_time.dart';
 import '../../common/widgets/page_body.dart';
+import 'arrival_schedule_text.dart';
 
 const _path = '/family-portal/residency-change-confirmations';
 
@@ -61,7 +62,10 @@ String _changeLine(String type, Map<String, dynamic> before, Map<String, dynamic
       final removed = lines.where((l) => l['action'] == 'REMOVE').length;
       return 'Dịch vụ: thêm $added, bớt $removed dịch vụ';
     case 'ARRIVAL_SCHEDULE':
-      return 'Lịch đến: ${(after['arrivalSchedule'] as List<dynamic>? ?? const []).length} buổi mỗi tuần';
+      final to = arrivalScheduleText(after['arrivalSchedule']);
+      final from = arrivalScheduleText(before['arrivalSchedule']);
+      if (to.isEmpty) return 'Lịch đến: —';
+      return from.isEmpty ? 'Lịch đến: $to' : 'Lịch đến: $from → $to';
     default:
       return type;
   }

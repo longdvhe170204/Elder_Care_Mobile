@@ -15,15 +15,35 @@ const _residenceTypes = {
 // Gợi ý lý do theo nội dung thay đổi; người đại diện chạm để điền rồi sửa tiếp
 const _reasonSuggestions = {
   'RESIDENCE_TYPE': ['Gia đình đổi lịch sinh hoạt', 'Gia đình muốn người thân ở lại viện qua đêm'],
+  'ARRIVAL_SCHEDULE': ['Gia đình đổi ngày đưa người thân đến viện', 'Gia đình đổi giờ đón người thân'],
+  'DURATION': ['Gia đình muốn gia hạn thời gian lưu trú', 'Gia đình muốn kết thúc lưu trú sớm hơn'],
 };
 
 const _reasonMax = 2000;
 
-/// Người đại diện gửi yêu cầu thay đổi lưu trú (004 T047; US5, FR-037, FR-039): đổi loại lưu trú. Mức chăm sóc theo đánh
-/// giá của Bác sĩ (FR-043j), người đại diện không chọn mức. Yêu cầu
+// dayOfWeek của backend: 1 là thứ Hai, 7 là Chủ nhật
+const _weekdays = {1: 'Thứ Hai', 2: 'Thứ Ba', 3: 'Thứ Tư', 4: 'Thứ Năm', 5: 'Thứ Sáu', 6: 'Thứ Bảy', 7: 'Chủ nhật'};
+
+const _defaultArrival = TimeOfDay(hour: 7, minute: 30);
+const _defaultDeparture = TimeOfDay(hour: 16, minute: 30);
+
+class _Slot {
+  const _Slot(this.arrive, this.depart);
+  final TimeOfDay arrive;
+  final TimeOfDay depart;
+}
+
+int _minutes(TimeOfDay t) => t.hour * 60 + t.minute;
+String _hhmm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// Người đại diện gửi yêu cầu thay đổi lưu trú (004 T047; US5, FR-037, FR-039; BF-08 bước 1): đổi loại lưu trú, đổi
+/// lịch đến của hợp đồng bán trú, hoặc gia hạn, rút ngắn thời hạn của hợp đồng có ngày kết thúc (`DURATION`). Mức chăm sóc theo đánh giá của Bác sĩ (FR-043j), người đại diện không chọn mức. Yêu cầu
 /// được tạo ở Nháp, Hành chính được báo để hoàn thiện và gửi Quản lý viện duyệt; người đại diện không trực tiếp thay đổi.
-/// Các loại khác (dịch vụ, giường, lịch đến, thời hạn) làm tại quầy. Hợp đồng lấy qua cổng người thân (api-012
-/// `GET /family-portal/residents/{residentId}/contract`, chỉ người đại diện). Chỉ trực tuyến.
+///
+/// Kèm theo loại lưu trú mới (FR-041): sang bán trú gửi lịch đến (`ARRIVAL_SCHEDULE`), sang nội trú ngắn ngày gửi ngày kết
+/// thúc (`DURATION`). Bán trú sang nội trú cần giường trống mà người đại diện không xem được, kỳ tính phí cũng do Hành
+/// chính chọn (Q-462): hai phần này Hành chính bổ sung khi hoàn thiện. Dịch vụ không lập qua cổng (Q-492). Hợp đồng lấy qua
+/// cổng người thân (api-012 `GET /family-portal/residents/{residentId}/contract`, chỉ người đại diện). Chỉ trực tuyến.
 class ChangeRequestScreen extends StatefulWidget {
   const ChangeRequestScreen({super.key, required this.api, required this.residentId, this.today});
 
@@ -40,6 +60,8 @@ class ChangeRequestScreen extends StatefulWidget {
 class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   final _date = TextEditingController();
   final _reason = TextEditingController();
+  final _endDate = TextEditingController();
+  final Map<int, _Slot> _schedule = {};
   final _key = _uuid();
   List<Map<String, dynamic>>? _contracts;
   int? _contractId;
@@ -73,6 +95,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   @override
   void dispose() {
     _date.dispose();
+    _endDate.dispose();
     _reason.dispose();
     super.dispose();
   }
@@ -102,8 +125,10 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   }
 
   // Ngày hiệu lực nhập dd/MM/yyyy; sai định dạng hoặc ngày không có thật (31/02) thì null
-  DateTime? _parsedDate() {
-    final parts = _date.text.trim().split('/');
+  DateTime? _parsedDate() => _parse(_date.text);
+
+  static DateTime? _parse(String input) {
+    final parts = input.trim().split('/');
     if (parts.length != 3) return null;
     final day = int.tryParse(parts[0]);
     final month = int.tryParse(parts[1]);
@@ -126,13 +151,106 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     return null;
   }
 
-  String? get _currentValue => _contract?[_type == 'CARE_LEVEL' ? 'careLevel' : 'residenceType'] as String?;
+  String? get _currentValue => _contract?['residenceType'] as String?;
+
+  // Lịch đến gửi kèm khi sang bán trú, hoặc khi đổi riêng lịch đến của hợp đồng bán trú
+  bool get _needsSchedule => _type == 'ARRIVAL_SCHEDULE' || (_type == 'RESIDENCE_TYPE' && _value == 'DAY_CARE');
+
+  // Nội trú ngắn ngày bắt buộc có ngày kết thúc (backend: END_DATE_REQUIRED); loại Thời hạn thì đổi riêng ngày kết thúc
+  bool get _needsEndDate => _type == 'DURATION' || (_type == 'RESIDENCE_TYPE' && _value == 'SHORT_TERM_RESIDENTIAL');
+
+  // Ngày kết thúc hiện hành của hợp đồng (đã tính gia hạn); hợp đồng không kỳ hạn thì null
+  static DateTime? _endOf(Map<String, dynamic>? contract) =>
+      _parseIso(contract?['currentEndDate'] ?? contract?['endDate']);
 
   String? get _valueError {
+    if (_type != 'RESIDENCE_TYPE') return null;
     if (_value == null) return 'Chọn giá trị mới';
     if (_value == _currentValue) return 'Giá trị mới trùng giá trị hiện tại';
     return null;
   }
+
+  String? get _scheduleError {
+    if (!_needsSchedule) return null;
+    if (_schedule.isEmpty) return 'Chọn ít nhất một ngày đến trong tuần';
+    for (final e in _schedule.entries) {
+      if (_minutes(e.value.depart) <= _minutes(e.value.arrive)) {
+        return '${_weekdays[e.key]}: giờ về phải sau giờ đến (bán trú không qua đêm)';
+      }
+    }
+    return null;
+  }
+
+  String? get _endDateError {
+    if (!_needsEndDate) return null;
+    if (_endDate.text.trim().isEmpty) {
+      return _type == 'DURATION' ? 'Nhập ngày kết thúc mới' : 'Nhập ngày kết thúc của nội trú ngắn ngày';
+    }
+    final end = _parse(_endDate.text);
+    if (end == null) return 'Ngày không hợp lệ, nhập theo dạng dd/MM/yyyy';
+    final current = _endOf(_contract);
+    if (_type == 'DURATION' && current != null && end == current) {
+      return 'Ngày kết thúc mới trùng ngày hiện tại (${_display(current)})';
+    }
+    final effective = _parsedDate();
+    if (effective != null && end.isBefore(effective)) return 'Ngày kết thúc phải từ ngày hiệu lực trở đi';
+    final start = _parseIso(_contract?['startDate']);
+    if (start != null && !end.isAfter(start)) {
+      return 'Ngày kết thúc phải sau ngày bắt đầu hợp đồng (${_display(start)})';
+    }
+    return null;
+  }
+
+  Future<void> _pickEndDate() async {
+    final first = _parsedDate() != null && !_parsedDate()!.isBefore(_today) ? _parsedDate()! : _today;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _parse(_endDate.text) != null && !_parse(_endDate.text)!.isBefore(first)
+          ? _parse(_endDate.text)!
+          : first,
+      firstDate: first,
+      lastDate: DateTime(_today.year + 5),
+      helpText: 'Ngày kết thúc',
+    );
+    if (picked != null) setState(() => _endDate.text = _display(picked));
+  }
+
+  Future<void> _pickTime(int day, {required bool arrival}) async {
+    final slot = _schedule[day]!;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: arrival ? slot.arrive : slot.depart,
+      helpText: arrival ? 'Giờ đến' : 'Giờ về',
+    );
+    if (picked != null) {
+      setState(() => _schedule[day] = arrival ? _Slot(picked, slot.depart) : _Slot(slot.arrive, picked));
+    }
+  }
+
+  Map<String, dynamic> _newValue() {
+    final schedule = [
+      for (final day in _schedule.keys.toList()..sort())
+        {
+          'dayOfWeek': day,
+          'arrivalTime': _hhmm(_schedule[day]!.arrive),
+          'departureTime': _hhmm(_schedule[day]!.depart),
+        },
+    ];
+    if (_type == 'ARRIVAL_SCHEDULE') return {'arrivalSchedule': schedule};
+    if (_type == 'DURATION') return {'endDate': _iso(_parse(_endDate.text)!)};
+    return {
+      'residenceType': _value,
+      if (_needsSchedule) 'arrivalSchedule': schedule,
+      if (_needsEndDate) 'endDate': _iso(_parse(_endDate.text)!),
+    };
+  }
+
+  // Loại thay đổi đi kèm (FR-041); không gửi BED vì cần newBedId, Hành chính thêm khi hoàn thiện
+  List<String> _changeTypes() => [
+    _type!,
+    if (_type == 'RESIDENCE_TYPE' && _needsSchedule) 'ARRIVAL_SCHEDULE',
+    if (_type == 'RESIDENCE_TYPE' && _needsEndDate) 'DURATION',
+  ];
 
   String? get _reasonError {
     final reason = _reason.text.trim();
@@ -156,7 +274,13 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
 
   Future<void> _send() async {
     setState(() => _submitted = true);
-    if (_contractId == null || _type == null || _valueError != null || _dateError != null || _reasonError != null) {
+    if (_contractId == null ||
+        _type == null ||
+        _valueError != null ||
+        _scheduleError != null ||
+        _endDateError != null ||
+        _dateError != null ||
+        _reasonError != null) {
       return;
     }
     setState(() {
@@ -168,8 +292,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
         '/residency-change-requests',
         {
           'contractId': _contractId,
-          'changeTypes': [_type],
-          'newValue': {_type == 'CARE_LEVEL' ? 'careLevel' : 'residenceType': _value},
+          'changeTypes': _changeTypes(),
+          'newValue': _newValue(),
           'requestedEffectiveDate': _iso(_parsedDate()!),
           'reason': _reason.text.trim(),
         },
@@ -187,6 +311,71 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  // Lịch đến hằng tuần: chọn thứ, mỗi thứ có giờ đến và giờ về (mặc định 07:30 → 16:30)
+  List<Widget> _scheduleEditor(TextTheme text) {
+    final error = _submitted ? _scheduleError : null;
+    final days = _schedule.keys.toList()..sort();
+    return [
+      const SizedBox(height: 16),
+      Text('Lịch đến hằng tuần', style: text.titleSmall),
+      const SizedBox(height: 4),
+      Text(
+        'Chọn các thứ trong tuần người thân đến viện, rồi chỉnh giờ đến và giờ về. Bán trú không qua đêm. '
+        'Nghỉ hoặc đi thêm ngày lẻ thì báo vắng hoặc đăng ký buổi phát sinh, không cần đổi lịch này.',
+        style: text.bodySmall,
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final d in _weekdays.entries)
+            FilterChip(
+              label: Text(d.value),
+              selected: _schedule.containsKey(d.key),
+              onSelected: (on) => setState(() {
+                if (on) {
+                  _schedule[d.key] = const _Slot(_defaultArrival, _defaultDeparture);
+                } else {
+                  _schedule.remove(d.key);
+                }
+              }),
+            ),
+        ],
+      ),
+      for (final day in days)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            children: [
+              SizedBox(width: 84, child: Text(_weekdays[day]!, style: text.bodyMedium)),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _pickTime(day, arrival: true),
+                  child: Text('Đến ${_hhmm(_schedule[day]!.arrive)}'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _pickTime(day, arrival: false),
+                  child: Text('Về ${_hhmm(_schedule[day]!.depart)}'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(error, style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+          ),
+        ),
+    ];
   }
 
   @override
@@ -221,7 +410,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
         ),
       );
     }
-    final values = _type == 'CARE_LEVEL' ? _careLevels : _residenceTypes;
+    const values = _residenceTypes;
     final contract = _contract;
     final current = _currentValue;
     final tomorrow = _today.add(const Duration(days: 1));
@@ -244,7 +433,12 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
           ],
           onChanged: (v) => setState(() {
             _contractId = v;
+            // Lịch đến chỉ có ở hợp đồng bán trú; loại này không còn thì bỏ chọn
+            if (_contract?['residenceType'] != 'DAY_CARE' && _type == 'ARRIVAL_SCHEDULE') _type = null;
+            if (_endOf(_contract) == null && _type == 'DURATION') _type = null;
             _value = null;
+            _schedule.clear();
+            _endDate.clear();
           }),
         ),
         if (contract != null) ...[
@@ -254,6 +448,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
               if (contract['residenceType'] != null) 'Hiện tại: ${_residenceTypes[contract['residenceType']]}',
               if (contract['careLevel'] != null) 'mức ${_careLevels[contract['careLevel']]}',
               if (_parseIso(contract['startDate']) != null) 'bắt đầu ${_display(_parseIso(contract['startDate'])!)}',
+              if (_endOf(contract) != null) 'kết thúc ${_display(_endOf(contract)!)}',
             ].join(', '),
             style: text.bodySmall,
           ),
@@ -265,13 +460,25 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             labelText: 'Nội dung thay đổi',
             errorText: _submitted && _type == null ? 'Chọn nội dung thay đổi' : null,
           ),
-          items: const [DropdownMenuItem(value: 'RESIDENCE_TYPE', child: Text('Loại lưu trú'))],
+          items: [
+            const DropdownMenuItem(value: 'RESIDENCE_TYPE', child: Text('Loại lưu trú')),
+            // Chỉ hợp đồng bán trú có lịch đến (BR-M02-16)
+            if (contract?['residenceType'] == 'DAY_CARE')
+              const DropdownMenuItem(value: 'ARRIVAL_SCHEDULE', child: Text('Lịch đến (bán trú)')),
+            // Gia hạn hoặc rút ngắn: chỉ hợp đồng có ngày kết thúc
+            if (_endOf(contract) != null) const DropdownMenuItem(value: 'DURATION', child: Text('Thời hạn hợp đồng')),
+          ],
           onChanged: (v) => setState(() {
             _type = v;
             _value = null;
+            if (!_needsEndDate) _endDate.clear();
+            if (!_needsSchedule) _schedule.clear();
           }),
         ),
-        if (_type != null) ...[
+        const SizedBox(height: 4),
+        // Đổi phòng cần giường trống và dịch vụ chỉ đổi qua mức chăm sóc (Q-445, Q-492): làm tại quầy
+        Text('Muốn đổi phòng hoặc dịch vụ, vui lòng liên hệ Hành chính của viện.', style: text.bodySmall),
+        if (_type == 'RESIDENCE_TYPE') ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             key: ValueKey('$_contractId-$_type'),
@@ -285,17 +492,45 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
               for (final e in values.entries)
                 if (e.key != current) DropdownMenuItem(value: e.key, child: Text(e.value)),
             ],
-            onChanged: (v) => setState(() => _value = v),
+            onChanged: (v) => setState(() {
+              _value = v;
+              if (!_needsSchedule) _schedule.clear();
+              if (!_needsEndDate) _endDate.clear();
+            }),
           ),
-          if (_type == 'RESIDENCE_TYPE') ...[
+          if (_value != null && _value != 'DAY_CARE' && _value != 'SHORT_TERM_RESIDENTIAL') ...[
             const SizedBox(height: 4),
             Text(
-              'Đổi sang bán trú cần lịch đến, sang nội trú cần giường, nội trú ngắn ngày cần thời hạn: Hành chính sẽ liên hệ '
-              'để bổ sung.',
+              _currentValue == 'DAY_CARE'
+                  ? 'Đổi từ bán trú sang nội trú cần giường: Hành chính sẽ chọn giường phù hợp và liên hệ gia đình.'
+                  : 'Kỳ tính phí do Hành chính chọn khi hoàn thiện yêu cầu.',
               style: text.bodySmall,
             ),
           ],
         ],
+        if (_needsEndDate) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _endDate,
+            keyboardType: TextInputType.datetime,
+            decoration: InputDecoration(
+              labelText: _type == 'DURATION'
+                  ? 'Ngày kết thúc mới (dd/MM/yyyy)'
+                  : 'Ngày kết thúc nội trú ngắn ngày (dd/MM/yyyy)',
+              helperText: _type == 'DURATION' && _endOf(contract) != null
+                  ? 'Hiện tại: kết thúc ${_display(_endOf(contract)!)}'
+                  : null,
+              errorText: _submitted ? _endDateError : null,
+              suffixIcon: IconButton(
+                tooltip: 'Chọn ngày kết thúc trên lịch',
+                icon: const Icon(Icons.calendar_month),
+                onPressed: _pickEndDate,
+              ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+        if (_needsSchedule) ..._scheduleEditor(text),
         const SizedBox(height: 12),
         TextField(
           controller: _date,

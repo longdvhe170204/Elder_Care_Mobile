@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/notifications/notification_api.dart' show newIdempotencyKey;
+import 'arrival_schedule_text.dart';
 
 const _changeTypes = {
   'RESIDENCE_TYPE': 'Loại lưu trú',
@@ -18,6 +20,59 @@ const _residenceTypes = {
   'DAY_CARE': 'Bán trú',
 };
 
+/// Hỏi lý do hủy đề nghị; trả lý do khi người dùng xác nhận.
+class _CancelDialog extends StatefulWidget {
+  const _CancelDialog();
+
+  @override
+  State<_CancelDialog> createState() => _CancelDialogState();
+}
+
+class _CancelDialogState extends State<_CancelDialog> {
+  final _reason = TextEditingController();
+  bool _submitted = false;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  String? get _error {
+    final r = _reason.text.trim();
+    if (r.isEmpty) return 'Nhập lý do hủy';
+    if (r.length < 5) return 'Lý do quá ngắn';
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Hủy đề nghị?'),
+    content: TextField(
+      controller: _reason,
+      autofocus: true,
+      maxLength: 500,
+      minLines: 2,
+      maxLines: 4,
+      decoration: InputDecoration(labelText: 'Lý do hủy', errorText: _submitted ? _error : null),
+      onChanged: (_) => setState(() {}),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Không')),
+      FilledButton(
+        onPressed: () {
+          setState(() => _submitted = true);
+          if (_error == null) Navigator.of(context).pop(_reason.text.trim());
+        },
+        child: const Text('Hủy đề nghị'),
+      ),
+    ],
+  );
+}
+
+/// Bước của đề nghị trên thẻ theo dõi.
+enum StepPhase { done, current, failed, pending }
+
 /// Yêu cầu thay đổi lưu trú người đại diện đã gửi (004 FR-039; 000 FR-042: người lập xem được yêu cầu của mình), mới nhất
 /// trước, theo từng hợp đồng của người thân (api-012 `GET /family-portal/residents/{residentId}/contract`, api-004
 /// `GET /residency-change-requests?contractId=`). Trạng thái theo yêu cầu phê duyệt và phụ lục. Chỉ trực tuyến.
@@ -32,7 +87,16 @@ class ChangeRequestHistory extends StatefulWidget {
 }
 
 class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
+  // Đề nghị đã kết thúc, hiện ở tab "Đã xong"
+  static const _finished = {'APPLIED', 'APPLY_FAILED', 'REJECTED', 'CANCELLED', 'SUPERSEDED'};
+
   List<Map<String, dynamic>>? _items;
+
+  /// Đề nghị người xem được hủy (Nháp, Chờ duyệt, do chính mình gửi; backend trả `cancel` trong `allowedCommands`) kèm ETag
+  /// để gửi `If-Match`.
+  final Map<int, String> _cancellable = {};
+  bool _showDone = false;
+  bool _busy = false;
   String? _error;
 
   @override
@@ -52,12 +116,55 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
         items.addAll(rows.cast<Map<String, dynamic>>());
       }
       items.sort((a, b) => (b['approvalRequestId'] as int).compareTo(a['approvalRequestId'] as int));
-      if (mounted) setState(() => _items = items);
+      // Quyền hủy theo backend (000 allowedCommands); lỗi khi tra thì chỉ không hiện nút
+      final cancellable = <int, String>{};
+      for (final r in items.where((r) => r['status'] == 'DRAFT' || r['status'] == 'PENDING_APPROVAL')) {
+        final id = r['approvalRequestId'] as int;
+        try {
+          final res = await widget.api.requestResponse('GET', '/approval-requests/$id');
+          final commands = ((res.body as Map<String, dynamic>?)?['allowedCommands'] as List?) ?? const [];
+          final etag = res.headers['etag'];
+          if (commands.contains('cancel') && etag != null) cancellable[id] = etag;
+        } on Exception {
+          // bỏ qua
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _items = items;
+          _cancellable
+            ..clear()
+            ..addAll(cancellable);
+        });
+      }
     } on ApiUnreachable {
       if (mounted) setState(() => _error = 'Cần có mạng để xem yêu cầu đã gửi. Kiểm tra kết nối rồi thử lại.');
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }
+  }
+
+  /// Hủy đề nghị (BF-08 bước 7): bắt buộc lý do; `POST /approval-requests/{id}/cancel` kèm `If-Match`.
+  Future<void> _cancel(int id) async {
+    final reason = await showDialog<String>(context: context, builder: (_) => const _CancelDialog());
+    if (reason == null || !mounted) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await widget.api.post(
+        '/approval-requests/$id/cancel',
+        {'reason': reason},
+        headers: {'If-Match': _cancellable[id]!, 'Idempotency-Key': newIdempotencyKey()},
+      );
+      messenger?.showSnackBar(const SnackBar(content: Text('Đã hủy đề nghị')));
+    } on ApiUnreachable {
+      messenger?.showSnackBar(const SnackBar(content: Text('Cần có mạng để hủy đề nghị. Thử lại sau.')));
+    } on Exception catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text(backendMessage(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    await _load();
   }
 
   static String _date(Object? iso) {
@@ -73,6 +180,11 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
         return _careLevels[value?['careLevel']] ?? '';
       case 'RESIDENCE_TYPE':
         return _residenceTypes[value?['residenceType']] ?? '';
+      case 'DURATION':
+        final end = value?['endDate'];
+        return end is String && DateTime.tryParse(end) != null ? 'đến ${_date(end)}' : '';
+      case 'ARRIVAL_SCHEDULE':
+        return arrivalScheduleText(value?['arrivalSchedule']);
       default:
         return '';
     }
@@ -104,6 +216,104 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     }
   }
 
+  /// Các bước của đề nghị theo BF-08 cho người thân; null khi đề nghị đã dừng mà không biết dừng ở bước nào (hủy, được
+  /// thay thế), lúc đó chỉ hiện trạng thái.
+  static List<StepPhase>? steps(Map<String, dynamic> r) {
+    final addendum = (r['addendum'] as Map<String, dynamic>?)?['status'];
+    int current;
+    var failed = false;
+    switch (r['status']) {
+      case 'DRAFT':
+        current = 1;
+      case 'PENDING_APPROVAL':
+        current = 2;
+      case 'APPROVED':
+        current = addendum == 'PENDING_EFFECTIVE' ? 4 : 3;
+      case 'APPLIED':
+        return List.filled(stepLabels.length, StepPhase.done);
+      case 'REJECTED':
+        current = 2;
+        failed = true;
+      case 'APPLY_FAILED':
+        current = 4;
+        failed = true;
+      default:
+        return null;
+    }
+    return [
+      for (var i = 0; i < stepLabels.length; i++)
+        i < current
+            ? StepPhase.done
+            : i == current
+            ? (failed ? StepPhase.failed : StepPhase.current)
+            : StepPhase.pending,
+    ];
+  }
+
+  static const stepLabels = [
+    'Gửi đề nghị',
+    'Hành chính hoàn thiện, xác nhận với gia đình',
+    'Quản lý viện duyệt',
+    'Ký phụ lục hợp đồng tại viện',
+    'Có hiệu lực',
+  ];
+
+  Widget _stepList(BuildContext context, Map<String, dynamic> r, List<StepPhase> phases) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final addendum = r['addendum'] as Map<String, dynamic>?;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < phases.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  switch (phases[i]) {
+                    StepPhase.done => Icons.check_circle,
+                    StepPhase.current => Icons.radio_button_checked,
+                    StepPhase.failed => Icons.cancel,
+                    StepPhase.pending => Icons.radio_button_unchecked,
+                  },
+                  size: 20,
+                  color: switch (phases[i]) {
+                    StepPhase.done => scheme.primary,
+                    StepPhase.current => scheme.tertiary,
+                    StepPhase.failed => scheme.error,
+                    StepPhase.pending => scheme.outline,
+                  },
+                  semanticLabel: switch (phases[i]) {
+                    StepPhase.done => 'Đã xong',
+                    StepPhase.current => 'Đang ở bước này',
+                    StepPhase.failed => 'Dừng ở bước này',
+                    StepPhase.pending => 'Chưa tới',
+                  },
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    [
+                      stepLabels[i],
+                      // Ngày hiệu lực thực tế có khi phụ lục đã tạo (ngày muộn nhất của mong muốn, duyệt, ký)
+                      if (i == 4 && addendum?['effectiveDate'] != null) 'từ ${_date(addendum!['effectiveDate'])}',
+                    ].join(' '),
+                    style: phases[i] == StepPhase.current || phases[i] == StepPhase.failed
+                        ? theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)
+                        : theme.textTheme.bodyMedium?.copyWith(
+                            color: phases[i] == StepPhase.pending ? scheme.onSurfaceVariant : null,
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -120,12 +330,51 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
         ),
       );
     }
-    final items = _items;
-    if (items == null) return const Center(child: CircularProgressIndicator());
-    if (items.isEmpty) {
+    final all = _items;
+    if (all == null) return const Center(child: CircularProgressIndicator());
+    if (all.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Text('Bạn chưa gửi đề nghị điều chỉnh hợp đồng nào.', style: text.bodyMedium),
+      );
+    }
+    final active = all.where((r) => !_finished.contains(r['status'])).toList();
+    final done = all.where((r) => _finished.contains(r['status'])).toList();
+    final items = _showDone ? done : active;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text('Đang xử lý (${active.length})')),
+              ButtonSegment(value: true, label: Text('Đã xong (${done.length})')),
+            ],
+            selected: {_showDone},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _showDone = s.single),
+          ),
+        ),
+        Expanded(child: _list(context, items)),
+      ],
+    );
+  }
+
+  Widget _list(BuildContext context, List<Map<String, dynamic>> items) {
+    final text = Theme.of(context).textTheme;
+    if (items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              _showDone ? 'Chưa có đề nghị nào đã xong.' : 'Không có đề nghị nào đang xử lý.',
+              style: text.bodyMedium,
+            ),
+          ],
+        ),
       );
     }
     return RefreshIndicator(
@@ -138,6 +387,7 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
           final r = items[i];
           final types = ((r['changeTypes'] as List?) ?? const []).cast<String>();
           final newValue = r['newValue'] as Map<String, dynamic>?;
+          final phases = steps(r);
           return Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -151,9 +401,27 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                     ),
                   const SizedBox(height: 4),
                   Text(status(r), style: text.bodyMedium),
-                  const SizedBox(height: 4),
+                  if (phases != null) ...[const SizedBox(height: 8), _stepList(context, r, phases)],
+                  const SizedBox(height: 8),
                   Text('Ngày hiệu lực mong muốn ${_date(r['requestedEffectiveDate'])}', style: text.bodySmall),
                   if (r['reason'] is String) Text('Lý do: ${r['reason']}', style: text.bodySmall),
+                  if (_cancellable.containsKey(r['approvalRequestId'])) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                        onPressed: _busy ? null : () => _cancel(r['approvalRequestId'] as int),
+                        icon: const Icon(Icons.close),
+                        label: const Text('Hủy đề nghị'),
+                      ),
+                    ),
+                  ],
+                  // Đã duyệt chỉ người duyệt hủy (BF-08 bước 7)
+                  if (r['status'] == 'APPROVED') ...[
+                    const SizedBox(height: 8),
+                    Text('Muốn hủy, vui lòng liên hệ Hành chính của viện.', style: text.bodySmall),
+                  ],
                 ],
               ),
             ),

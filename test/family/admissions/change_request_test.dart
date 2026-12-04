@@ -37,10 +37,27 @@ Future<void> choose(WidgetTester tester, String field, String option) async {
 }
 
 Finder dateField() => find.widgetWithText(TextField, 'Ngày hiệu lực mong muốn (dd/MM/yyyy)');
+Finder endDateField() => find.widgetWithText(TextField, 'Ngày kết thúc nội trú ngắn ngày (dd/MM/yyyy)');
+
+FakeBackend backendWithDayCareContract() => FakeBackend()
+  ..on('GET', '/family-portal/residents/5/contract', 200, {
+    'contracts': [
+      {
+        'id': 32,
+        'contractNumber': 'HD-032',
+        'status': 'ACTIVE',
+        'residenceType': 'DAY_CARE',
+        'careLevel': 'BASIC',
+        'startDate': '2026-01-01',
+      },
+    ],
+  })
+  ..on('POST', '/residency-change-requests', 201, {'id': 13, 'status': 'DRAFT'});
 
 Future<void> fillValid(WidgetTester tester) async {
   await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
   await choose(tester, 'Giá trị mới', 'Nội trú ngắn ngày');
+  await tester.enterText(endDateField(), '25/12/2026');
   await tester.enterText(dateField(), '25/11/2026');
   await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Sau đợt đánh giá mới');
 }
@@ -58,6 +75,23 @@ FakeBackend backendWithContract() => FakeBackend()
       },
     ],
   });
+
+FakeBackend backendWithFixedTermContract() => FakeBackend()
+  ..on('GET', '/family-portal/residents/5/contract', 200, {
+    'contracts': [
+      {
+        'id': 33,
+        'contractNumber': 'HD-033',
+        'status': 'ACTIVE',
+        'residenceType': 'SHORT_TERM_RESIDENTIAL',
+        'careLevel': 'BASIC',
+        'startDate': '2026-11-01',
+        'endDate': '2026-12-01',
+        'currentEndDate': '2026-12-15',
+      },
+    ],
+  })
+  ..on('POST', '/residency-change-requests', 201, {'id': 16, 'status': 'DRAFT'});
 
 void main() {
   testWidgets('FR_037_thieuTruong_baoTaiO_vaChuaGui', (tester) async {
@@ -130,13 +164,135 @@ void main() {
     final call = backend.calls('POST', '/residency-change-requests').single;
     expect(jsonDecode(call.body), {
       'contractId': 31,
-      'changeTypes': ['RESIDENCE_TYPE'],
-      'newValue': {'residenceType': 'SHORT_TERM_RESIDENTIAL'},
+      // BF-08 FR-041: nội trú ngắn ngày kèm thời hạn (DURATION) và ngày kết thúc
+      'changeTypes': ['RESIDENCE_TYPE', 'DURATION'],
+      'newValue': {'residenceType': 'SHORT_TERM_RESIDENTIAL', 'endDate': '2026-12-25'},
       'requestedEffectiveDate': '2026-11-25',
       'reason': 'Sau đợt đánh giá mới',
     });
     expect(call.headers['Idempotency-Key'], matches(RegExp(r'^[0-9a-f-]{36}$')));
     expect(find.textContaining('Đã gửi yêu cầu, Hành chính sẽ hoàn thiện và gửi Quản lý viện duyệt.'), findsOneWidget);
+  });
+
+  testWidgets('BF08_nganNgay_thieuHoacSaiNgayKetThuc_baoTaiO_vaChuaGui', (tester) async {
+    final backend = backendWithContract();
+    await pumpScreen(tester, backend);
+    await fillValid(tester);
+
+    await tester.enterText(endDateField(), '');
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhập ngày kết thúc của nội trú ngắn ngày'), findsOneWidget);
+
+    await tester.enterText(endDateField(), '24/11/2026');
+    await tester.pumpAndSettle();
+    expect(find.text('Ngày kết thúc phải từ ngày hiệu lực trở đi'), findsOneWidget);
+    expect(backend.calls('POST', '/residency-change-requests'), isEmpty);
+  });
+
+  testWidgets('BF08_sangBanTru_chonNgayDen_guiKemLichDen', (tester) async {
+    final backend = backendWithContract()..on('POST', '/residency-change-requests', 201, {'id': 14, 'status': 'DRAFT'});
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Giá trị mới', 'Bán trú');
+    await tester.enterText(dateField(), '25/11/2026');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình đổi lịch sinh hoạt');
+
+    // chưa chọn ngày đến: chặn, backend sẽ trả ARRIVAL_SCHEDULE_REQUIRED
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn ít nhất một ngày đến trong tuần'), findsOneWidget);
+    expect(backend.calls('POST', '/residency-change-requests'), isEmpty);
+
+    await tester.tap(find.widgetWithText(FilterChip, 'Thứ Hai'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Thứ Tư'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đến 07:30'), findsNWidgets(2));
+    expect(find.text('Về 16:30'), findsNWidgets(2));
+
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(backend.calls('POST', '/residency-change-requests').single.body), {
+      'contractId': 31,
+      'changeTypes': ['RESIDENCE_TYPE', 'ARRIVAL_SCHEDULE'],
+      'newValue': {
+        'residenceType': 'DAY_CARE',
+        'arrivalSchedule': [
+          {'dayOfWeek': 1, 'arrivalTime': '07:30', 'departureTime': '16:30'},
+          {'dayOfWeek': 3, 'arrivalTime': '07:30', 'departureTime': '16:30'},
+        ],
+      },
+      'requestedEffectiveDate': '2026-11-25',
+      'reason': 'Gia đình đổi lịch sinh hoạt',
+    });
+  });
+
+  testWidgets('BF08_boChonNgayDen_khiDoiSangLoaiKhac_khongGuiLichDen', (tester) async {
+    final backend = backendWithContract()..on('POST', '/residency-change-requests', 201, {'id': 15, 'status': 'DRAFT'});
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Giá trị mới', 'Bán trú');
+    await tester.tap(find.widgetWithText(FilterChip, 'Thứ Hai'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Giá trị mới', 'Nội trú ngắn ngày');
+    expect(find.widgetWithText(FilterChip, 'Thứ Hai'), findsNothing);
+  });
+
+  testWidgets('BF08_banTruSangNoiTru_khongGuiGiuongVaKyTinhPhi_baoHanhChinhChonGiuong', (tester) async {
+    final backend = backendWithDayCareContract();
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Giá trị mới', 'Nội trú dài hạn');
+    expect(find.textContaining('Hành chính sẽ chọn giường'), findsOneWidget);
+    await tester.enterText(dateField(), '25/11/2026');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình muốn ở lại qua đêm');
+
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(backend.calls('POST', '/residency-change-requests').single.body), {
+      'contractId': 32,
+      'changeTypes': ['RESIDENCE_TYPE'],
+      'newValue': {'residenceType': 'LONG_TERM_RESIDENTIAL'},
+      'requestedEffectiveDate': '2026-11-25',
+      'reason': 'Gia đình muốn ở lại qua đêm',
+    });
+  });
+
+  testWidgets('BF08_hopDongBanTru_doiLichDen_loaiLichDenRieng', (tester) async {
+    final backend = backendWithDayCareContract();
+    await pumpScreen(tester, backend);
+    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch đến (bán trú)'), findsOneWidget);
+    await tester.tap(find.text('Lịch đến (bán trú)').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Giá trị mới'), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilterChip, 'Thứ Sáu'));
+    await tester.pumpAndSettle();
+    await tester.enterText(dateField(), '25/11/2026');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình đổi ngày đưa người thân đến');
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(backend.calls('POST', '/residency-change-requests').single.body), {
+      'contractId': 32,
+      'changeTypes': ['ARRIVAL_SCHEDULE'],
+      'newValue': {
+        'arrivalSchedule': [
+          {'dayOfWeek': 5, 'arrivalTime': '07:30', 'departureTime': '16:30'},
+        ],
+      },
+      'requestedEffectiveDate': '2026-11-25',
+      'reason': 'Gia đình đổi ngày đưa người thân đến',
+    });
+  });
+
+  testWidgets('BF08_hopDongNoiTru_khongCoLoaiLichDen', (tester) async {
+    await pumpScreen(tester, backendWithContract());
+    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch đến (bán trú)'), findsNothing);
   });
 
   testWidgets('FR_037_khongCoHopDongHieuLuc_baoLienHeHanhChinh', (tester) async {
@@ -202,5 +358,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bán trú'), findsNothing);
     expect(find.text('Nội trú dài hạn'), findsOneWidget);
+  });
+
+  testWidgets('BF08_hopDongCoNgayKetThuc_giaHan_guiLoaiThoiHan', (tester) async {
+    final backend = backendWithFixedTermContract();
+    await pumpScreen(tester, backend);
+    // hiện ngày kết thúc hiện hành (đã tính gia hạn)
+    expect(find.textContaining('kết thúc 15/12/2026'), findsOneWidget);
+    await choose(tester, 'Nội dung thay đổi', 'Thời hạn hợp đồng');
+    expect(find.text('Giá trị mới'), findsNothing);
+    expect(find.text('Hiện tại: kết thúc 15/12/2026'), findsOneWidget);
+    expect(find.textContaining('liên hệ Hành chính'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Ngày kết thúc mới (dd/MM/yyyy)'), '31/12/2026');
+    await tester.enterText(dateField(), '25/11/2026');
+    await tester.tap(find.text('Gia đình muốn gia hạn thời gian lưu trú'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(backend.calls('POST', '/residency-change-requests').single.body), {
+      'contractId': 33,
+      'changeTypes': ['DURATION'],
+      'newValue': {'endDate': '2026-12-31'},
+      'requestedEffectiveDate': '2026-11-25',
+      'reason': 'Gia đình muốn gia hạn thời gian lưu trú',
+    });
+  });
+
+  testWidgets('BF08_thoiHan_ngayTrungHienTaiHoacTruocNgayHieuLuc_baoTaiO', (tester) async {
+    final backend = backendWithFixedTermContract();
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Nội dung thay đổi', 'Thời hạn hợp đồng');
+    final field = find.widgetWithText(TextField, 'Ngày kết thúc mới (dd/MM/yyyy)');
+    await tester.enterText(dateField(), '25/11/2026');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình đổi kế hoạch');
+
+    await tester.enterText(field, '15/12/2026');
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ngày kết thúc mới trùng ngày hiện tại (15/12/2026)'), findsOneWidget);
+
+    await tester.enterText(field, '20/11/2026');
+    await tester.pumpAndSettle();
+    expect(find.text('Ngày kết thúc phải từ ngày hiệu lực trở đi'), findsOneWidget);
+    expect(backend.calls('POST', '/residency-change-requests'), isEmpty);
+  });
+
+  testWidgets('BF08_hopDongKhongCoNgayKetThuc_khongCoLoaiThoiHan', (tester) async {
+    await pumpScreen(tester, backendWithContract());
+    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thời hạn hợp đồng'), findsNothing);
   });
 }

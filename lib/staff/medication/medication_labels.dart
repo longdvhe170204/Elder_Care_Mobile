@@ -22,6 +22,7 @@ String resultTypeLabel(String type) => switch (type) {
   'REFUSED' => 'Từ chối',
   'NOT_ADMINISTERED' => 'Không thực hiện',
   'POSTPONED' => 'Hoãn',
+  'HELD' => 'Tạm giữ 1 liều',
   _ => type,
 };
 
@@ -38,6 +39,16 @@ List<String> requiredMeasurementCodes(Map<String, dynamic> item) =>
 
 /// Liều ghi được trên app: Đến giờ, Trễ (DESIGN.md `dose-card`: Tạm dừng, Mang theo chỉ có chữ, không nút).
 bool doseRecordable(String? status) => status == 'DUE' || status == 'LATE';
+
+/// Liều nguồn gia đình gửi mà chưa có lô Được sử dụng còn hạn (FR-044, Q-393): backend chặn Đã dùng, Từ chối, nên báo
+/// trước và không cho Nhận thuốc. Thiếu trường `usableBatches` (bản lưu trên máy cũ) thì không kết luận.
+bool lacksFamilyLot(Map<dynamic, dynamic> dose) =>
+    dose['medicationSource'] == 'FAMILY_SENT' &&
+    dose['usableBatches'] is List &&
+    (dose['usableBatches'] as List).isEmpty;
+
+const noFamilyLotText =
+    'Chưa có thuốc gia đình gửi dùng được cho liều này. Tiếp nhận lô ở mục Thuốc gia đình gửi rồi mới cho dùng.';
 
 /// Gửi ISO-8601 có `+07:00` (mobile/README.md luật 4).
 String vnIso(DateTime value) {
