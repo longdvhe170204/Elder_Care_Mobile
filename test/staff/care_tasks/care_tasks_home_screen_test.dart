@@ -203,7 +203,7 @@ void main() {
     expect(find.text('Hoàn thành'), findsOneWidget);
     await tester.tap(find.text('Thuốc kiểm thử'));
     await tester.pumpAndSettle();
-    expect(find.text('Đối chiếu liều thuốc'), findsNothing);
+    expect(find.text('Ghi liều thuốc'), findsNothing);
     expect(find.text('Ca đêm'), findsOneWidget);
     expect(find.text('18:00 – 07:00 · Kết thúc 19/11'), findsOneWidget);
     expect(find.text('Chưa có công việc trong ca này.'), findsOneWidget);
@@ -282,7 +282,7 @@ void main() {
     await tester.tap(find.text('Paracetamol 500 mg'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
-    expect(find.text('Đối chiếu liều thuốc'), findsOneWidget);
+    expect(find.text('Ghi liều thuốc'), findsOneWidget);
     expect(find.text('Nguyễn Thị Lan'), findsWidgets);
   });
 
