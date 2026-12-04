@@ -82,13 +82,7 @@ void main() {
 
   testWidgets('khongDaiDien_khongCoMucDaiDien', (tester) async {
     await _pump(tester, resident());
-    for (final t in [
-      'Việc của người đại diện',
-      'Yêu cầu chờ xác nhận',
-      'Yêu cầu thay đổi dịch vụ',
-      'Hợp đồng',
-      'Đồ gửi',
-    ]) {
+    for (final t in ['Việc của người đại diện', 'Yêu cầu chờ xác nhận', 'Điều chỉnh hợp đồng', 'Hợp đồng', 'Đồ gửi']) {
       expect(find.text(t, skipOffstage: false), findsNothing, reason: t);
     }
     for (final t in ['Hôm nay', 'Lịch thăm', 'Chi phí', 'Phản hồi', 'Hồ sơ']) {
@@ -98,7 +92,7 @@ void main() {
 
   testWidgets('daiDien_coMucDaiDien', (tester) async {
     await _pump(tester, resident(representative: true));
-    for (final t in ['Yêu cầu chờ xác nhận', 'Yêu cầu thay đổi dịch vụ', 'Hợp đồng', 'Đồ gửi']) {
+    for (final t in ['Yêu cầu chờ xác nhận', 'Điều chỉnh hợp đồng', 'Hợp đồng', 'Đồ gửi']) {
       expect(find.text(t, skipOffstage: false), findsOneWidget, reason: t);
     }
   });

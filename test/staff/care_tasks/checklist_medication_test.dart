@@ -56,7 +56,7 @@ void main() {
     await tester.tap(find.text('Paracetamol 500 mg'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
-    expect(find.text('Đối chiếu liều thuốc'), findsOneWidget);
+    expect(find.text('Ghi liều thuốc'), findsOneWidget);
     expect(find.text('Nguyễn Thị Lan'), findsWidgets);
   });
 
@@ -64,6 +64,6 @@ void main() {
     await view(tester, canRecord: false);
     await tester.tap(find.text('Paracetamol 500 mg'));
     await tester.pumpAndSettle();
-    expect(find.text('Đối chiếu liều thuốc'), findsNothing);
+    expect(find.text('Ghi liều thuốc'), findsNothing);
   });
 }

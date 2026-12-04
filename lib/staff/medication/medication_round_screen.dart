@@ -128,10 +128,11 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
     await load();
   }
 
-  /// Nhóm theo người cao tuổi: Cần làm ngay (có liều Trễ, Đến giờ chưa ghi), Sau đó (Chưa đến giờ), Đã xong.
-  (List<_Row>, List<_Row>, List<_Row>) _groups() {
+  /// Nhóm theo người cao tuổi: Cần làm ngay (có liều Trễ, Đến giờ chưa ghi), Cần xem lại (Bỏ lỡ: còn ghi được đã dùng
+  /// muộn, không xếp vào Đã xong), Sau đó (Chưa đến giờ), Đã xong.
+  (List<_Row>, List<_Row>, List<_Row>, List<_Row>) _groups() {
     final queued = loaded!.queued;
-    final now = <int, _Row>{}, later = <int, _Row>{}, done = <int, _Row>{};
+    final now = <int, _Row>{}, review = <int, _Row>{}, later = <int, _Row>{}, done = <int, _Row>{};
     final items = [...loaded!.round.items]
       ..sort(
         (a, b) =>
@@ -142,6 +143,8 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
       final status = dose['status'] as String?;
       final group = doseRecordable(status) && !queued.containsKey(dose['doseKey'])
           ? now
+          : status == 'MISSED'
+          ? review
           : status == 'UPCOMING'
           ? later
           : done;
@@ -152,7 +155,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
     }
     bool hasLate(_Row r) => r.items.any((i) => (i['dose'] as Map)['status'] == 'LATE');
     final urgent = now.values.toList()..sort((a, b) => (hasLate(b) ? 1 : 0).compareTo(hasLate(a) ? 1 : 0));
-    return (urgent, later.values.toList(), done.values.toList());
+    return (urgent, review.values.toList(), later.values.toList(), done.values.toList());
   }
 
   @override
@@ -161,7 +164,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
     final load = loaded;
     final groups = load == null ? null : _groups();
     return Scaffold(
-      appBar: headerAppBar(context, title: 'Nhận thuốc'),
+      appBar: headerAppBar(context, title: 'Phát thuốc'),
       body: PageBody(
         child: RefreshIndicator(
           onRefresh: this.load,
@@ -186,22 +189,23 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                 TextButton(onPressed: busy ? null : this.load, child: const Text('Thử lại')),
               ],
               if (groups != null) ...[
-                if (groups.$1.isEmpty && groups.$2.isEmpty && groups.$3.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('Không có liều trong vòng phát thuốc của bạn lúc này.'),
-                  ),
+                if (groups.$1.isEmpty && groups.$2.isEmpty && groups.$3.isEmpty && groups.$4.isEmpty)
+                  const _EmptyRound(),
                 if (groups.$1.isNotEmpty) ...[
                   _GroupLabel('Cần làm ngay (${groups.$1.length})', urgent: true),
                   for (final row in groups.$1) _rowTile(context, row, tappable: true),
                 ],
                 if (groups.$2.isNotEmpty) ...[
-                  const _GroupLabel('Sau đó'),
+                  _GroupLabel('Cần xem lại (${groups.$2.length})', urgent: true),
                   for (final row in groups.$2) _rowTile(context, row),
                 ],
                 if (groups.$3.isNotEmpty) ...[
-                  const _GroupLabel('Đã xong'),
+                  const _GroupLabel('Sau đó'),
                   for (final row in groups.$3) _rowTile(context, row),
+                ],
+                if (groups.$4.isNotEmpty) ...[
+                  const _GroupLabel('Đã xong'),
+                  for (final row in groups.$4) _rowTile(context, row),
                 ],
               ],
               const SizedBox(height: 16),
@@ -264,6 +268,12 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                       ),
                       if ((item['dose'] as Map)['requiresOnline'] == true)
                         Text('Kiểm soát đặc biệt, phải trực tuyến', style: theme.textTheme.bodySmall),
+                      if (doseRecordable((item['dose'] as Map)['status'] as String?) &&
+                          lacksFamilyLot(item['dose'] as Map))
+                        Text(
+                          'Chưa có thuốc gia đình gửi dùng được',
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                        ),
                       if (receiptLabel(item['dose'] as Map, widget.accountId) case final receipt?)
                         Text(receipt, style: theme.textTheme.bodySmall),
                       if (MedicationRoundRepository.lateResultId(item) != null)
@@ -305,6 +315,40 @@ class _GroupLabel extends StatelessWidget {
             color: urgent ? theme.colorScheme.error : theme.colorScheme.onSurfaceVariant,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Màn trống nói rõ vì sao trống: danh sách chỉ gồm liều quanh giờ hiện tại của người cao tuổi được phân công cho bạn
+/// trong ca (006 FR-026, CFG-M07-01), nên không có ca, chưa được phân công hoặc chưa tới giờ uống đều cho ra màn trống.
+class _EmptyRound extends StatelessWidget {
+  const _EmptyRound();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Chưa có liều nào cần phát lúc này.', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Text(
+            'Danh sách chỉ hiện liều quanh giờ hiện tại của người cao tuổi được phân công cho bạn trong ca. '
+            'Màn trống thường do:',
+            style: theme.textTheme.bodySmall,
+          ),
+          for (final reason in const [
+            'Chưa tới giờ uống của liều kế tiếp.',
+            'Bạn không có ca lúc này.',
+            'Bạn chưa được phân công người cao tuổi nào trong ca; hỏi Trưởng tầng.',
+          ])
+            Text('• $reason', style: theme.textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Text('Kéo xuống để tải lại.', style: theme.textTheme.bodySmall),
+        ],
       ),
     );
   }
