@@ -225,7 +225,10 @@ class _DoseSheetState extends State<DoseSheet> {
 
   List<int> get _unreceived => [
     for (var i = 0; i < drafts.length; i++)
-      if (!drafts[i].saved && (widget.items[i]['dose'] as Map)['receivedBy'] == null) i,
+      if (!drafts[i].saved &&
+          (widget.items[i]['dose'] as Map)['receivedBy'] == null &&
+          !lacksFamilyLot(widget.items[i]['dose'] as Map))
+        i,
   ];
 
   @override
@@ -280,7 +283,11 @@ class _DoseSheetState extends State<DoseSheet> {
     final receipt = receiptLabel(dose, widget.accountId);
     final mine = receivedBy(dose, widget.accountId);
     final locked = receipt != null && !mine;
-    final outcomes = mine ? DoseOutcome.values : [DoseOutcome.notAdministered, DoseOutcome.postponed];
+    final noLot = lacksFamilyLot(dose);
+    final outcomes = [
+      for (final o in DoseOutcome.values)
+        if (mine || !o.needsReceipt) o,
+    ];
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: DecoratedBox(
@@ -313,9 +320,18 @@ class _DoseSheetState extends State<DoseSheet> {
                 Text('Liều đã có người khác nhận; chỉ người nhận ghi được kết quả.', style: theme.textTheme.bodySmall),
               ] else ...[
                 const SizedBox(height: 8),
-                if (receipt == null)
-                  OutlinedButton(onPressed: enabled ? () => receive([index]) : null, child: const Text('Nhận thuốc'))
-                else ...[
+                if (receipt == null && noLot) ...[
+                  Text(noFamilyLotText, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                  const SizedBox(height: 4),
+                  const OutlinedButton(onPressed: null, child: Text('Nhận thuốc')),
+                ] else if (receipt == null) ...[
+                  Text(
+                    'Bước 1: soạn thuốc rồi bấm Nhận thuốc. Bước 2: chọn kết quả và lưu.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  OutlinedButton(onPressed: enabled ? () => receive([index]) : null, child: const Text('Nhận thuốc')),
+                ] else ...[
                   Row(
                     children: [
                       Expanded(child: Text(receipt, style: theme.textTheme.titleSmall)),
@@ -340,17 +356,28 @@ class _DoseSheetState extends State<DoseSheet> {
                   ],
                 ],
                 const SizedBox(height: 8),
-                SegmentedButton<DoseOutcome>(
-                  emptySelectionAllowed: true,
-                  showSelectedIcon: false,
-                  segments: [for (final o in outcomes) ButtonSegment(value: o, label: Text(o.label))],
-                  selected: {if (d.outcome != null && outcomes.contains(d.outcome)) d.outcome!},
-                  onSelectionChanged: enabled
-                      ? (s) => setState(() {
-                          d.outcome = s.isEmpty ? null : s.first;
-                          d.error = null;
-                        })
-                      : null,
+                if (!mine)
+                  Text(
+                    'Chưa Nhận thuốc nên chỉ ghi được ${outcomes.map((o) => o.label).join(', ')}.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                // Năm kết quả không vừa một hàng trên điện thoại: xuống dòng thay cho thanh phân đoạn
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final o in outcomes)
+                      ChoiceChip(
+                        label: Text(o.label),
+                        selected: d.outcome == o,
+                        onSelected: enabled
+                            ? (on) => setState(() {
+                                d.outcome = on ? o : null;
+                                d.error = null;
+                              })
+                            : null,
+                      ),
+                  ],
                 ),
                 if (d.outcome == DoseOutcome.administered) ...[
                   const SizedBox(height: 8),
@@ -391,9 +418,15 @@ class _DoseSheetState extends State<DoseSheet> {
                       contentPadding: EdgeInsets.zero,
                     ),
                 ],
+                if (d.outcome == DoseOutcome.held)
+                  Text(
+                    'Chỉ tạm dừng riêng liều này (ví dụ chỉ số bất thường), không ngừng cả đơn và không tính Bỏ lỡ.',
+                    style: theme.textTheme.bodySmall,
+                  ),
                 if (d.outcome == DoseOutcome.refused ||
                     d.outcome == DoseOutcome.notAdministered ||
-                    d.outcome == DoseOutcome.postponed)
+                    d.outcome == DoseOutcome.postponed ||
+                    d.outcome == DoseOutcome.held)
                   TextField(
                     controller: d.reason,
                     enabled: enabled,

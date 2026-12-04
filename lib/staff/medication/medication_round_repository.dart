@@ -153,7 +153,7 @@ class MedicationRoundRepository {
       return RecordSaved.online;
     } on ApiUnreachable {
       // HoÃ£n cÃ³ chá»§ Ä‘Ã­ch chá»‰ ghi khi cÃ³ máº¡ng (BR-M07-26): khÃ´ng Ä‘Æ°a vÃ o hÃ ng Ä‘á»£i
-      if (outcome == DoseOutcome.postponed) rethrow;
+      if (outcome.onlineOnly) rethrow;
       if (dose['requiresOnline'] == true) throw RequiresOnline();
       await queue.enqueue(
         accountId: accountId,

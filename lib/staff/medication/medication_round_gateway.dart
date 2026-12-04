@@ -1,13 +1,21 @@
 import '../../common/api/api_client.dart';
 import 'medication_labels.dart';
 
-/// Các lệnh ghi kết quả liều của api-006 (`/medication-doses/{doseKey}/administer|refuse|skip|postpone`). Hoãn có chủ
-/// đích (BR-M07-26) không đổi trạng thái liều và chỉ ghi được khi có mạng.
+/// Các lệnh ghi kết quả liều của api-006 (`/medication-doses/{doseKey}/administer|refuse|skip|postpone|hold`). Hoãn có
+/// chủ đích (BR-M07-26) không đổi trạng thái liều; Tạm giữ 1 liều (BF-07 bước 4) chuyển riêng liều đó sang Tạm dừng khi
+/// chỉ số bất thường. Hai lệnh này chỉ ghi được khi có mạng (bản ghi ngoại tuyến của backend không nhận hai loại này).
 enum DoseOutcome {
   administered('administer', 'ADMINISTERED', 'Đã dùng'),
   refused('refuse', 'REFUSED', 'Từ chối'),
   notAdministered('skip', 'NOT_ADMINISTERED', 'Không thực hiện'),
-  postponed('postpone', 'POSTPONED', 'Hoãn');
+  postponed('postpone', 'POSTPONED', 'Hoãn'),
+  held('hold', 'HELD', 'Tạm giữ 1 liều');
+
+  /// Ghi được khi chưa Nhận thuốc (BF-07 bước 4: Hoãn, Tạm giữ 1 liều, Không thực hiện không cần cầm thuốc).
+  bool get needsReceipt => this == administered || this == refused;
+
+  /// Chỉ ghi khi có mạng, không đưa vào hàng đợi.
+  bool get onlineOnly => this == postponed || this == held;
 
   const DoseOutcome(this.command, this.resultType, this.label);
 
