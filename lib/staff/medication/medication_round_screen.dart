@@ -342,6 +342,7 @@ class _EmptyRound extends StatelessWidget {
           ),
           for (final reason in const [
             'Chưa tới giờ uống của liều kế tiếp.',
+            'Đơn mới xác nhận sẽ lên lịch từ ca hoặc ngày tiếp theo.',
             'Bạn không có ca lúc này.',
             'Bạn chưa được phân công người cao tuổi nào trong ca; hỏi Trưởng tầng.',
           ])
