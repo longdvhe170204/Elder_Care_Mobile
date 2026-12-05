@@ -15,10 +15,12 @@ import 'family_selection.dart';
 import 'portal_screen.dart' show HealthScreen, familyHealthLock, familyStatusLabels;
 
 /// Câu thiếu quyền của tab cố định (spec 2026-11-20 mục 6): nói rõ quyền nào và cách được cấp.
-Widget noRightNotice(BuildContext context, String what, String residentName) => Padding(
+/// Người đại diện thì chỉ liên hệ viện (góp ý demo BF-16, 2026-12-03).
+Widget noRightNotice(BuildContext context, String what, FamilyResident resident) => Padding(
   padding: const EdgeInsets.all(16),
   child: Text(
-    'Bạn chưa được cấp quyền $what của $residentName. Liên hệ người đại diện hoặc viện để được cấp.',
+    'Bạn chưa được cấp quyền $what của ${resident.fullName}. '
+    '${resident.representative ? 'Liên hệ viện' : 'Liên hệ người đại diện hoặc viện'} để được cấp.',
     style: Theme.of(context).textTheme.bodyLarge,
   ),
 );
@@ -214,7 +216,7 @@ class FamilyVisitsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!resident.can('REGISTER_VISITS')) return noRightNotice(context, 'đăng ký thăm', resident.fullName);
+    if (!resident.can('REGISTER_VISITS')) return noRightNotice(context, 'đăng ký thăm', resident);
     return _General(
       api: api,
       resident: resident,
@@ -282,7 +284,7 @@ class FamilyCostsTab extends StatelessWidget {
             ),
           ])
         else
-          noRightNotice(context, 'xem chi phí', resident.fullName),
+          noRightNotice(context, 'xem chi phí', resident),
         if (resident.representative)
           Padding(
             padding: costs ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16),

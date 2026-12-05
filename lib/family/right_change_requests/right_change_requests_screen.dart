@@ -19,7 +19,7 @@ const _rightLabels = {
 /// "người thân", trừ người đón mới có họ tên trong yêu cầu.
 String describeRightChangeRequest(Map<String, dynamic> request) {
   final picker = (request['newPicker'] as Map<String, dynamic>?)?['fullName'] as String?;
-  final person = picker ?? 'người thân';
+  final person = picker ?? request['familyMemberName'] as String? ?? 'người thân';
   final value = request['newValue'] == true ? 'Bật' : 'Tắt';
   return switch (request['type']) {
     'RIGHT' => '$value quyền ${_rightLabels[request['right']] ?? request['right']} cho $person',
@@ -148,22 +148,35 @@ class _RightChangeRequestsScreenState extends State<RightChangeRequestsScreen> {
       );
     }
     if (items == null) return const Center(child: CircularProgressIndicator());
+    // Test luồng BF-12 (2026-12-05): câu giải thích đầu màn cho người đại diện
+    const intro =
+        'Viện hoặc người thân đề nghị đổi quyền của người thân, hoặc cho người ngoài danh sách đón. Bạn là người đại '
+        'diện nên xác nhận hoặc từ chối; xác nhận thì có hiệu lực ngay.';
     if (items.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
-        child: Text('Không có yêu cầu nào chờ xác nhận.', style: text.bodyMedium),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(intro, style: text.bodySmall),
+            const SizedBox(height: 12),
+            Text('Không có yêu cầu nào chờ xác nhận.', style: text.bodyMedium),
+          ],
+        ),
       );
     }
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: items.length,
+      itemCount: items.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (_, i) => _RequestCard(
-        key: ValueKey(items[i].key),
-        api: widget.api,
-        item: items[i],
-        onDecided: (message) => _decided(items[i], message),
-      ),
+      itemBuilder: (_, i) => i == 0
+          ? Text(intro, style: text.bodySmall)
+          : _RequestCard(
+              key: ValueKey(items[i - 1].key),
+              api: widget.api,
+              item: items[i - 1],
+              onDecided: (message) => _decided(items[i - 1], message),
+            ),
     );
   }
 }

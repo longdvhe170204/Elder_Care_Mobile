@@ -35,11 +35,17 @@ FakeBackend backendWith(List<Map<String, dynamic>> items) => FakeBackend()
   ])
   ..on('GET', '/feedback', 200, items);
 
-Future<void> pumpScreen(WidgetTester tester, ApiClient api) async {
+// Khung gửi có thêm ô ảnh (test luồng BF-12 2026-12-05): màn cao hơn để thẻ phản hồi đã gửi được dựng
+Future<void> pumpScreen(WidgetTester tester, ApiClient api, {PhotoPick? pickPhoto}) async {
+  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light(),
-      home: Scaffold(body: FeedbackScreen(api: api)),
+      home: Scaffold(
+        body: pickPhoto == null ? FeedbackScreen(api: api) : FeedbackScreen(api: api, pickPhoto: pickPhoto),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -126,5 +132,29 @@ void main() {
 
     await tapText(tester, 'Xem trả lời');
     expect(find.textContaining('Thông tin sức khỏe chỉ hiện'), findsOneWidget);
+  });
+
+  // Test luồng BF-12 (2026-12-05): gắn ảnh, tải lên POST /files rồi gửi fileIds
+  testWidgets('FR_058_ganAnh_taiLenRoiGuiFileIds', (tester) async {
+    final backend = backendWith([])
+      ..on('POST', '/files', 201, {'fileId': 501})
+      ..on('POST', '/feedback', 201, {'id': 92});
+    await pumpScreen(tester, backend.client(), pickPhoto: (_) async => (<int>[1, 2, 3], 'phong.jpg'));
+
+    await tapText(tester, 'Hỏi đáp');
+    await tapText(tester, 'Khác');
+    await tester.enterText(find.widgetWithText(TextField, 'Nội dung'), 'Ảnh phòng');
+    await tapText(tester, 'Chọn ảnh');
+    expect(find.text('phong.jpg'), findsOneWidget);
+    await tapText(tester, 'Gửi phản hồi');
+
+    expect(backend.calls('POST', '/files'), hasLength(1));
+    expect(jsonDecode(backend.calls('POST', '/feedback').single.body), {
+      'residentId': 5,
+      'type': 'QUESTION',
+      'group': 'OTHER',
+      'content': 'Ảnh phòng',
+      'fileIds': [501],
+    });
   });
 }

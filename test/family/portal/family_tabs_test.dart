@@ -59,7 +59,16 @@ void main() {
     await _pump(tester, resident());
     await _openTab(tester, 'Chi phí');
     expect(find.textContaining('chưa được cấp quyền xem chi phí của Nguyễn Thị Lan'), findsOneWidget);
+    expect(find.textContaining('Liên hệ người đại diện hoặc viện'), findsOneWidget);
     expect(find.text('Số dư'), findsNothing);
+  });
+
+  // Góp ý demo BF-16 (2026-12-03): người đại diện thiếu quyền không được bảo "liên hệ người đại diện"
+  testWidgets('daiDien_khongQuyenChiPhi_chiBaoLienHeVien', (tester) async {
+    await _pump(tester, resident(representative: true));
+    await _openTab(tester, 'Chi phí');
+    expect(find.textContaining('Liên hệ viện để được cấp.'), findsOneWidget);
+    expect(find.textContaining('người đại diện hoặc viện'), findsNothing);
   });
 
   testWidgets('coQuyenChiPhi_hienSoDuVaBangChiPhi', (tester) async {
@@ -108,12 +117,6 @@ void main() {
     await _openTab(tester, 'Lịch thăm');
     expect(find.textContaining('chưa được cấp quyền đăng ký thăm'), findsOneWidget);
     expect(find.text('Đăng ký thăm'), findsNothing);
-  });
-
-  testWidgets('lichTham_coQuyen_coNutDangKy', (tester) async {
-    await _pump(tester, resident(visits: true));
-    await _openTab(tester, 'Lịch thăm');
-    expect(find.text('Đăng ký thăm'), findsOneWidget);
   });
 
   testWidgets('homNay_hienThucDon', (tester) async {

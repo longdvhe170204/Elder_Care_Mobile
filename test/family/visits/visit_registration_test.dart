@@ -39,6 +39,7 @@ Future<void> pumpScreen(WidgetTester tester, ApiClient api) async {
           residentId: 5,
           residentName: 'Nguyễn Thị Lan',
           today: DateTime(2026, 11, 5),
+          now: DateTime(2026, 11, 5, 10),
         ),
       ),
     ),
@@ -68,7 +69,7 @@ void main() {
       ..on('POST', '/visits', 201, visit());
     await pumpScreen(tester, fake.client());
 
-    await tapText(tester, '06/11');
+    await tapText(tester, 'T6 06/11');
     expect(fake.calls('GET', '/visit-slots').last.url.queryParameters['date'], '2026-11-06');
     expect(find.text('09:00–11:00, còn 4 chỗ'), findsOneWidget);
     expect(find.text('15:00–17:00, hết chỗ'), findsOneWidget);
@@ -111,7 +112,7 @@ void main() {
       });
     await pumpScreen(tester, fake.client());
 
-    await tapText(tester, '06/11');
+    await tapText(tester, 'T6 06/11');
     await tapText(tester, '09:00–11:00, còn 4 chỗ');
     await tapText(tester, 'Đăng ký thăm');
 
@@ -134,5 +135,29 @@ void main() {
 
     expect(jsonDecode(fake.calls('POST', '/visits/81/cancel').single.body), <String, dynamic>{});
     expect(find.text('Hủy'), findsOneWidget);
+  });
+
+  // Test luồng BF-12 (2026-12-05): ô ngày có thứ, khung hôm nay đã qua giờ bắt đầu thì mờ đi; ghi số người tối đa mỗi lượt
+  testWidgets('BF12_ngayCoThu_khungDaQuaMoDi_soNguoiToiDa', (tester) async {
+    final backend = FakeBackend()
+      ..on('GET', '/visits', 200, <dynamic>[])
+      ..on('GET', '/parameters/CFG-M10-06', 200, {'code': 'CFG-M10-06', 'currentValue': 2})
+      ..on('GET', '/visit-slots', 200, [
+        {'startTime': '09:00', 'endTime': '11:00', 'capacity': 20, 'seatsLeft': 4},
+        {'startTime': '15:00', 'endTime': '17:00', 'capacity': 20, 'seatsLeft': 5},
+      ]);
+    await pumpScreen(tester, backend.client());
+
+    expect(find.text('T6 06/11'), findsOneWidget);
+    await tapText(tester, 'Hôm nay 05/11');
+    final passed = tester.widget<RadioListTile<String>>(
+      find.ancestor(of: find.text('09:00–11:00, đã qua giờ'), matching: find.byType(RadioListTile<String>)),
+    );
+    expect(passed.enabled, isFalse);
+    expect(find.text('15:00–17:00, còn 5 chỗ'), findsOneWidget);
+    expect(find.text('Tối đa 2 người mỗi lượt, tính cả bạn. Lượt này: 1 người.'), findsOneWidget);
+    await tapText(tester, 'Thêm người đi cùng');
+    final add = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Thêm người đi cùng'));
+    expect(add.onPressed, isNull);
   });
 }

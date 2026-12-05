@@ -19,7 +19,9 @@ import 'notifications/family_inbox_screen.dart';
 import 'portal/family_selection.dart';
 import 'portal/family_tabs.dart';
 import 'profile/family_profile_screen.dart';
+import 'right_change_requests/family_rights_screen.dart';
 import 'right_change_requests/right_change_requests_screen.dart';
+import 'visits/visit_registration_screen.dart';
 
 /// Gốc phần người thân, cùng bố cục với app nhân viên (Figma "Trang chủ nhân viên · Điều hướng ba tab"): đầu màn tối có
 /// tên người dùng, ba tab Trang chủ · Thông báo · Tài khoản. Trang chủ là lưới ô lối vào tính theo người cao tuổi đang chọn;
@@ -38,6 +40,10 @@ class _FamilyRootState extends State<FamilyRoot> {
   StaffTab _tab = StaffTab.home;
   late final FamilySelection _selection = FamilySelection(widget.session.api)..addListener(_changed);
 
+  /// Số việc chờ người đại diện xác nhận của người đang chọn (test luồng BF-12 2026-12-05); null khi chưa biết.
+  int? _pending;
+  int? _pendingFor;
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +60,24 @@ class _FamilyRootState extends State<FamilyRoot> {
 
   void _changed() {
     if (mounted) setState(() {});
+    final current = _selection.current;
+    if (current != null && current.representative && current.id != _pendingFor) _loadPending(current.id);
+  }
+
+  /// Yêu cầu thay đổi quyền và ngoại lệ đón Chờ xác nhận của người cao tuổi đang chọn; lỗi thì không ghi số.
+  Future<void> _loadPending(int residentId) async {
+    _pendingFor = residentId;
+    try {
+      final api = widget.session.api;
+      final lists = await Future.wait([
+        api.getList('/right-change-requests?status=PENDING_CONFIRMATION'),
+        api.getList('/pickup-exceptions?status=PENDING_CONFIRMATION'),
+      ]);
+      final count = lists.expand((l) => l).where((r) => (r as Map)['residentId'] == residentId).length;
+      if (mounted && _pendingFor == residentId) setState(() => _pending = count);
+    } on Exception {
+      if (mounted && _pendingFor == residentId) setState(() => _pending = null);
+    }
   }
 
   /// Chạm vào thông báo đẩy khi đang ở tab khác thì mở hộp thông báo.
@@ -205,8 +229,11 @@ class _FamilyRootState extends State<FamilyRoot> {
         'Lịch thăm',
         StaffDashboardIcon('calendar', color: secondary),
         StaffShortcutTone.violet,
-        () => FamilyVisitsTab(api: api, resident: resident),
-        subtitle: 'Đăng ký thăm',
+        // Có quyền thì mở thẳng màn đăng ký (đã có lượt thăm của bạn, nút hủy); thiếu quyền thì màn nói rõ lý do
+        () => resident.can('REGISTER_VISITS')
+            ? VisitRegistrationScreen(api: api, residentId: resident.id, residentName: resident.fullName)
+            : FamilyVisitsTab(api: api, resident: resident),
+        subtitle: 'Đăng ký, xem lượt thăm',
       ),
       tile(
         'Chi phí',
@@ -229,6 +256,11 @@ class _FamilyRootState extends State<FamilyRoot> {
         const Icon(LucideIcons.clipboardCheck),
         StaffShortcutTone.paleBlue,
         () => RightChangeRequestsScreen(api: api),
+        subtitle: switch (_pending) {
+          null => 'Đổi quyền, ngoại lệ đón cần bạn duyệt',
+          0 => 'Không có việc chờ',
+          final n => '$n việc chờ bạn xác nhận',
+        },
       ),
       tile(
         'Yêu cầu thay đổi dịch vụ',
@@ -246,7 +278,24 @@ class _FamilyRootState extends State<FamilyRoot> {
       ),
     ];
     final tools = [
-      tile('Phản hồi', const Icon(LucideIcons.messageSquare), StaffShortcutTone.sky, () => FeedbackScreen(api: api)),
+      tile(
+        'Phản hồi',
+        const Icon(LucideIcons.messageSquare),
+        StaffShortcutTone.sky,
+        () => FeedbackScreen(api: api, residentId: resident.id),
+      ),
+      tile(
+        'Gia đình và quyền',
+        const Icon(LucideIcons.users),
+        StaffShortcutTone.green,
+        () => FamilyRightsScreen(
+          api: api,
+          residentId: resident.id,
+          residentName: resident.fullName,
+          representative: resident.representative,
+        ),
+        subtitle: resident.representative ? 'Quyền của người thân, đề nghị thay đổi' : 'Quyền của bạn',
+      ),
       tile(
         'Hồ sơ',
         StaffDashboardIcon('people', color: secondary),
@@ -267,14 +316,19 @@ class _FamilyRootState extends State<FamilyRoot> {
     ];
   }
 
-  Future<void> _open(String title, Widget Function() body) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (context) => Scaffold(
-        appBar: headerAppBar(context, title: title),
-        body: body(),
+  Future<void> _open(String title, Widget Function() body) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: headerAppBar(context, title: title),
+          body: body(),
+        ),
       ),
-    ),
-  );
+    );
+    // Quay về Trang chủ thì đếm lại việc chờ (vừa xác nhận, từ chối)
+    final current = _selection.current;
+    if (mounted && current != null && current.representative) await _loadPending(current.id);
+  }
 }
 
 /// Thẻ người cao tuổi đang chọn ở đầu Trang chủ.

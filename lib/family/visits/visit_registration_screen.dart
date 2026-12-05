@@ -17,10 +17,13 @@ const _statusLabels = {
 
 String _two(int v) => v.toString().padLeft(2, '0');
 String _iso(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
+const _weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 /// Đăng ký thăm trên app người thân (012 T025; US4, FR-029 → FR-031, FR-035; SC-004 trong 2 phút). Chọn ngày (tối đa 14
 /// ngày tới, CFG-M10-05), khung còn chỗ, người đi cùng; đạt thì lượt Đã duyệt ngay, không đạt thì hiện mọi lý do và
 /// không tạo lượt. Lượt Đã duyệt của mình hủy được trước giờ bắt đầu. Chỉ trực tuyến. Không chọn sẵn ngày, khung.
+/// Test luồng BF-12 (2026-12-05): ô ngày ghi thứ, hôm nay ghi "Hôm nay"; khung hôm nay đã qua giờ bắt đầu thì mờ đi; ghi
+/// số người tối đa mỗi lượt (CFG-M10-06, đọc được thì ghi) và số người của lượt đang đăng ký.
 class VisitRegistrationScreen extends StatefulWidget {
   const VisitRegistrationScreen({
     super.key,
@@ -28,6 +31,7 @@ class VisitRegistrationScreen extends StatefulWidget {
     required this.residentId,
     required this.residentName,
     this.today,
+    this.now,
   });
 
   final ApiClient api;
@@ -36,6 +40,9 @@ class VisitRegistrationScreen extends StatefulWidget {
 
   /// Ngày hiện tại theo giờ Việt Nam; test truyền ngày cố định.
   final DateTime? today;
+
+  /// Giờ hiện tại theo giờ Việt Nam (so với giờ bắt đầu khung hôm nay); test truyền giờ cố định.
+  final DateTime? now;
 
   @override
   State<VisitRegistrationScreen> createState() => _VisitRegistrationScreenState();
@@ -63,16 +70,38 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
   String? _error;
   List<String> _reasons = const [];
   String? _done;
+  int? _maxVisitors;
 
   DateTime get _today {
     final t = widget.today ?? DateTime.now().toUtc().add(const Duration(hours: 7));
     return DateTime(t.year, t.month, t.day);
   }
 
+  DateTime get _now => widget.now ?? DateTime.now().toUtc().add(const Duration(hours: 7));
+
   @override
   void initState() {
     super.initState();
     _loadVisits();
+    _loadMaxVisitors();
+  }
+
+  Future<void> _loadMaxVisitors() async {
+    try {
+      final p = await widget.api.get('/parameters/CFG-M10-06');
+      final max = int.tryParse('${p?['currentValue'] ?? p?['defaultValue']}');
+      if (mounted && max != null && max > 0) setState(() => _maxVisitors = max);
+    } on Exception {
+      // Không đọc được tham số thì không ghi số tối đa; backend vẫn kiểm khi đăng ký
+    }
+  }
+
+  /// Khung hôm nay đã qua giờ bắt đầu
+  bool _passed(Map<String, dynamic> s) {
+    if (_date != _today) return false;
+    final [h, m] = '${s['startTime']}'.split(':').take(2).map(int.parse).toList();
+    final now = _now;
+    return h * 60 + m <= now.hour * 60 + now.minute;
   }
 
   @override
@@ -174,8 +203,12 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
 
   String _slotText(Map<String, dynamic> s) {
     final left = s['seatsLeft'] as int;
-    return '${s['startTime']}–${s['endTime']}, ${left > 0 ? 'còn $left chỗ' : 'hết chỗ'}';
+    final state = _passed(s) ? 'đã qua giờ' : (left > 0 ? 'còn $left chỗ' : 'hết chỗ');
+    return '${s['startTime']}–${s['endTime']}, $state';
   }
+
+  String _dayLabel(DateTime d) =>
+      '${d == _today ? 'Hôm nay' : _weekdays[d.weekday - 1]} ${_two(d.day)}/${_two(d.month)}';
 
   @override
   Widget build(BuildContext context) {
@@ -206,7 +239,7 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text('${_two(d.day)}/${_two(d.month)}'),
+                      label: Text(_dayLabel(d)),
                       selected: _date == d,
                       onSelected: _busy ? null : (_) => _pickDate(d),
                     ),
@@ -231,7 +264,7 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
                       RadioListTile<String>(
                         value: '${s['startTime']}',
                         title: Text(_slotText(s)),
-                        enabled: !_busy && (s['seatsLeft'] as int) > 0,
+                        enabled: !_busy && (s['seatsLeft'] as int) > 0 && !_passed(s),
                       ),
                   ],
                 ),
@@ -240,6 +273,13 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
           if (_submitted && _slot == null)
             Text('Chọn khung giờ', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
           const SizedBox(height: 12),
+          Text(
+            _maxVisitors == null
+                ? 'Lượt này: ${1 + _companions.length} người, tính cả bạn.'
+                : 'Tối đa $_maxVisitors người mỗi lượt, tính cả bạn. Lượt này: ${1 + _companions.length} người.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
           for (final (i, p) in _companions.indexed) ...[
             TextField(
               controller: p.name,
@@ -267,7 +307,9 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
-              onPressed: _busy ? null : () => setState(() => _companions.add(_Person())),
+              onPressed: _busy || (_maxVisitors != null && 1 + _companions.length >= _maxVisitors!)
+                  ? null
+                  : () => setState(() => _companions.add(_Person())),
               child: const Text('Thêm người đi cùng'),
             ),
           ),

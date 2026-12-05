@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
@@ -31,10 +32,15 @@ String _label(List<(String, String)> options, Object? code) =>
 /// Phản hồi của người thân trên app (012 T030; US6, FR-058, FR-061, FR-064 → FR-066), cùng chức năng với màn Phản hồi
 /// của cổng web: gửi cho người cao tuổi đầu tiên có quan hệ Hiệu lực (chọn người khi có nhiều người chưa thiết kế,
 /// DESIGN.md 14); nội dung đã gửi không sửa; Đã phản hồi thì Đồng ý đóng hoặc Mở lại có lý do. Chỉ trực tuyến.
+///
+/// Test luồng BF-12 (2026-12-05): gửi cho người cao tuổi đang chọn ở Trang chủ (`residentId`; không truyền thì người đầu
+/// tiên như trước); gắn ảnh (`POST /files`, tối đa 5 ảnh, `fileIds` của SubmitFeedback, FR-058).
 class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key, required this.api});
+  const FeedbackScreen({super.key, required this.api, this.residentId, this.pickPhoto = devicePhoto});
 
   final ApiClient api;
+  final int? residentId;
+  final PhotoPick pickPhoto;
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -57,7 +63,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       final residents = (await widget.api.getList('/family-portal/residents')).cast<Map<String, dynamic>>();
       final items = (await widget.api.getList('/feedback')).cast<Map<String, dynamic>>();
       if (!mounted) return;
-      final resident = residents.isEmpty ? null : residents.first;
+      final resident =
+          residents.where((r) => r['residentId'] == widget.residentId).firstOrNull ?? residents.firstOrNull;
       setState(() {
         _resident = resident;
         _items = items.where((f) => f['residentId'] == resident?['residentId']).toList();
@@ -105,6 +112,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           api: widget.api,
           residentId: resident['residentId'] as int,
           residentName: resident['fullName'] as String?,
+          pickPhoto: widget.pickPhoto,
           onSent: () => _changed('Đã gửi phản hồi. Viện sẽ báo bạn khi có trả lời.'),
         ),
         if (_notice != null) ...[
@@ -124,12 +132,34 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   }
 }
 
+/// Chụp (`camera` true) hoặc chọn một ảnh, trả (nội dung, tên tệp); `null` khi bỏ. Test truyền bản giả.
+typedef PhotoPick = Future<(List<int>, String)?> Function(bool camera);
+
+Future<(List<int>, String)?> devicePhoto(bool camera) async {
+  final file = await ImagePicker().pickImage(
+    source: camera ? ImageSource.camera : ImageSource.gallery,
+    maxWidth: 1920,
+    imageQuality: 85,
+  );
+  if (file == null) return null;
+  return (await file.readAsBytes(), file.name);
+}
+
+const _maxPhotos = 5;
+
 class _SubmitCard extends StatefulWidget {
-  const _SubmitCard({required this.api, required this.residentId, required this.residentName, required this.onSent});
+  const _SubmitCard({
+    required this.api,
+    required this.residentId,
+    required this.residentName,
+    required this.pickPhoto,
+    required this.onSent,
+  });
 
   final ApiClient api;
   final int residentId;
   final String? residentName;
+  final PhotoPick pickPhoto;
   final VoidCallback onSent;
 
   @override
@@ -144,11 +174,17 @@ class _SubmitCardState extends State<_SubmitCard> {
   bool _submitted = false;
   bool _busy = false;
   String? _error;
+  final _photos = <(List<int>, String)>[];
 
   @override
   void dispose() {
     _content.dispose();
     super.dispose();
+  }
+
+  Future<void> _addPhoto(bool camera) async {
+    final photo = await widget.pickPhoto(camera);
+    if (photo != null && mounted) setState(() => _photos.add(photo));
   }
 
   Future<void> _submit() async {
@@ -159,13 +195,25 @@ class _SubmitCardState extends State<_SubmitCard> {
       _error = null;
     });
     try {
+      final fileIds = <Object?>[];
+      for (final (bytes, name) in _photos) {
+        final type = name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+        fileIds.add((await widget.api.uploadFile('/files', 'file', bytes, name, type))!['fileId']);
+      }
       await widget.api.post(
         '/feedback',
-        {'residentId': widget.residentId, 'type': _type, 'group': _group, 'content': _content.text.trim()},
+        {
+          'residentId': widget.residentId,
+          'type': _type,
+          'group': _group,
+          'content': _content.text.trim(),
+          if (fileIds.isNotEmpty) 'fileIds': fileIds,
+        },
         headers: {'Idempotency-Key': _key},
       );
       _content.clear();
       setState(() {
+        _photos.clear();
         _type = null;
         _group = null;
         _submitted = false;
@@ -251,6 +299,25 @@ class _SubmitCardState extends State<_SubmitCard> {
                 errorText: contentMissing ? 'Nhập nội dung phản hồi' : null,
               ),
             ),
+            Text('Ảnh kèm theo (không bắt buộc, tối đa $_maxPhotos ảnh)', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, (_, name)) in _photos.indexed)
+                  InputChip(
+                    label: Text(name),
+                    onDeleted: _busy ? null : () => setState(() => _photos.removeAt(i)),
+                    deleteButtonTooltipMessage: 'Bỏ ảnh $name',
+                  ),
+                if (_photos.length < _maxPhotos) ...[
+                  OutlinedButton(onPressed: _busy ? null : () => _addPhoto(true), child: const Text('Chụp ảnh')),
+                  OutlinedButton(onPressed: _busy ? null : () => _addPhoto(false), child: const Text('Chọn ảnh')),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
             if (_error != null)
               Semantics(
                 liveRegion: true,

@@ -13,13 +13,18 @@ import 'portal/portal_screen_test.dart' show resident;
 
 const _tabs = ['Trang chủ', 'Thông báo', 'Tài khoản'];
 
-Future<FakeBackend> _pump(WidgetTester tester, List<Map<String, dynamic>> residents) async {
+Future<FakeBackend> _pump(
+  WidgetTester tester,
+  List<Map<String, dynamic>> residents, {
+  void Function(FakeBackend backend)? setUp,
+}) async {
   final store = MemoryStore();
   await store.write(SessionController.tokenKey, 'family-1');
   final backend = FakeBackend()
     ..on('GET', '/me', 200, user('FAMILY_MEMBER'))
     ..on('GET', '/family-portal/residents', 200, residents)
     ..on('GET', '/me/notifications', 200, {'items': <Object>[]});
+  setUp?.call(backend);
   final s = session(backend, store, FakeBiometric(available: false));
   await s.start();
   await tester.pumpWidget(
@@ -72,5 +77,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Trần Văn Bình')).selected, isTrue);
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Nguyễn Thị Lan')).selected, isFalse);
+  });
+
+  // Test luồng BF-12 (2026-12-05): ô "Yêu cầu chờ xác nhận" của người đại diện ghi số việc chờ của người đang chọn
+  testWidgets('daiDien_oYeuCauChoXacNhan_ghiSoViecCho', (tester) async {
+    await _pump(
+      tester,
+      [resident(representative: true)],
+      setUp: (backend) => backend
+        ..on('GET', '/right-change-requests', 200, [
+          {'id': 1, 'residentId': 5},
+          {'id': 2, 'residentId': 5},
+          {'id': 3, 'residentId': 6},
+        ])
+        ..on('GET', '/pickup-exceptions', 200, [
+          {'id': 4, 'residentId': 5},
+        ]),
+    );
+    expect(find.text('3 việc chờ bạn xác nhận', skipOffstage: false), findsOneWidget);
+    expect(find.text('Gia đình và quyền', skipOffstage: false), findsOneWidget);
+  });
+
+  // Test luồng BF-12 (2026-12-05): ô Lịch thăm mở thẳng màn đăng ký (đã có lượt thăm của bạn), bỏ một bước bấm
+  testWidgets('lichTham_coQuyen_moThangManDangKy', (tester) async {
+    final backend = await _pump(
+      tester,
+      [resident(visits: true)],
+      setUp: (backend) => backend
+        ..on('GET', '/parameters/CFG-M10-06', 200, {'code': 'CFG-M10-06', 'currentValue': '3'})
+        ..on('GET', '/visits', 200, <Object>[])
+        ..on('GET', '/visit-slots', 200, <Object>[]),
+    );
+    final tile = find.text('Lịch thăm');
+    await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng ký thăm Nguyễn Thị Lan'), findsOneWidget);
+    expect(find.text('Lượt thăm của bạn'), findsOneWidget);
+    expect(backend.calls('GET', '/family-portal/residents/5/general'), isEmpty);
   });
 }
