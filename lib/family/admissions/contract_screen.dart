@@ -47,7 +47,8 @@ class _ContractScreenState extends State<ContractScreen> {
     try {
       final residents = (await widget.api.getList('/family-portal/residents')).cast<Map<String, dynamic>>();
       final all = <Map<String, dynamic>>[];
-      for (final resident in residents) {
+      // Cổng chỉ trả hợp đồng của người cao tuổi mà người thân là người đại diện; cụ khác trả 403.
+      for (final resident in residents.where((r) => r['representative'] == true)) {
         final body = await widget.api.get('/family-portal/residents/${resident['residentId']}/contract') ?? {};
         all.addAll((body['contracts'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>());
       }
