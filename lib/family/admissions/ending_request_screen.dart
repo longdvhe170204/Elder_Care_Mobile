@@ -269,7 +269,9 @@ class _EndingRequestScreenState extends State<EndingRequestScreen> {
     Text(switch (_endCase) {
       'CONTRACT_EXPIRED' => 'Kết thúc khi hết hạn hợp đồng: tháng cuối tính theo số ngày ở.',
       'CONTRACT_TERMINATION' =>
-        'Chấm dứt trước hạn hợp đồng: nội trú dài hạn trả đủ tháng cuối; viện trao đổi phí chấm dứt sớm nếu hợp đồng có.',
+        'Chấm dứt trước hạn hợp đồng: nội trú dài hạn trả đủ tháng cuối; '
+            'ngắn ngày giá tháng trả đủ gói, giá ngày tính đến ngày kết thúc; bán trú tính theo buổi. '
+            'Viện trao đổi phí chấm dứt sớm nếu hợp đồng có.',
       _ => '',
     }, style: text.bodySmall),
     const SizedBox(height: 12),
