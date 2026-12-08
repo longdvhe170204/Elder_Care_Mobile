@@ -18,6 +18,7 @@ import 'care_checklist_links.dart';
 import 'care_checklist_repository.dart';
 import 'care_result_form.dart';
 import 'care_task_context.dart';
+import 'care_task_title.dart';
 
 String careCommandKey() {
   final random = Random.secure();
@@ -303,7 +304,7 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
         if ((t['residentCard'] as Map?)?['fullName'] case final String name) t['residentId']: name,
     };
     Widget taskRow(Map<String, dynamic> task) {
-      final title = task['taskType'] as String? ?? '';
+      final title = careTaskTitle(task);
       final row = _ChecklistRow(
         icon: _taskIcon(task),
         title: title,
@@ -450,6 +451,7 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
 String _taskLine(Map<String, dynamic> task) {
   final card = task['residentCard'] as Map?;
   return [
+    ?careTaskTypeLine(task),
     card?['fullName'] as String? ?? task['location'] as String? ?? 'Công việc tầng/khu',
     if (card?['roomBed'] case final String roomBed) roomBed,
     if (task['plannedAt'] case final String at) formatTime(DateTime.parse(at)),
@@ -744,10 +746,9 @@ class _TaskDetailState extends State<_TaskDetail> {
                     children: [
                       Semantics(header: true, child: Text('Hướng dẫn chăm sóc', style: heading)),
                       const SizedBox(height: 6),
-                      Text(
-                        task['taskType'] as String? ?? 'Công việc',
-                        style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-                      ),
+                      Text(careTaskTitle(task), style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                      if (careTaskTypeLine(task) case final String type)
+                        Text('Loại công việc: $type', style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
                       if (task['content'] case final String content) Text(content, style: text.bodyLarge),
                       if (card?['careNotes'] case final String notes) ...[
                         const SizedBox(height: 6),
