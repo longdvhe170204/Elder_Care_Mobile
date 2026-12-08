@@ -14,12 +14,16 @@ class FollowUpSection extends StatefulWidget {
     required this.incidentId,
     required this.residentId,
     required this.open,
+    this.hospitalized = false,
   });
 
   final ApiClient api;
   final int incidentId;
   final int residentId;
   final bool open;
+
+  /// Đang nằm viện thì máy chủ không nhận việc: ẩn nút và nói rõ lý do.
+  final bool hospitalized;
 
   @override
   State<FollowUpSection> createState() => _FollowUpSectionState();
@@ -60,8 +64,9 @@ class _FollowUpSectionState extends State<FollowUpSection> {
 
   @override
   Widget build(BuildContext context) {
-    final canAdd = _canAdd && widget.open;
-    if (!canAdd && _tasks.isEmpty) return const SizedBox.shrink();
+    final mayAdd = _canAdd && widget.open;
+    final canAdd = mayAdd && !widget.hospitalized;
+    if (!mayAdd && _tasks.isEmpty) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -80,6 +85,11 @@ class _FollowUpSectionState extends State<FollowUpSection> {
                 ].join(' · '),
                 style: text.bodyMedium,
               ),
+            ),
+          if (mayAdd && widget.hospitalized)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text('Đang ở bệnh viện, trở về rồi mới giao việc được.', style: text.bodyMedium),
             ),
           if (canAdd)
             SizedBox(

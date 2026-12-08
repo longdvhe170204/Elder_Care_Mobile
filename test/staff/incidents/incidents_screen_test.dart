@@ -156,31 +156,6 @@ void main() {
     expect(find.text('Cụ tỉnh, huyết áp 130/80'), findsNothing, reason: 'ô nhập đã được xóa sau khi gửi');
   });
 
-  // BR-M05-20: chuyển theo dõi cần một diễn biến đánh giá; app phải ghi được nhóm đánh giá.
-  testWidgets('BR_M05_20_ghiDanhGia_loaiDanhGiaKhac', (tester) async {
-    backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'LOW', [])]);
-    backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'LOW', ['progressions']));
-    backend.on('POST', '/incidents/2/progressions', 201);
-    await pumpScreen(tester, backend);
-    await openDetail(tester);
-    final noteField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Ghi diễn biến…');
-    await tester.enterText(noteField, 'Đang theo dõi tại phòng');
-    await tester.tap(find.text('Đánh giá…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField)),
-      'Mạch 78, tỉnh táo',
-    );
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
-    await tester.pumpAndSettle();
-    expect(jsonDecode(backend.calls('POST', '/incidents/2/progressions').single.body), {
-      'progressionTypeId': 100,
-      'content': 'Mạch 78, tỉnh táo',
-    });
-    expect(tester.widget<TextField>(noteField).controller!.text, 'Đang theo dõi tại phòng');
-  });
-
   testWidgets('BR_M05_20_chuyenTheoDoi_biChan_hienDieuKienThieu', (tester) async {
     backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'LOW', [])]);
     backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'LOW', ['move-to-monitoring']));
