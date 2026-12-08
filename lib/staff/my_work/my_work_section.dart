@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/format/date_time.dart';
+import '../belongings/photo_picker.dart';
+import '../procurement/record_purchase_screen.dart';
 import '../staff_dashboard_style.dart';
 
 /// Việc của tôi trên Trang chủ app nhân viên (000 FR-073 → FR-076, T122; chủ dự án duyệt 2026-11-29): việc đang chờ
 /// người dùng do backend tính (`GET /me/work-items`). Khối đầu Trang chủ, tối đa [limit] dòng và nút Xem tất cả. Yêu cầu
-/// chờ duyệt mở màn duyệt của app; việc khác chỉ làm trên web nên ghi "Làm trên web". Không có việc hoặc lỗi tải thì
-/// không hiện khối.
+/// chờ duyệt mở màn duyệt của app; Ghi đã mua của yêu cầu mua sắm mở màn Ghi đã mua (BF-18, 2026-12-04: người mua chụp
+/// hóa đơn ngay ở chợ); việc khác chỉ làm trên web nên ghi "Làm trên web". Không có việc hoặc lỗi tải thì không hiện khối.
 const _stepLabels = {
   'CONTACTS': 'Ghi người thân',
   'ASSESSMENT': 'Đánh giá đầu vào',
@@ -38,12 +40,30 @@ const _stepLabels = {
 
 typedef OpenApproval = Future<void> Function(int id, String displayCode);
 
+/// Việc mở được trên app: duyệt yêu cầu, hoặc ghi đã mua của yêu cầu mua sắm.
+bool opensInApp(Map<String, dynamic> item) {
+  final type = (item['subject'] as Map<String, dynamic>)['type'];
+  if (type == 'APPROVAL_REQUEST') return true;
+  return type == 'PROCUREMENT_REQUEST' && ((item['steps'] as List?) ?? const []).contains('RECORD_PURCHASE');
+}
+
 class MyWorkSection extends StatefulWidget {
-  const MyWorkSection({super.key, required this.api, required this.onOpenApproval, this.limit = 5});
+  const MyWorkSection({
+    super.key,
+    required this.api,
+    required this.onOpenApproval,
+    this.limit = 5,
+    this.pickPhoto = cameraPhoto,
+    this.pickFromGallery = galleryPhoto,
+  });
 
   final ApiClient api;
   final OpenApproval onOpenApproval;
   final int limit;
+
+  /// Chụp, chọn ảnh hóa đơn cho màn Ghi đã mua; test truyền bản giả.
+  final PhotoPicker pickPhoto;
+  final PhotoPicker? pickFromGallery;
 
   @override
   State<MyWorkSection> createState() => MyWorkSectionState();
@@ -72,7 +92,20 @@ class MyWorkSectionState extends State<MyWorkSection> {
 
   Future<void> _open(Map<String, dynamic> item) async {
     final subject = item['subject'] as Map<String, dynamic>;
-    await widget.onOpenApproval(subject['id'] as int, item['title'] as String);
+    if (subject['type'] == 'PROCUREMENT_REQUEST') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<bool>(
+          builder: (_) => RecordPurchaseScreen(
+            api: widget.api,
+            requestId: subject['id'] as int,
+            pickPhoto: widget.pickPhoto,
+            pickFromGallery: widget.pickFromGallery,
+          ),
+        ),
+      );
+    } else {
+      await widget.onOpenApproval(subject['id'] as int, item['title'] as String);
+    }
     await reload();
   }
 
@@ -111,7 +144,7 @@ class MyWorkSectionState extends State<MyWorkSection> {
   }
 }
 
-/// Một việc: tên đối tượng, các bước và lúc bắt đầu chờ; yêu cầu chờ duyệt bấm được.
+/// Một việc: tên đối tượng, các bước và lúc bắt đầu chờ; việc mở được trên app ([opensInApp]) bấm được.
 class MyWorkRow extends StatelessWidget {
   const MyWorkRow({super.key, required this.item, required this.onOpen});
 
@@ -121,8 +154,7 @@ class MyWorkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final subject = item['subject'] as Map<String, dynamic>;
-    final inApp = subject['type'] == 'APPROVAL_REQUEST';
+    final inApp = opensInApp(item);
     final steps = ((item['steps'] as List?) ?? const []).map((s) => _stepLabels[s] ?? '$s').join(', ');
     final since = DateTime.tryParse('${item['since']}');
     final caption = [

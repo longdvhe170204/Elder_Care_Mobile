@@ -139,6 +139,20 @@ Future<void> fillGrantForm(
   if (takesMedication) await tapText(tester, 'Mang theo thuốc');
 }
 
+/// Điền các ô bắt buộc của Ghi nhận qua đời (004 FR-069): người xác nhận chọn chính mình (GET /me).
+Future<void> fillDeathForm(WidgetTester tester) async {
+  await tester.enterText(find.widgetWithText(TextField, 'Thời điểm qua đời (dd/MM/yyyy HH:mm)'), '03/12/2026 05:30');
+  await tester.enterText(find.widgetWithText(TextField, 'Nơi mất (bắt buộc)'), 'Phòng 104');
+  await tester.enterText(find.widgetWithText(TextField, 'Người phát hiện (bắt buộc)'), 'Điều dưỡng trực');
+  final confirmer = find.widgetWithText(DropdownButtonFormField<int>, 'Người xác nhận (bắt buộc)');
+  await tester.ensureVisible(confirmer);
+  await tester.pumpAndSettle();
+  await tester.tap(confirmer);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Tôi ([Họ tên 4])').last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> pumpScreen(WidgetTester tester, FakeBackend backend, {DocumentPicker? picker}) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -170,6 +184,7 @@ void main() {
     backend.on('GET', '/residents/7', 200, profile());
     backend.on('GET', '/residents/7/status-history', 200, [entry()]);
     stubGrantSources(backend);
+    backend.on('GET', '/me', 200, {'accountId': 4, 'type': 'STAFF', 'fullName': '[Họ tên 4]', 'staffId': 9004});
     for (final c in ['GRANT_TEMPORARY_ABSENCE', 'RECORD_RETURN', 'TRANSFER_OUT', 'RECORD_DEATH']) {
       backend.on('GET', '/residents/7/conditions/$c', 200, <Object>[]);
     }
@@ -260,9 +275,47 @@ void main() {
     await tapButton(tester, 'Ghi nhận qua đời');
     await tapButton(tester, 'Chụp giấy tờ');
     await tester.enterText(find.widgetWithText(TextField, 'Lý do của lệnh (bắt buộc)'), 'Mất tại viện');
+    await fillDeathForm(tester);
     await tapButton(tester, 'Xác nhận ghi nhận qua đời');
 
     expect((lastBody(backend, '/residents/7/record-death')['details'] as Map)['evidenceFileId'], 55);
+  });
+
+  testWidgets('FR_069_recordDeath_sendsDeathAtPlaceDiscovererConfirmerAndCause', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    backend.on('POST', '/residents/7/record-death', 200, {'status': 'DECEASED'});
+    await pumpScreen(tester, backend);
+
+    await tapButton(tester, 'Ghi nhận qua đời');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do của lệnh (bắt buộc)'), 'Mất tại viện');
+    await fillDeathForm(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Nguyên nhân (nếu đã xác định)'), 'Suy tim');
+    await tapButton(tester, 'Xác nhận ghi nhận qua đời');
+
+    expect(lastBody(backend, '/residents/7/record-death')['details'], {
+      'deathAt': '2026-12-02T22:30:00.000Z',
+      'place': 'Phòng 104',
+      'discoveredBy': 'Điều dưỡng trực',
+      'confirmedById': 9004,
+      'cause': 'Suy tim',
+    });
+  });
+
+  testWidgets('FR_069_recordDeath_missingRequiredDetails_showsErrorsAndDoesNotSend', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpScreen(tester, backend);
+
+    await tapButton(tester, 'Ghi nhận qua đời');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do của lệnh (bắt buộc)'), 'Mất tại viện');
+    await tapButton(tester, 'Xác nhận ghi nhận qua đời');
+
+    expect(find.text('Nhập thời điểm qua đời dạng dd/MM/yyyy HH:mm'), findsOneWidget);
+    expect(find.text('Nhập nơi mất'), findsOneWidget);
+    expect(find.text('Nhập người phát hiện'), findsOneWidget);
+    expect(find.text('Chọn người xác nhận'), findsOneWidget);
+    expect(backend.calls('POST', '/residents/7/record-death'), isEmpty);
   });
 
   testWidgets('FR_047b_uploadRefused_showsBackendMessageAndDoesNotSendCommand', (tester) async {
@@ -473,6 +526,7 @@ void main() {
 
     await tapButton(tester, 'Ghi nhận qua đời');
     await tester.enterText(find.widgetWithText(TextField, 'Lý do của lệnh (bắt buộc)'), 'Qua đời tại viện');
+    await fillDeathForm(tester);
     await tapButton(tester, 'Xác nhận ghi nhận qua đời');
 
     expect(

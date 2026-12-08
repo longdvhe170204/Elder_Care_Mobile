@@ -9,3 +9,10 @@ Future<(List<int>, String)?> cameraPhoto() async {
   if (file == null) return null;
   return (await file.readAsBytes(), file.name);
 }
+
+/// Chọn một ảnh có sẵn trong máy (ví dụ hóa đơn đã chụp trước), cùng cách thu nhỏ với [cameraPhoto].
+Future<(List<int>, String)?> galleryPhoto() async {
+  final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1920, imageQuality: 85);
+  if (file == null) return null;
+  return (await file.readAsBytes(), file.name);
+}

@@ -10,7 +10,7 @@ import '../staff/account/staff_account_screen.dart';
 import '../staff/shift_home/shift_home_screen.dart';
 import '../staff/staff_dashboard_style.dart';
 import '../staff/staff_navigation.dart' show StaffTab;
-import 'admissions/change_request_screen.dart';
+import 'admissions/change_requests_home.dart';
 import 'admissions/contract_screen.dart';
 import 'admissions/ending_request_screen.dart';
 import 'belongings/family_belongings_screen.dart';
@@ -230,11 +230,13 @@ class _FamilyRootState extends State<FamilyRoot> {
         StaffShortcutTone.paleBlue,
         () => RightChangeRequestsScreen(api: api),
       ),
+      // BF-08: dịch vụ không đổi qua cổng (Q-492) nên không gọi là "thay đổi dịch vụ"
       tile(
-        'Yêu cầu thay đổi dịch vụ',
+        'Điều chỉnh hợp đồng',
         const Icon(LucideIcons.arrowLeftRight),
         StaffShortcutTone.paleViolet,
-        () => ChangeRequestScreen(api: api, residentId: resident.id),
+        () => ChangeRequestsHome(api: api, residentId: resident.id),
+        subtitle: 'Gửi đề nghị, theo dõi',
       ),
       tile('Hợp đồng', const Icon(LucideIcons.fileText), StaffShortcutTone.paleGreen, () => ContractScreen(api: api)),
       tile(

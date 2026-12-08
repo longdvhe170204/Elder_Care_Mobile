@@ -60,7 +60,7 @@ Future<bool> openChecklistDose(
   final result = await Navigator.of(context).push<DoseSheetResult>(
     MaterialPageRoute(
       builder: (context) => Scaffold(
-        appBar: headerAppBar(context, title: 'Đối chiếu liều thuốc'),
+        appBar: headerAppBar(context, title: 'Ghi liều thuốc'),
         body: DoseSheet(
           repository: medication,
           accountId: accountId,
@@ -96,7 +96,7 @@ class CareChecklistScreen extends StatefulWidget {
   final int shiftId;
   final CareChecklistLinks? links;
 
-  /// Có quyền phát thuốc thì dòng liều bấm được, mở "Đối chiếu liều thuốc" (spec 2026-11-20 mục 5.2: liều thuốc là một
+  /// Có quyền phát thuốc thì dòng liều bấm được, mở "Ghi liều thuốc" (spec 2026-11-20 mục 5.2: liều thuốc là một
   /// dòng của Checklist ca, không còn mục Phát thuốc riêng); `null` thì dòng chỉ xem.
   final MedicationRoundRepository? medication;
 
