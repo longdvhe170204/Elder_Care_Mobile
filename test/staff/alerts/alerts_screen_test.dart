@@ -243,6 +243,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final (name, choice, expected) in [
+    ('cungVu_ganVaoSuCoCu', 'Cùng vụ: gắn vào #3', {'existingIncidentId': 3}),
+    ('vuKhac_taoSuCoRieng', 'Vụ khác: tạo sự cố riêng', {'incidentTypeId': 71, 'createDespiteOpen': true}),
+  ]) {
+    testWidgets('FR_041_dangCoSuCoKhanCap_$name', (tester) async {
+      backend.on('GET', '/alerts', 200, [sos('IN_PROGRESS', [])]);
+      backend.on('GET', '/alerts/5', 200, sos('IN_PROGRESS', ['convert-to-incident']));
+      backend.on('GET', '/incident-types', 200, [
+        {'id': 71, 'code': 'FALL', 'name': 'Ngã', 'defaultLevel': 'CRITICAL'},
+      ]);
+      backend.on('POST', '/alerts/5/convert-to-incident', 409, {
+        'errorCode': 'OPEN_EMERGENCY_INCIDENT_EXISTS',
+        'incidentId': 3,
+      });
+      await pumpScreen(tester, backend);
+      await openDetail(tester);
+
+      await tester.tap(find.text('Tạo sự cố'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ngã'));
+      await tester.pumpAndSettle();
+      expect(find.text(choice), findsOneWidget);
+
+      backend.on('POST', '/alerts/5/convert-to-incident', 201, {'id': 4});
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+
+      final sent = backend.calls('POST', '/alerts/5/convert-to-incident');
+      expect(jsonDecode(sent.last.body), expected);
+      expect(sent.last.headers['Idempotency-Key'], isNot(sent.first.headers['Idempotency-Key']));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('FR_087_hienDanhSachTheoDoi', (tester) async {
     backend.on('GET', '/alerts', 200, [sos('IN_PROGRESS', [])]);
     backend.on('GET', '/alerts/5', 200, {
@@ -379,6 +413,32 @@ void main() {
     await tester.tap(find.text('Tiếp nhận'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Mất kết nối'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('BF_06_chamSocDongCanhBaoNhacViec_motNutDaLamXong_guiKemLyDo', (tester) async {
+    Map<String, dynamic> water(List<String> commands) => {
+      ...sos('NEW', commands),
+      'type': 'LOW_WATER_INTAKE',
+      'origin': null,
+      'level': 'LOW',
+      'chosenPlace': null,
+      'sources': <dynamic>[],
+    };
+    backend.on('GET', '/alerts', 200, [water([])]);
+    backend.on('GET', '/alerts/5', 200, water(['close', 'follow-up']));
+    backend.on('POST', '/alerts/5/close', 200);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+
+    await tester.tap(find.text('Đã làm xong'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Đã cho cụ uống nước');
+    await tester.pump();
+    await tester.tap(find.text('Đóng cảnh báo'));
+    await tester.pumpAndSettle();
+
+    final sent = jsonDecode(backend.calls('POST', '/alerts/5/close').single.body) as Map<String, dynamic>;
+    expect(sent, {'resolution': 'Đã cho cụ uống nước', 'reason': 'Đã cho cụ uống nước'});
     await tester.pumpWidget(const SizedBox());
   });
 }

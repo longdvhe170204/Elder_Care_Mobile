@@ -80,7 +80,7 @@ final Map<StaffFeature, (Set<String>, bool Function(_Grants)?)> _features = {
   ),
   StaffFeature.incidents: (_appRoles, (g) => g.has('INCIDENT_EMERGENCY:VIEW') || g.has('INCIDENT_EMERGENCY:UPDATE')),
   StaffFeature.alerts: (
-    {_floorManager, _doctor, _nurse},
+    {_floorManager, _doctor, _nurse, _caregiver},
     (g) => g.has('ALERT_HANDLING:VIEW') || g.has('ALERT_HANDLING:UPDATE'),
   ),
   StaffFeature.sharedMenu: (_appRoles, (g) => g.has('DISH_MENU:VIEW')),

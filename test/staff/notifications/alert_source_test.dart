@@ -37,6 +37,25 @@ void main() {
     expect(backend.calls('GET', '/alerts/70'), isNotEmpty);
   });
 
+  testWidgets('incidentNotification_hasOpenIncidentButton', (tester) async {
+    backend
+      ..on(
+        'GET',
+        '/me/notifications/9',
+        200,
+        notification(id: 9, title: 'Sự cố', sourceRecord: {'type': 'M05.INCIDENT', 'id': '2', 'canOpen': false}),
+      )
+      ..on('GET', '/incidents/2', 404, {'errorCode': 'NOT_FOUND'});
+    await pumpInbox(tester, backend.client());
+    await tester.tap(find.text('Cảnh báo Khẩn cấp'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mở sự cố'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Sự cố #2'), findsOneWidget);
+  });
+
   testWidgets('otherNotification_noOpenAlertButton', (tester) async {
     backend.on('GET', '/me/notifications/9', 200, notification(id: 9, title: 'Việc khác'));
     await pumpInbox(tester, backend.client());

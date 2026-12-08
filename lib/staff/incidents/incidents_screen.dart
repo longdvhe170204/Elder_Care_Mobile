@@ -7,6 +7,7 @@ import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../alerts/emergency_assist_screen.dart' show dialPhone;
 import 'bf06_shared.dart';
+import 'follow_up_section.dart';
 import 'record_incident_screen.dart';
 import 'transfer_out_screen.dart';
 
@@ -494,7 +495,11 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
               children: [
                 Text('Diễn biến', style: text.titleMedium),
                 const SizedBox(height: 4),
-                if (progressions.isEmpty) Text('Chưa ghi diễn biến.', style: text.bodyMedium),
+                // FR-041: mô tả luôn bắt buộc khi ghi, không có mô tả nghĩa là máy chủ đã ẩn phần sức khỏe
+                if (content['residentId'] != null && content['description'] == null)
+                  Text('Chỉ người chăm sóc được xem.', style: text.bodyMedium)
+                else if (progressions.isEmpty)
+                  Text('Chưa ghi diễn biến.', style: text.bodyMedium),
                 for (final p in _lastFive(progressions))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -566,6 +571,13 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(_done!, style: text.titleSmall),
             ),
+          ),
+        if (content['residentId'] != null)
+          FollowUpSection(
+            api: widget.api,
+            incidentId: widget.incidentId,
+            residentId: content['residentId'] as int,
+            open: open,
           ),
         // Một nút chính: chưa tiếp nhận thì Tiếp nhận, sau đó mới tới Chuyển viện
         if (open && c.contains('receive')) _primary('Tiếp nhận xử lý', () => _simple('receive', 'Đã tiếp nhận.')),
@@ -676,6 +688,8 @@ const _wishChoices = {
 class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
   Map<String, dynamic>? _card;
   String? _error, _done;
+  // Bệnh viện mong muốn theo nguyện vọng khi điều trị: chỉ để tham khảo
+  List<String> _hospitals = const [];
 
   @override
   void initState() {
@@ -683,10 +697,22 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
     _load();
   }
 
+  Future<void> _loadHospitals() async {
+    // Không được xem hoặc lỗi thì không có dòng này, thẻ vẫn dùng được
+    try {
+      final info = await widget.api.get('/incidents/${widget.incidentId}/transfer-out/info');
+      final list = ((info?['treatmentWish'] as Map?)?['preferredHospitals'] as List?) ?? const [];
+      if (mounted) setState(() => _hospitals = [for (final h in list) '${(h as Map)['name']}']);
+    } on Exception {
+      return;
+    }
+  }
+
   Future<void> _load() async {
     try {
       final card = await widget.api.get('/incidents/${widget.incidentId}/emergency-card');
       if (mounted) setState(() => _card = card);
+      unawaited(_loadHospitals());
     } on ApiUnreachable {
       if (mounted) setState(() => _error = 'Mất kết nối, chưa mở được thông tin cấp cứu.');
     } on Exception catch (e) {
@@ -714,6 +740,20 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
       })
       .where((s) => s.isNotEmpty)
       .join(' · ');
+
+  /// Mục không có dữ liệu không được ghi "Chưa ghi nhận": nguồn lỗi hoặc người xem không có quyền khác với cụ không có.
+  String _section(String key) {
+    if (((_card?['unavailable'] as List?) ?? const []).contains(key)) return 'Không tải được, xem hồ sơ';
+    if (_card?[key] == null) return 'Bạn không được xem mục này';
+    final items = _items(key);
+    return items.isEmpty ? 'Chưa ghi nhận' : items;
+  }
+
+  /// Giờ chụp thẻ theo giờ Việt Nam.
+  String _snapshot(String iso) {
+    final t = DateTime.parse(iso).toUtc().add(const Duration(hours: 7));
+    return '${hhmm(iso)} ${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -749,14 +789,15 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
       children: [
         Text('Thông tin cấp cứu', style: text.titleLarge),
         Text('${id['fullName'] ?? ''}${id['roomBed'] != null ? ' · ${id['roomBed']}' : ''}', style: text.titleMedium),
+        if (card['snapshotAt'] != null)
+          Text(
+            'Thông tin chụp lúc ${_snapshot(card['snapshotAt'] as String)}; thuốc, dị ứng sau đó có thể đã đổi.',
+            style: text.bodySmall,
+          ),
         const SizedBox(height: 8),
-        row(
-          'Dị ứng',
-          _items('allergies').isEmpty ? 'Chưa ghi nhận' : _items('allergies'),
-          alert: _items('allergies').isNotEmpty,
-        ),
-        row('Thuốc đang dùng', _items('currentMedications')),
-        row('Bệnh nền', _items('chronicConditions')),
+        row('Dị ứng', _section('allergies'), alert: _items('allergies').isNotEmpty),
+        row('Thuốc đang dùng', _section('currentMedications')),
+        row('Bệnh nền', _section('chronicConditions')),
         if (card['careNotes'] != null) row('Ghi chú', '${card['careNotes']}'),
         if (wish != null) ...[
           const SizedBox(height: 8),
@@ -774,6 +815,9 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
                         : (_wishChoices[wish['choice']] ?? '${wish['choice'] ?? 'Đã ghi'}'),
                     style: text.titleMedium,
                   ),
+                  if (wish['firstContact'] != null)
+                    Text('Liên hệ trước: ${wish['firstContact']}', style: text.titleSmall),
+                  if (wish['note'] != null) Text('${wish['note']}', style: text.bodyMedium),
                   if (wish['notRecorded'] != true) ...[
                     const SizedBox(height: 8),
                     OutlinedButton(
@@ -785,6 +829,11 @@ class _EmergencyCardSheetState extends State<_EmergencyCardSheet> {
               ),
             ),
           ),
+        ],
+        if (_hospitals.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Cụ muốn đến (tham khảo, không bắt buộc)', style: text.bodySmall),
+          Text(_hospitals.join('; '), style: text.titleSmall),
         ],
         if (contact != null) ...[
           const SizedBox(height: 8),
