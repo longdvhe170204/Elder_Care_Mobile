@@ -31,8 +31,10 @@ void main() {
     await tester.tap(find.text('Bàn giao việc còn lại'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Không có đơn bàn giao cần xử lý.'), 200);
-    expect(find.text('Không có đơn bàn giao cần xử lý.'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Bạn không có ca đang diễn ra'), 200);
+    expect(find.text('Bạn không có ca đang diễn ra'), findsOneWidget);
+    expect(find.text('Chờ bạn duyệt'), findsNothing);
+    expect(find.text('Việc được giao cho bạn'), findsNothing);
     expect(backend.calls('GET', '/me/permissions').first.headers['Authorization'], 'Bearer test-session');
     expect(find.byType(NavigationBar), findsNothing);
     await tester.pageBack();
@@ -77,8 +79,8 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Bàn giao việc còn lại'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Không có đơn bàn giao cần xử lý.'), 200);
-    expect(find.text('Không có đơn bàn giao cần xử lý.'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Bạn không có ca đang diễn ra'), 200);
+    expect(find.text('Bạn không có ca đang diễn ra'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

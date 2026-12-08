@@ -95,7 +95,7 @@ void main() {
     final first = b.calls('POST', '/handovers/21/comments').single;
     expect(jsonDecode(first.body), {'content': 'Ý kiến kiểm thử'});
     expect(find.text('Ý kiến kiểm thử'), findsOneWidget);
-    await tester.ensureVisible(find.text('Gửi ý kiến'));
+    await tester.scrollUntilVisible(find.text('Gửi ý kiến'), 150, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Gửi ý kiến'));
     await tester.pumpAndSettle();
     expect(b.calls('POST', '/handovers/21/comments').last.headers['Idempotency-Key'], first.headers['Idempotency-Key']);

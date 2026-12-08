@@ -51,6 +51,53 @@ void main() {
     expect(find.text('Xóa Nháp'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  // Lỗi kiểm thử 2026-12-07: lịch hiện "Tầng mã 9002" thay vì tên tầng; phân công theo người cao tuổi hiện "Chưa có tên
+  // đối tượng được phép xem" vì đọc tên ở fullName thay vì personalInfo.fullName của hồ sơ.
+  testWidgets('FR_054_lịch hiện tên tầng, phân công hiện tên người cao tuổi', (tester) async {
+    final b = fixture()
+      ..on('GET', '/floors', 200, [
+        {'id': 2, 'name': 'Tầng 2'},
+      ])
+      ..on('GET', '/shifts/12/assignments', 200, [
+        {
+          'id': 22,
+          'staffId': 9,
+          'targetType': 'RESIDENT',
+          'targetId': 31,
+          'role': 'CAREGIVER',
+          'assignmentKind': 'PRIMARY',
+          'status': 'ACTIVE',
+          'startsAt': '2026-11-07T15:00:00Z',
+          'endsAt': '2026-11-07T23:00:00Z',
+        },
+      ])
+      ..on('GET', '/residents/31', 200, {
+        'id': 31,
+        'personalInfo': {'fullName': '[Người cao tuổi 31]'},
+      });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AssignmentsScreen(api: b.client(), initialMonth: DateTime(2026, 11)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Tầng 2 ·'), findsWidgets);
+    expect(find.textContaining('mã 2'), findsNothing);
+    await tester.tap(find.textContaining('Tầng 2 ·').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<int>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('07/11/2026 22:00').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('[Người cao tuổi 31]'), 150);
+    expect(find.text('Chưa có tên đối tượng được phép xem'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   for (final dark in [false, true]) {
     testWidgets('FR_054_màn rỗng, cuộn ở 200 phần trăm, tối=$dark', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
