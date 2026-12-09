@@ -13,6 +13,7 @@ import 'dose_sheet.dart';
 import 'late_dose_dialog.dart';
 import 'medication_labels.dart';
 import 'medication_round_repository.dart';
+import 'prn_screen.dart';
 
 String medicationCommandKey() {
   final random = Random.secure();
@@ -209,6 +210,15 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                 ],
               ],
               const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        PrnScreen(gateway: widget.repository.gateway, newKey: widget.newKey, clock: widget.clock),
+                  ),
+                ),
+                child: const Text('Thuốc khi cần'),
+              ),
               OutlinedButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(

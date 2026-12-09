@@ -96,12 +96,15 @@ class _DoseSheetState extends State<DoseSheet> {
         d.timeError = 'Nhập theo dạng dd/MM/yyyy HH:mm.';
         return null;
       }
-      // BR-M07-26: đơn yêu cầu đo chỉ số trước khi dùng thì phải nhập đủ; hệ thống không quyết định dùng hay không theo chỉ số
+      // BR-M07-26 (sửa Q-506): chỉ số đo trước khi dùng ghi nếu có đo, không bắt buộc; hệ thống không quyết định dùng
+      // hay không theo chỉ số
       final measurements = <Map<String, dynamic>>[];
       for (final MapEntry(key: code, value: c) in d.measures.entries) {
-        final value = double.tryParse(c.text.trim().replaceAll(',', '.'));
+        final text = c.text.trim();
+        if (text.isEmpty) continue;
+        final value = double.tryParse(text.replaceAll(',', '.'));
         if (value == null) {
-          d.measureError = 'Nhập chỉ số ${measurementLabels[code]?.$1 ?? code} đo trước khi dùng.';
+          d.measureError = 'Chỉ số ${measurementLabels[code]?.$1 ?? code} phải là số.';
           return null;
         }
         measurements.add({'code': code, 'value': value});
@@ -399,6 +402,11 @@ class _DoseSheetState extends State<DoseSheet> {
                       decoration: InputDecoration(
                         labelText:
                             '${measurementLabels[code]?.$1 ?? code} trước khi dùng (${measurementLabels[code]?.$2 ?? ''})',
+                        helperText: thresholdNote(
+                          code,
+                          (item['prescription'] as Map)['measurementConditions'] as List?,
+                        ),
+                        helperMaxLines: 3,
                       ),
                     ),
                   if (d.measureError != null)

@@ -45,6 +45,14 @@ abstract interface class MedicationRoundGateway {
   Future<void> correctLate(int resultId, DateTime administeredAt, String reason, String key);
   Future<List<Map<String, dynamic>>> pendingReviews();
   Future<void> reviewResult(int id, String result, String? note, String key);
+
+  /// Thuốc dùng khi cần (api-006 tag `prn`; BR-M07-04, FR-024, FR-025, Q-504): đơn khi cần Hiệu lực của viện, lịch sử
+  /// dùng của một đơn, Bác sĩ để chọn người đã đồng ý, ghi lần dùng và hiệu quả. Lệnh trực tuyến.
+  Future<List<Map<String, dynamic>>> prnOrders();
+  Future<Map<String, dynamic>> prnHistory(int prescriptionId);
+  Future<List<Map<String, dynamic>>> prnDoctors();
+  Future<void> recordPrn(int prescriptionId, Map<String, dynamic> body, String key);
+  Future<void> recordPrnEffect(int prescriptionId, int prnId, String effectiveness, String key);
 }
 
 class ApiMedicationRoundGateway implements MedicationRoundGateway {
@@ -109,6 +117,30 @@ class ApiMedicationRoundGateway implements MedicationRoundGateway {
     await api.post(
       '/dose-reviews/$id/result',
       {'result': result, if (note != null && note.isNotEmpty) 'note': note},
+      headers: {'Idempotency-Key': key},
+    );
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> prnOrders() async => _maps(await api.getList('/prn-orders'));
+
+  @override
+  Future<Map<String, dynamic>> prnHistory(int prescriptionId) =>
+      _object('/prescriptions/$prescriptionId/prn-administrations');
+
+  @override
+  Future<List<Map<String, dynamic>>> prnDoctors() async => _maps(await api.getList('/prn-doctors'));
+
+  @override
+  Future<void> recordPrn(int prescriptionId, Map<String, dynamic> body, String key) async {
+    await api.post('/prescriptions/$prescriptionId/prn-administrations', body, headers: {'Idempotency-Key': key});
+  }
+
+  @override
+  Future<void> recordPrnEffect(int prescriptionId, int prnId, String effectiveness, String key) async {
+    await api.post(
+      '/prescriptions/$prescriptionId/prn-administrations/$prnId/effectiveness',
+      {'effectiveness': effectiveness},
       headers: {'Idempotency-Key': key},
     );
   }
