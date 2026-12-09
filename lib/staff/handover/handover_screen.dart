@@ -530,7 +530,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
           child: RefreshIndicator(
             onRefresh: load,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
                 if (widget.initialShiftId == null) _shiftPicker(context),
                 if (loading)
@@ -549,7 +549,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
-                        'Bản lưu trên máy lúc ${formatDateTime(offline!.savedAt)}, chỉ xem khi mất mạng; '
+                        'Đang ngoại tuyến. Bản lưu trên máy lúc ${formatDateTime(offline!.savedAt)}, chỉ xem khi mất mạng; '
                         'tự xóa lúc ${formatDateTime(offline!.scopeEndsAt)} khi hết phạm vi ca.',
                       ),
                     ),
@@ -618,9 +618,13 @@ class _HandoverScreenState extends State<HandoverScreen> {
       for (final item in maps(record!['items']))
         if (item['group'] != 'TASK') item,
     ];
-    final missingWritable = [
+    final missing = [
       for (final row in rows)
-        if (splitNote(row.item?['note'] as String?).$1.trim().isEmpty && canWriteReason(row)) row,
+        if (splitNote(row.item?['note'] as String?).$1.trim().isEmpty) row,
+    ];
+    final missingWritable = [
+      for (final row in missing)
+        if (canWriteReason(row)) row,
     ];
     final otherSources = [
       if (allowed('addItem'))
@@ -635,6 +639,13 @@ class _HandoverScreenState extends State<HandoverScreen> {
         ],
       ),
       const SizedBox(height: 8),
+      if (rows.isNotEmpty) ...[
+        Text(
+          missing.isEmpty ? 'Đã đủ lý do cho mọi việc' : 'Thiếu lý do: ${missing.length} việc',
+          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (missingWritable.length > 1) ...[
         OutlinedButton.icon(
           key: const ValueKey('handover.commonReason'),
@@ -667,7 +678,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
           enabled: !busy,
           minLines: 1,
           maxLines: 4,
-          decoration: const InputDecoration(hintText: 'Nhập ghi chú chung cho ca sau'),
+          decoration: const InputDecoration(labelText: 'Ghi chú cho ca sau', hintText: 'Nhập ghi chú chung cho ca sau'),
         )
       else
         _Panel(body: (record!['generalAssessment'] as String?) ?? 'Chưa có nội dung được phép xem.'),
@@ -846,7 +857,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
               Card(
                 child: Padding(
@@ -909,9 +920,13 @@ class _ShiftCard extends StatelessWidget {
     final start = shift['startsAt'] is String ? DateTime.parse(shift['startsAt'] as String) : null;
     final end = shift['endsAt'] is String ? DateTime.parse(shift['endsAt'] as String) : null;
     return DecoratedBox(
-      decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(AppRadius.lg)),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(13, 11, 11, 13),
+        padding: const EdgeInsets.all(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -970,7 +985,7 @@ class _LeftoverCard extends StatelessWidget {
     final value = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final hasReason = reason.trim().isNotEmpty;
     final body = Padding(
-      padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1001,7 +1016,7 @@ class _LeftoverCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: onWrite,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
+                    constraints: const BoxConstraints(minHeight: 48),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Row(
@@ -1109,7 +1124,7 @@ class _Panel extends StatelessWidget {
     final theme = Theme.of(context);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1142,14 +1157,14 @@ class _BottomBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (hint != null) ...[hint!, const SizedBox(height: 8)],
-              SizedBox(
-                height: 52,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
                 // Figma "Thao tác cuối màn": nút chữ nhật bo vừa, không bo tròn hẳn.
                 child: FilledButtonTheme(
                   data: FilledButtonThemeData(
@@ -1212,7 +1227,7 @@ class _ReasonScreenState extends State<_ReasonScreen> {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
                 Card(
                   child: Padding(

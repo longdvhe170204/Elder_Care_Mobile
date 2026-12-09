@@ -7,6 +7,7 @@ import '../../common/theme/app_theme.dart';
 import '../../common/widgets/status_pill.dart';
 import '../medication/medication_labels.dart';
 import 'care_checklist_repository.dart';
+import 'care_task_title.dart';
 
 const _weekdayShort = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const _weekdayLong = ['Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
@@ -588,6 +589,7 @@ class _TaskRow extends StatelessWidget {
     final status = task['status'] as String?;
     final card = task['residentCard'] as Map?;
     final who = [
+      ?careTaskTypeLine(task),
       card?['fullName'] as String? ?? task['location'] as String? ?? 'Công việc tầng/khu',
       if (card?['roomBed'] case final String room) room,
     ].join(' · ');
@@ -599,7 +601,7 @@ class _TaskRow extends StatelessWidget {
     };
     return _ChecklistRow(
       time: _entryTime(task),
-      title: task['taskType'] as String? ?? '',
+      title: careTaskTitle(task),
       subtitle: who,
       urgent: status == 'OVERDUE',
       onTap: onTap,
