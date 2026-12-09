@@ -15,6 +15,7 @@ import 'admissions/contract_screen.dart';
 import 'admissions/ending_request_screen.dart';
 import 'belongings/family_belongings_screen.dart';
 import 'feedback/feedback_screen.dart';
+import 'medication/prn_guidance_screen.dart';
 import 'notifications/family_inbox_screen.dart';
 import 'portal/family_selection.dart';
 import 'portal/family_tabs.dart';
@@ -239,6 +240,14 @@ class _FamilyRootState extends State<FamilyRoot> {
         subtitle: 'Gửi đề nghị, theo dõi',
       ),
       tile('Hợp đồng', const Icon(LucideIcons.fileText), StaffShortcutTone.paleGreen, () => ContractScreen(api: api)),
+      // 006 Q-512: xác nhận hoặc báo sai hướng dẫn dùng thuốc khi cần viện đã ghi theo lời gia đình
+      tile(
+        'Thuốc dùng khi cần',
+        const Icon(LucideIcons.pill),
+        StaffShortcutTone.paleBlue,
+        () => PrnGuidanceScreen(api: api, residentId: resident.id),
+        subtitle: 'Xác nhận hướng dẫn',
+      ),
       tile(
         'Kết thúc lưu trú',
         const Icon(LucideIcons.doorOpen),

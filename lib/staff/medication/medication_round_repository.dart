@@ -113,6 +113,7 @@ class MedicationRoundRepository {
         'instructionNote': prescription['instructionNote'],
         'timeCriticality': prescription['timeCriticality'],
         'requiredMeasurements': prescription['requiredMeasurements'],
+        'measurementConditions': prescription['measurementConditions'],
       },
       'resident': {
         'fullName': (resident?['personalInfo'] as Map?)?['fullName'],
