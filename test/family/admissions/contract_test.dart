@@ -51,6 +51,28 @@ void main() {
     expect(find.text('Xem phụ lục, đặt cọc'), findsNothing);
   });
 
+  // Lỗi kiểm thử 2026-12-07: người thân là người đại diện của một cụ, chỉ là người thân của cụ khác; cổng trả 403 cho
+  // hợp đồng của cụ không đại diện, trước đây làm hỏng cả màn ("Không có quyền").
+  testWidgets('FR_028_chiDocHopDongCuaNguoiMinhDaiDien', (tester) async {
+    final backend = FakeBackend()
+      ..on('GET', '/family-portal/residents', 200, [
+        {'residentId': 9, 'fullName': 'Nguyễn Văn An', 'representative': true},
+        {'residentId': 10, 'fullName': 'Trần Thị Bình', 'representative': false},
+      ])
+      ..on('GET', '/family-portal/residents/9/contract', 200, {
+        'contracts': [contract()],
+      })
+      ..on('GET', '/family-portal/residents/10/contract', 403, {
+        'errorCode': 'PERMISSION_DENIED',
+        'detail': 'Không có quyền',
+      });
+    await pumpScreen(tester, backend);
+
+    expect(find.text('Hợp đồng HD-031'), findsOneWidget);
+    expect(find.text('Không có quyền'), findsNothing);
+    expect(backend.requests.map((r) => r.url.path), isNot(contains('/api/v1/family-portal/residents/10/contract')));
+  });
+
   testWidgets('FR_028_chuaCoHopDong_bao', (tester) async {
     final backend = withResident();
     await pumpScreen(tester, backend);

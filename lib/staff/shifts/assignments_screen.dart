@@ -24,6 +24,8 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   int? schedule, selected;
   List<Map<String, dynamic>> names = [];
   Map<String, String> targets = {};
+  // Tên tầng, khu vực của lịch (thay cho "Tầng mã 9002"); không đọc được thì giữ cách hiện cũ.
+  Map<String, String> scopeNames = {};
   int selectionRequest = 0;
   final Map<String, String> reasons = {};
   @override
@@ -31,6 +33,29 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
     super.initState();
     c = AssignmentsController(widget.api, initialMonth: widget.initialMonth);
     c.load();
+    loadScopeNames();
+  }
+
+  Future<void> loadScopeNames() async {
+    final labels = <String, String>{};
+    for (final entry in const {'FLOOR': '/floors', 'AREA': '/areas'}.entries) {
+      try {
+        for (final target in await c.catalog(entry.value)) {
+          final name = target['name'] ?? target['code'];
+          if (name is String) labels['${entry.key}:${target['id']}'] = name;
+        }
+      } on Object {
+        // Thiếu tên chỉ giới hạn phần hiển thị.
+      }
+    }
+    if (mounted) setState(() => scopeNames = labels);
+  }
+
+  String scheduleLabel(Map<String, dynamic> s) {
+    final scope =
+        scopeNames['${s['scopeType']}:${s['scopeId']}'] ??
+        '${assignmentTargets[s['scopeType']] ?? 'Toàn viện'}${s['scopeId'] == null ? '' : ' mã ${s['scopeId']}'}';
+    return '$scope · ${s['month'] ?? c.monthLabel}';
   }
 
   @override
@@ -60,7 +85,8 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
         if (type == 'RESIDENT') {
           for (final row in c.rows.where((row) => row['targetType'] == type)) {
             final person = await c.api.get('/residents/${row['targetId']}');
-            final name = person?['fullName'];
+            // Hồ sơ trả tên ở personalInfo.fullName (GET /residents/{id})
+            final name = (person?['personalInfo'] as Map<String, dynamic>?)?['fullName'] ?? person?['fullName'];
             if (name is String) labels['$type:${row['targetId']}'] = name;
           }
         } else {
@@ -329,13 +355,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                   itemHeight: null,
                   decoration: const InputDecoration(labelText: 'Chọn lịch'),
                   items: [
-                    for (final s in c.schedules)
-                      DropdownMenuItem(
-                        value: s['id'] as int,
-                        child: Text(
-                          '${assignmentTargets[s['scopeType']] ?? 'Toàn viện'}${s['scopeId'] == null ? '' : ' mã ${s['scopeId']}'} · ${s['month'] ?? c.monthLabel}',
-                        ),
-                      ),
+                    for (final s in c.schedules) DropdownMenuItem(value: s['id'] as int, child: Text(scheduleLabel(s))),
                   ],
                   onChanged: (v) => setState(() {
                     schedule = v;

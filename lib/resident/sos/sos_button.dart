@@ -11,6 +11,7 @@ import '../../common/api/api_client.dart';
 import '../../common/auth/secure_store.dart';
 import '../../common/auth/session_controller.dart';
 import '../../common/theme/app_theme.dart';
+import '../../common/widgets/fill_or_scroll.dart';
 
 // Nút "Gọi người giúp" của người cao tuổi (012 T071, T074; FR-085, Q-372 → Q-374; 007 FR-047d, FR-047f, FR-047h,
 // FR-047j; DESIGN.md 15.6). Lệnh /sos thuộc 007, dùng token thiết bị (002 research A-15), không cần phiên. Không xếp hàng
@@ -940,8 +941,8 @@ class _FailedScreen extends StatelessWidget {
             Text(reason, style: text.bodyLarge),
             const SizedBox(height: 24),
             if (familyFirst && family.has) ...[
-              SizedBox(
-                height: 72,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 72),
                 child: FilledButton(onPressed: () => _call(family.phone!), child: Text(family.label)),
               ),
               const SizedBox(height: 12),
@@ -999,25 +1000,27 @@ class _SosIntroGateState extends State<SosIntroGate> {
     final text = Theme.of(context).textTheme;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              Text(
-                'Nút Gọi người giúp báo nhân viên đang trực. Nút không thay chuông gọi ở đầu giường.',
-                style: text.headlineSmall,
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: () async {
-                  await widget.store.write(sosIntroSeenKey, DateTime.now().toUtc().toIso8601String());
-                  if (mounted) setState(() => _seen = true);
-                },
-                child: const Text('Đã hiểu'),
-              ),
-            ],
+        child: FillOrScroll(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Spacer(),
+                Text(
+                  'Nút Gọi người giúp báo nhân viên đang trực. Nút không thay chuông gọi ở đầu giường.',
+                  style: text.headlineSmall,
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: () async {
+                    await widget.store.write(sosIntroSeenKey, DateTime.now().toUtc().toIso8601String());
+                    if (mounted) setState(() => _seen = true);
+                  },
+                  child: const Text('Đã hiểu'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/common/auth/secure_store.dart';
 import 'package:mobile/common/auth/session_controller.dart';
@@ -451,6 +452,27 @@ void main() {
     // Cụ đang ở viện: nhân viên tới được, không thêm nút gọi viện
     expect(find.text('Chưa có ai tới?'), findsNothing);
     expect(find.textContaining('Gọi viện'), findsNothing);
+  });
+
+  testWidgets('USA_02_nutGoiNguoiNha_chu200_khongCatChu', (tester) async {
+    tester.view.physicalSize = const Size(360, 2600);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    backend.on('POST', '/sos', 409, {
+      'errorCode': 'NOT_AT_FACILITY',
+      'detail': 'Đang tạm vắng',
+      'contacts': {'emergencyNumber': '115', 'familyName': 'Lê Văn Cường', 'familyPhone': '0911000101'},
+    });
+    await pumpButton(tester);
+    await press(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final label = tester.renderObject<RenderParagraph>(find.text('Gọi người nhà: Lê Văn Cường'));
+    expect(label.size.height, greaterThanOrEqualTo(label.getMaxIntrinsicHeight(label.size.width)));
   });
 
   testWidgets('K9_offlineShowsSavedNumberAnd115_noQueue', (tester) async {

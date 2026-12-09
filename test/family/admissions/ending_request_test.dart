@@ -171,5 +171,8 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Ngày kết thúc mong muốn (dd/MM/yyyy)'), '25/11/2026');
     await tester.pumpAndSettle();
     expect(find.textContaining('Chấm dứt trước hạn hợp đồng'), findsOneWidget);
+    // Tự demo 2026-12-07: ngắn ngày giá ngày, bán trú không trả đủ tháng (nghiep-vu 15.7)
+    expect(find.textContaining('ngắn ngày giá tháng trả đủ gói, giá ngày tính đến ngày kết thúc'), findsOneWidget);
+    expect(find.textContaining('bán trú tính theo buổi'), findsOneWidget);
   });
 }
