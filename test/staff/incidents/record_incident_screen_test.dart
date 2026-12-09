@@ -95,9 +95,30 @@ void main() {
     expect(body['level'], 'CRITICAL');
     expect(body['description'], 'Trượt chân ở hành lang');
     expect(body.containsKey('recordedLater'), isFalse);
+    expect(body.containsKey('location'), isFalse);
     expect(find.text('Đã ghi sự cố #12'), findsOneWidget);
     expect(find.textContaining('đã báo bác sĩ trực'), findsOneWidget);
     expect(find.text('Gọi cấp cứu 115'), findsOneWidget);
+  });
+
+  testWidgets('noiXayRa_nhapThiGuiLocation_boTrongThiKhongGui', (tester) async {
+    backend.on('POST', '/incidents', 201, {
+      'incident': {'id': 13},
+    });
+    await pumpScreen(tester, backend);
+    await tester.tap(find.text('Hoàng Văn Em'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ngã'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nơi xảy ra (không bắt buộc)'), ' Nhà vệ sinh, Phòng 201 ');
+    await tester.tap(find.text('Tiếp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhà vệ sinh, Phòng 201'), findsOneWidget, reason: 'hiện ở bước xem lại');
+    await tester.tap(find.text('Ghi sự cố'));
+    await tester.pumpAndSettle();
+
+    final body = jsonDecode(backend.calls('POST', '/incidents').single.body) as Map<String, dynamic>;
+    expect(body['location'], 'Nhà vệ sinh, Phòng 201');
   });
 
   testWidgets('chonMucThapHon_batBuocLyDo', (tester) async {

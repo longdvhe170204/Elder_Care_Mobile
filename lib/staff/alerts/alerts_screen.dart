@@ -10,6 +10,7 @@ import '../incidents/bf06_shared.dart';
 import '../incidents/incidents_screen.dart' show IncidentDetailPage;
 import 'alert_labels.dart';
 import 'emergency_assist_screen.dart' show EmergencyAssistScreen, dialPhone;
+import 'overdue_task_close.dart';
 
 /// Cảnh báo trên app nhân viên (007 T031; US3; FR-027, FR-029, FR-033, FR-036; BR-M05-30, 31). Danh sách tự làm mới, mỗi
 /// dòng có tên người cao tuổi; chi tiết mở trang riêng (nút Quay lại về danh sách). Cảnh báo từ nút SOS, nút hỗ trợ có
@@ -386,7 +387,55 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
       _commands.contains('close') &&
       !_commands.any(['receive', 'start-handling', 'activate-emergency', 'convert-to-incident'].contains);
 
+  /// Cảnh báo việc quá hạn: đóng kèm xử lý luôn việc đó (để sau, hoàn thành muộn, không thực hiện), như bản web. Trả về
+  /// false khi không áp dụng (không tìm thấy việc, hoặc không có gì để chọn) để dùng cách đóng thường.
+  Future<bool> _closeOverdueWithTask() async {
+    final sources = ((_a?['sources'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final source = sources.where((s) => s['sourceType'] == 'M04.TASK').lastOrNull;
+    if (_a?['type'] != 'OVERDUE_CARE_TASK' || source == null) return false;
+    final taskId = '${source['sourceId']}';
+    OverdueTaskOptions options;
+    try {
+      final task = await widget.api.get('/care-tasks/$taskId');
+      final reasons = (await widget.api.getList('/non-performance-reason-types')).cast<Map<String, dynamic>>();
+      if (task == null) return false;
+      options = OverdueTaskOptions(task: task, reasons: reasons);
+    } on Exception {
+      return false;
+    }
+    if (!options.hasChoice || !mounted) return false;
+    final result = await showModalBottomSheet<OverdueCloseResult>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => OverdueTaskCloseSheet(options: options),
+    );
+    if (result == null || !mounted) return true;
+    if (result.choice != TaskChoice.keep) {
+      final done = result.choice == TaskChoice.done;
+      final ok = await _post(
+        '/care-tasks/$taskId/${done ? 'record' : 'not-perform'}',
+        done ? recordBody(result.text) : notPerformBody(result.reasonTypeId!, result.text),
+        'task',
+      );
+      if (!ok || !mounted) return true;
+      await _load();
+      // Ghi việc xong thì cảnh báo thường tự đóng theo việc
+      if (_a?['status'] == 'CLOSED' && mounted) {
+        Navigator.of(context).pop('Đã ghi việc và đóng cảnh báo.');
+        return true;
+      }
+    }
+    if (!await _ensureHandling()) return true;
+    final body = {'resolution': result.text, 'reason': result.text};
+    if (await _post('/alerts/${widget.alertId}/close', body, 'close') && mounted) {
+      Navigator.of(context).pop('Đã đóng cảnh báo.');
+    }
+    return true;
+  }
+
   Future<void> _careFinished() async {
+    if (await _closeOverdueWithTask() || !mounted) return;
     final done = await askText(
       context,
       title: 'Đã làm xong',
@@ -411,6 +460,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
 
   /// "Cụ ổn, đóng cảnh báo": một hộp nhập lý do, có ô tích "Cụ bấm nhầm" (SOS); tích thì lý do không bắt buộc.
   Future<void> _assessOk() async {
+    if (await _closeOverdueWithTask() || !mounted) return;
     final result = await showModalBottomSheet<({String text, bool mistaken, int? residentId})>(
       context: context,
       isScrollControlled: true,

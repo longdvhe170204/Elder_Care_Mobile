@@ -441,4 +441,127 @@ void main() {
     expect(sent, {'resolution': 'Đã cho cụ uống nước', 'reason': 'Đã cho cụ uống nước'});
     await tester.pumpWidget(const SizedBox());
   });
+
+  group('BF_06_dongCanhBaoViecQuaHan_kemXuLyViec', () {
+    Map<String, dynamic> overdue(List<String> commands, {String status = 'NEW'}) => {
+      ...sos(status, commands),
+      'type': 'OVERDUE_CARE_TASK',
+      'origin': null,
+      'level': 'MEDIUM',
+      'chosenPlace': null,
+      'sources': [
+        {'sourceType': 'M04.TASK', 'sourceId': 7},
+      ],
+    };
+
+    void stubTask(List<String> commands) {
+      backend
+        ..on('GET', '/care-tasks/7', 200, {
+          'id': 7,
+          'content': 'Tập vận động nhẹ',
+          'resultType': 'PERFORMED',
+          'allowedCommands': commands,
+        })
+        ..on('GET', '/non-performance-reason-types', 200, [
+          {'id': 3, 'name': 'Người cao tuổi từ chối', 'status': 'ACTIVE'},
+        ])
+        ..on('GET', '/alerts', 200, [overdue([])])
+        ..on('GET', '/alerts/5', 200, overdue(['close', 'follow-up']))
+        ..on('POST', '/alerts/5/close', 200);
+    }
+
+    testWidgets('hoanThanhMuon_ghiViecTruoc_canhBaoDaTuDongThiKhongDongLai', (tester) async {
+      stubTask(['record', 'notPerform']);
+      // Sau khi ghi việc, máy chủ tự đóng cảnh báo
+      var recorded = false;
+      backend.onRequest('POST', '/care-tasks/7/record', (_) {
+        recorded = true;
+        return null;
+      });
+      backend.onRequest(
+        'GET',
+        '/alerts/5',
+        (_) => recorded ? {...overdue([]), 'status': 'CLOSED'} : overdue(['close', 'follow-up']),
+      );
+      await pumpScreen(tester, backend);
+      await openDetail(tester);
+
+      await tester.tap(find.text('Đã làm xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Việc đã làm xong: ghi hoàn thành muộn'), findsOneWidget);
+      await tester.tap(find.text('Việc đã làm xong: ghi hoàn thành muộn'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Đã tập xong');
+      await tester.pump();
+      await tester.tap(find.text('Lưu và đóng cảnh báo'));
+      await tester.pumpAndSettle();
+
+      final sent = jsonDecode(backend.calls('POST', '/care-tasks/7/record').single.body) as Map<String, dynamic>;
+      expect(sent, {'note': 'Đã tập xong', 'reason': 'Đã tập xong'});
+      expect(backend.calls('POST', '/alerts/5/close'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('khongThucHien_batBuocLoaiLyDo_roiGhiViecVaDongCanhBao', (tester) async {
+      stubTask(['record', 'notPerform']);
+      backend.on('POST', '/care-tasks/7/not-perform', 200);
+      await pumpScreen(tester, backend);
+      await openDetail(tester);
+
+      await tester.tap(find.text('Đã làm xong'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Việc không làm được: ghi không thực hiện'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Cụ từ chối tập');
+      await tester.pump();
+      await tester.tap(find.text('Lưu và đóng cảnh báo'));
+      await tester.pump();
+      expect(find.text('Chọn loại lý do không thực hiện'), findsOneWidget);
+      expect(backend.calls('POST', '/care-tasks/7/not-perform'), isEmpty);
+
+      await tester.tap(find.text('Người cao tuổi từ chối'));
+      await tester.pump();
+      await tester.tap(find.text('Lưu và đóng cảnh báo'));
+      await tester.pumpAndSettle();
+
+      final sent = jsonDecode(backend.calls('POST', '/care-tasks/7/not-perform').single.body) as Map<String, dynamic>;
+      expect(sent, {'reasonTypeId': 3, 'note': 'Cụ từ chối tập'});
+      expect(backend.calls('POST', '/alerts/5/close'), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('deSau_chiDongCanhBao_khongDungToiViec', (tester) async {
+      stubTask(['record', 'notPerform']);
+      await pumpScreen(tester, backend);
+      await openDetail(tester);
+
+      await tester.tap(find.text('Đã làm xong'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Sẽ làm sau');
+      await tester.pump();
+      await tester.tap(find.text('Lưu và đóng cảnh báo'));
+      await tester.pumpAndSettle();
+
+      expect(backend.calls('POST', '/care-tasks/7/record'), isEmpty);
+      expect(backend.calls('POST', '/care-tasks/7/not-perform'), isEmpty);
+      expect(backend.calls('POST', '/alerts/5/close'), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('khongCoQuyenGhiViec_dongThuong', (tester) async {
+      stubTask(const []);
+      await pumpScreen(tester, backend);
+      await openDetail(tester);
+
+      await tester.tap(find.text('Đã làm xong'));
+      await tester.pumpAndSettle();
+      expect(find.text('Để việc đó sau'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Đã làm');
+      await tester.pump();
+      await tester.tap(find.text('Đóng cảnh báo'));
+      await tester.pumpAndSettle();
+      expect(backend.calls('POST', '/alerts/5/close'), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
 }

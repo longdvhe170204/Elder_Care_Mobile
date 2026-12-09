@@ -29,6 +29,7 @@ class RecordIncidentScreen extends StatefulWidget {
 class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
   late final ResidentDirectory _dir = ResidentDirectory(widget.api);
   final _description = TextEditingController();
+  final _place = TextEditingController();
   final _lowerReason = TextEditingController();
   final _search = TextEditingController();
   Timer? _debounce;
@@ -68,6 +69,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
   @override
   void dispose() {
     _description.dispose();
+    _place.dispose();
     _resolution.dispose();
     _lowerReason.dispose();
     _search.dispose();
@@ -178,6 +180,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
       'level': _level,
       'discoveredAt': vietnamIso(_at),
       'description': description,
+      if (_place.text.trim().isNotEmpty) 'location': _place.text.trim(),
       if (_lowerNeeded) 'lowerLevelReason': _lowerReason.text.trim(),
       if (despiteOpen) 'createDespiteOpen': true,
       if (_later) ...{
@@ -224,6 +227,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
     _at = DateTime.now();
     _familyState = null;
     _description.clear();
+    _place.clear();
     _resolution.clear();
     _lowerReason.clear();
     _saved = null;
@@ -484,6 +488,16 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
       ),
       const SizedBox(height: 16),
       TextField(
+        controller: _place,
+        maxLength: 200,
+        decoration: const InputDecoration(
+          labelText: 'Nơi xảy ra (không bắt buộc)',
+          hintText: 'Ví dụ: Nhà vệ sinh, Phòng 201',
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 8),
+      TextField(
         controller: _description,
         minLines: 2,
         maxLines: 5,
@@ -581,6 +595,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
             ),
             row('Loại · mức', '${typeShortName(_type!)} · ${levelNames[_level]}', 1),
             row(_later ? 'Đã xử lý xong, xảy ra lúc' : 'Lúc', '$hhmmAt hôm nay', 2),
+            if (_place.text.trim().isNotEmpty) row('Nơi xảy ra', _place.text.trim(), 2),
             if (_description.text.trim().isNotEmpty) row('Mô tả', _description.text.trim(), 2),
             if (_later)
               row(
