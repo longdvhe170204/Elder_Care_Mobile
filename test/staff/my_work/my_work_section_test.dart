@@ -90,4 +90,22 @@ void main() {
     await pump(tester);
     expect(find.textContaining('Việc của tôi'), findsNothing);
   });
+
+  testWidgets('Q515_phieuDoiChieuThuoc_hienTenBuoc_lamTrenWeb', (tester) async {
+    backend.on('GET', '/me/work-items', 200, {
+      'total': 2,
+      'items': [
+        _item('MEDICATION_RECONCILIATION', 'MEDICATION_RECONCILIATION', 18, [
+          'CONFIRM_RECONCILIATION',
+        ], title: 'Phiếu 18'),
+        _item('MEDICATION_RECONCILIATION', 'MEDICATION_RECONCILIATION', 19, [
+          'REVISE_RECONCILIATION',
+        ], title: 'Phiếu 19'),
+      ],
+    });
+    await pump(tester);
+
+    expect(find.text('Xác nhận phiếu đối chiếu · chờ từ 28/11/2026 · Làm trên web'), findsOneWidget);
+    expect(find.text('Sửa và gửi lại phiếu · chờ từ 28/11/2026 · Làm trên web'), findsOneWidget);
+  });
 }

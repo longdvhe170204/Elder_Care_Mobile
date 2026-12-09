@@ -31,7 +31,28 @@ const measurementLabels = <String, (String, String)>{
   'BLOOD_PRESSURE': ('Huyết áp tâm thu', 'mmHg'),
   'HEART_RATE': ('Mạch', 'nhịp/phút'),
   'BLOOD_GLUCOSE': ('Đường huyết', 'mmol/L'),
+  'BODY_TEMPERATURE': ('Nhiệt độ', '°C'),
+  'SPO2': ('SpO2', '%'),
 };
+
+/// Q-512: ngưỡng chỉ số của đơn (`measurementConditions`) hiện cạnh ô nhập, như web: "Ngưỡng của đơn: Nhiệt độ từ
+/// 38,5 °C. Ngoài ngưỡng: …". Đơn không ghi ngưỡng cho chỉ số đó thì null.
+String? thresholdNote(String code, List<dynamic>? conditions) {
+  final c = (conditions ?? const []).whereType<Map<dynamic, dynamic>>().where((x) => x['metric'] == code).firstOrNull;
+  if (c == null || (c['minValue'] == null && c['maxValue'] == null)) return null;
+  final label = measurementLabels[code]?.$1 ?? code;
+  final unit = measurementLabels[code]?.$2;
+  String fmt(Object v) => [v.toString().replaceAll('.', ','), ?unit].join(' ');
+  final min = c['minValue'] as Object?;
+  final max = c['maxValue'] as Object?;
+  final range = min != null && max != null
+      ? '$label ${fmt(min)} – ${fmt(max)}'
+      : min != null
+      ? '$label từ ${fmt(min)}'
+      : '$label đến ${fmt(max!)}';
+  final hold = c['holdInstruction'] == null ? '' : '. Ngoài ngưỡng: ${c['holdInstruction']}';
+  return 'Ngưỡng của đơn: $range$hold';
+}
 
 /// Mã chỉ số phải đo trước khi dùng của một liều đã ghép (đơn yêu cầu).
 List<String> requiredMeasurementCodes(Map<String, dynamic> item) =>
