@@ -7,7 +7,7 @@ import 'package:mobile/common/api/api_client.dart';
 import 'package:mobile/family/medication/prn_guidance_screen.dart';
 
 void main() {
-  testWidgets('Q504_bao_chua_dung_can_ghi_diem_sai_va_gui_y_kien', (tester) async {
+  testWidgets('Q512_bao_chua_dung_can_ghi_diem_sai_va_gui_y_kien', (tester) async {
     Map<String, dynamic>? sent;
     String? path;
     var decided = false;

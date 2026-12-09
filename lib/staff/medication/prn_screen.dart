@@ -9,7 +9,7 @@ import '../../common/widgets/status_pill.dart';
 import 'medication_labels.dart';
 import 'medication_round_gateway.dart';
 
-/// Thuốc dùng khi cần trên app nhân viên (006 T046; BR-M07-04, FR-024, FR-025; Q-504, Q-506; DESIGN.md `prn-card`),
+/// Thuốc dùng khi cần trên app nhân viên (006 T046; BR-M07-04, FR-024, FR-025; Q-512, Q-514; DESIGN.md `prn-card`),
 /// cùng nội dung với màn web: danh sách đơn khi cần Hiệu lực của viện (`GET /prn-orders`), việc cần làm lên đầu (hết
 /// thuốc, chờ ghi hiệu quả, chưa đủ giờ, dùng được). Bấm dòng mở khung: khoảng cách, số lần trong 24 giờ, lần gần
 /// nhất; bị chặn thì khối hổ phách "sớm nhất được dùng lúc …", không có nút vượt chặn; ghi lần dùng (lý do bắt buộc,
@@ -228,7 +228,7 @@ const _agreementText = {
   'BOTH': 'Đơn yêu cầu Bác sĩ đồng ý, và chỉ số không đạt điều kiện dùng gia đình đã ghi.',
 };
 
-/// Q-504: lần dùng cần Bác sĩ đồng ý khi đơn yêu cầu hoặc chỉ số nằm ngoài điều kiện của đơn (cảnh báo, không khóa).
+/// Q-512: lần dùng cần Bác sĩ đồng ý khi đơn yêu cầu hoặc chỉ số nằm ngoài điều kiện của đơn (cảnh báo, không khóa).
 /// Cùng quy tắc với web `doctorAgreementNeed` và backend `PrnMedicationService.doctorAgreementReason`.
 String? doctorAgreementNeed(Map<String, dynamic> prescription, Map<String, String> measure) {
   final outside = (prescription['measurementConditions'] as List? ?? const []).whereType<Map<dynamic, dynamic>>().any((

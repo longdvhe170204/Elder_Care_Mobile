@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 
-/// 006 Q-504: hướng dẫn dùng thuốc khi cần viện đã ghi theo lời gia đình. Người đại diện xác nhận đúng hoặc báo chỗ chưa
+/// 006 Q-512: hướng dẫn dùng thuốc khi cần viện đã ghi theo lời gia đình. Người đại diện xác nhận đúng hoặc báo chỗ chưa
 /// đúng (bắt buộc ghi), mỗi hướng dẫn một lần. Không chặn việc dùng thuốc; báo sai thì viện xem lại đơn.
 class PrnGuidanceScreen extends StatefulWidget {
   const PrnGuidanceScreen({super.key, required this.api, required this.residentId});

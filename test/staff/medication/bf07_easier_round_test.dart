@@ -147,7 +147,7 @@ void main() {
     expect(find.textContaining('chưa được phân công người cao tuổi nào'), findsOneWidget);
   });
 
-  testWidgets('Q506_Q504_chiSoKhongBatBuoc_hienNguongCuaDon', (tester) async {
+  testWidgets('Q514_Q512_chiSoKhongBatBuoc_hienNguongCuaDon', (tester) async {
     serveRound(f.backend);
     f.backend.on('GET', '/prescriptions/10', 200, {
       'id': 10,

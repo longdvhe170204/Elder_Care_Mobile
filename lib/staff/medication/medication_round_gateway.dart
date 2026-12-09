@@ -46,7 +46,7 @@ abstract interface class MedicationRoundGateway {
   Future<List<Map<String, dynamic>>> pendingReviews();
   Future<void> reviewResult(int id, String result, String? note, String key);
 
-  /// Thuốc dùng khi cần (api-006 tag `prn`; BR-M07-04, FR-024, FR-025, Q-504): đơn khi cần Hiệu lực của viện, lịch sử
+  /// Thuốc dùng khi cần (api-006 tag `prn`; BR-M07-04, FR-024, FR-025, Q-512): đơn khi cần Hiệu lực của viện, lịch sử
   /// dùng của một đơn, Bác sĩ để chọn người đã đồng ý, ghi lần dùng và hiệu quả. Lệnh trực tuyến.
   Future<List<Map<String, dynamic>>> prnOrders();
   Future<Map<String, dynamic>> prnHistory(int prescriptionId);

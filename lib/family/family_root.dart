@@ -240,7 +240,7 @@ class _FamilyRootState extends State<FamilyRoot> {
         subtitle: 'Gửi đề nghị, theo dõi',
       ),
       tile('Hợp đồng', const Icon(LucideIcons.fileText), StaffShortcutTone.paleGreen, () => ContractScreen(api: api)),
-      // 006 Q-504: xác nhận hoặc báo sai hướng dẫn dùng thuốc khi cần viện đã ghi theo lời gia đình
+      // 006 Q-512: xác nhận hoặc báo sai hướng dẫn dùng thuốc khi cần viện đã ghi theo lời gia đình
       tile(
         'Thuốc dùng khi cần',
         const Icon(LucideIcons.pill),

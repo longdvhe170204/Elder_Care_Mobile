@@ -35,7 +35,7 @@ const measurementLabels = <String, (String, String)>{
   'SPO2': ('SpO2', '%'),
 };
 
-/// Q-504: ngưỡng chỉ số của đơn (`measurementConditions`) hiện cạnh ô nhập, như web: "Ngưỡng của đơn: Nhiệt độ từ
+/// Q-512: ngưỡng chỉ số của đơn (`measurementConditions`) hiện cạnh ô nhập, như web: "Ngưỡng của đơn: Nhiệt độ từ
 /// 38,5 °C. Ngoài ngưỡng: …". Đơn không ghi ngưỡng cho chỉ số đó thì null.
 String? thresholdNote(String code, List<dynamic>? conditions) {
   final c = (conditions ?? const []).whereType<Map<dynamic, dynamic>>().where((x) => x['metric'] == code).firstOrNull;

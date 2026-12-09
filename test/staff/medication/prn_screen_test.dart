@@ -8,7 +8,7 @@ import 'package:mobile/staff/medication/prn_screen.dart';
 
 import '../../support/fake_backend.dart';
 
-// Thuốc dùng khi cần trên app nhân viên (006 T046; BR-M07-04, FR-024, FR-025; Q-504, Q-506): danh sách đơn khi cần,
+// Thuốc dùng khi cần trên app nhân viên (006 T046; BR-M07-04, FR-024, FR-025; Q-512, Q-514): danh sách đơn khi cần,
 // việc cần làm lên đầu; bị chặn thì "sớm nhất được dùng lúc …", không có nút vượt chặn; ghi lần dùng bắt buộc lý do,
 // chỉ số không bắt buộc; 409 PRN_LIMIT_EXCEEDED báo giờ sớm nhất; ghi hiệu quả; Bác sĩ đồng ý khi đơn yêu cầu.
 
@@ -186,7 +186,7 @@ void main() {
     );
   });
 
-  testWidgets('Q504_donCanBacSiDongY_chonBacSi_guiAgreedDoctorId', (tester) async {
+  testWidgets('Q512_donCanBacSiDongY_chonBacSi_guiAgreedDoctorId', (tester) async {
     backend.on('GET', '/prn-orders', 200, [_order(10, doctor: true)]);
     prescription(10, doctor: true);
     backend.on('GET', '/prescriptions/10/prn-administrations', 200, {

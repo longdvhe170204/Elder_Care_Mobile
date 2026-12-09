@@ -96,7 +96,7 @@ class _DoseSheetState extends State<DoseSheet> {
         d.timeError = 'Nhập theo dạng dd/MM/yyyy HH:mm.';
         return null;
       }
-      // BR-M07-26 (sửa Q-506): chỉ số đo trước khi dùng ghi nếu có đo, không bắt buộc; hệ thống không quyết định dùng
+      // BR-M07-26 (sửa Q-514): chỉ số đo trước khi dùng ghi nếu có đo, không bắt buộc; hệ thống không quyết định dùng
       // hay không theo chỉ số
       final measurements = <Map<String, dynamic>>[];
       for (final MapEntry(key: code, value: c) in d.measures.entries) {
