@@ -213,6 +213,24 @@ class ResidentDirectory {
     return found;
   }
 
+  /// Các cụ đang ở phòng đặt nút khẩn cấp cố định của cảnh báo (rỗng nếu nút không gắn phòng hoặc không xem được).
+  Future<List<ResidentInfo>> inAlertRoom(int alertId) async {
+    try {
+      final rows = await api.getList('/alerts/$alertId/room-residents');
+      return [
+        for (final r in rows.cast<Map<String, dynamic>>())
+          ResidentInfo(
+            id: r['id'] as int,
+            name: '${r['fullName']}',
+            room: r['roomName'] as String?,
+            floor: r['floorName'] as String?,
+          ),
+      ];
+    } on Exception {
+      return const [];
+    }
+  }
+
   /// Người cao tuổi trong phạm vi của nhân viên (danh sách gợi ý trước khi gõ tìm).
   Future<List<ResidentInfo>> inScope() async {
     final rows = ((await api.get('/residents'))?['items'] as List? ?? const []).cast<Map<String, dynamic>>();

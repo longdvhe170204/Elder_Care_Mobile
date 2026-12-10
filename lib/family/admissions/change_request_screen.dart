@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/widgets/pick_time.dart';
 
 const _careLevels = {'BASIC': 'Cơ bản', 'REGULAR': 'Thường xuyên', 'SPECIAL': 'Đặc biệt'};
 const _residenceTypes = {
@@ -217,9 +218,9 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
 
   Future<void> _pickTime(int day, {required bool arrival}) async {
     final slot = _schedule[day]!;
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: arrival ? slot.arrive : slot.depart,
+    final picked = await pickTime(
+      context,
+      initial: arrival ? slot.arrive : slot.depart,
       helpText: arrival ? 'Giờ đến' : 'Giờ về',
     );
     if (picked != null) {

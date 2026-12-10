@@ -5,6 +5,7 @@ import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/format/date_time.dart';
 import '../../common/notifications/notification_api.dart';
+import '../../common/widgets/pick_time.dart';
 import 'call_reminder_api.dart';
 
 /// Mở khung ghi kết quả gọi (009 FR-030, FR-031; DESIGN.md 15.3 bottom sheet); trả `true` khi đã lưu.
@@ -54,15 +55,7 @@ class _CallResultFormState extends State<_CallResultForm> {
 
   /// Chọn giờ trong ngày; giờ sau hiện tại là cuộc gọi của hôm trước (ghi kết quả ngay sau khi gọi, có thể qua nửa đêm).
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_calledAt),
-      helpText: 'Thời điểm gọi',
-      cancelText: 'Hủy',
-      confirmText: 'Chọn',
-      builder: (context, child) =>
-          MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
-    );
+    final picked = await pickTime(context, initial: TimeOfDay.fromDateTime(_calledAt), helpText: 'Thời điểm gọi');
     if (picked == null || !mounted) return;
     final now = DateTime.now();
     final value = DateTime(now.year, now.month, now.day, picked.hour, picked.minute);

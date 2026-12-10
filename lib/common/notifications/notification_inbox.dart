@@ -289,6 +289,15 @@ class _NotificationInboxState extends State<NotificationInbox> {
 String _residentName(Map<String, dynamic> r) =>
     (r['personalInfo'] as Map<String, dynamic>?)?['fullName'] as String? ?? 'Người cao tuổi ${r['id']}';
 
+/// Dòng tóm tắt nội dung (câu đầu của phần nội dung được xem), để phân biệt các thông báo cùng tiêu đề.
+String? _summaryLine(Map<String, dynamic> n) {
+  final parts = n['content'];
+  if (parts is! List || parts.isEmpty) return null;
+  final first = parts.first;
+  final text = first is Map ? '${first['content'] ?? ''}'.trim() : '';
+  return text.isEmpty ? null : text;
+}
+
 String _sentLine(Map<String, dynamic> n) {
   final sentAt = n['sentAt'] as String?;
   final level = levelLabels[n['level']] ?? '';
@@ -361,6 +370,8 @@ class _UrgentItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(n['title'] as String, style: text.titleSmall),
+                    if (_summaryLine(n) != null)
+                      Text(_summaryLine(n)!, maxLines: 2, overflow: TextOverflow.ellipsis, style: text.bodyMedium),
                     Text(_sentLine(n), style: text.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                   ],
                 ),
@@ -402,6 +413,13 @@ class _NotificationRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(notification['title'] as String, style: theme.textTheme.titleSmall),
+                      if (_summaryLine(notification) != null)
+                        Text(
+                          _summaryLine(notification)!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium,
+                        ),
                       Text(
                         _sentLine(notification),
                         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),

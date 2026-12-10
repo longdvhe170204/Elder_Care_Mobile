@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/widgets/pick_time.dart';
 import '../alerts/emergency_assist_screen.dart' show dialPhone;
 import 'bf06_shared.dart';
 import 'incidents_screen.dart' show IncidentDetailPage;
@@ -161,7 +162,7 @@ class _RecordIncidentScreenState extends State<RecordIncidentScreen> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_at));
+    final picked = await pickTime(context, initial: TimeOfDay.fromDateTime(_at), helpText: 'Giờ xảy ra');
     if (picked == null || !mounted) return;
     final now = DateTime.now();
     setState(() => _at = DateTime(now.year, now.month, now.day, picked.hour, picked.minute));

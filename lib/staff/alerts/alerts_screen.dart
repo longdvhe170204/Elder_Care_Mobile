@@ -340,10 +340,30 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     builder: (dialog) => AlertDialog(
       title: const Text('Đang có sự cố Khẩn cấp'),
       content: Text('Người cao tuổi này đang có sự cố #$incidentId chưa đóng.'),
+      // Ba nút xếp dọc, cùng rộng, cao 48 (DESIGN.md 15.3, 2.5.5): nút chính trên cùng
+      actionsOverflowDirection: VerticalDirection.down,
       actions: [
-        FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text('Cùng vụ: gắn vào #$incidentId')),
-        OutlinedButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Vụ khác: tạo sự cố riêng')),
-        TextButton(onPressed: () => Navigator.of(dialog).pop(), child: const Text('Thôi')),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text('Cùng vụ: gắn vào #$incidentId'),
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Vụ khác: tạo sự cố riêng'),
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: TextButton(onPressed: () => Navigator.of(dialog).pop(), child: const Text('Thôi')),
+        ),
       ],
     ),
   );
@@ -352,7 +372,8 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _ResidentSearch(residents: widget.residents),
+    builder: (_) =>
+        _ResidentSearch(residents: widget.residents, suggestions: widget.residents.inAlertRoom(widget.alertId)),
   );
 
   /// Cảnh báo nút bấm chưa rõ là ai: chọn cụ ngay khi đang xử lý. Gắn rồi không đổi được nên hỏi lại một lần.
@@ -881,8 +902,11 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
 
 /// Tìm người cao tuổi khi cảnh báo chưa gắn ai (nút hỗ trợ của nhân viên).
 class _ResidentSearch extends StatefulWidget {
-  const _ResidentSearch({required this.residents});
+  const _ResidentSearch({required this.residents, this.suggestions});
   final ResidentDirectory residents;
+
+  /// Các cụ ở phòng đặt nút (nếu có): hiện sẵn để chọn một lần chạm, khỏi gõ tìm.
+  final Future<List<ResidentInfo>>? suggestions;
 
   @override
   State<_ResidentSearch> createState() => _ResidentSearchState();
@@ -890,7 +914,16 @@ class _ResidentSearch extends StatefulWidget {
 
 class _ResidentSearchState extends State<_ResidentSearch> {
   List<ResidentInfo> _found = const [];
+  List<ResidentInfo> _inRoom = const [];
   Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.suggestions?.then((list) {
+      if (mounted) setState(() => _inRoom = list);
+    });
+  }
 
   @override
   void dispose() {
@@ -915,8 +948,19 @@ class _ResidentSearchState extends State<_ResidentSearch> {
       children: [
         Text('Sự việc xảy ra với ai?', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
+        if (_inRoom.isNotEmpty) ...[
+          Text('Các cụ ở phòng đặt nút (${_inRoom.first.room ?? ''})', style: Theme.of(context).textTheme.labelLarge),
+          for (final r in _inRoom)
+            ListTile(
+              minTileHeight: 56,
+              title: Text(r.name),
+              subtitle: Text(r.place),
+              onTap: () => Navigator.of(context).pop(r),
+            ),
+          const Divider(),
+        ],
         TextField(
-          autofocus: true,
+          autofocus: _inRoom.isEmpty,
           decoration: const InputDecoration(labelText: 'Tìm tên hoặc phòng', prefixIcon: Icon(LucideIcons.search)),
           onChanged: _search,
         ),

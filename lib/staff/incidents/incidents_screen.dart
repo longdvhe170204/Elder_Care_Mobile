@@ -246,6 +246,15 @@ class _IncidentDetailPageState extends State<IncidentDetailPage> {
         final info = await _dir.lookup(residentId);
         if (mounted) setState(() => _info = info);
       }
+    } on ApiProblem catch (e) {
+      // 404: sự cố của cụ không thuộc phạm vi của người này (ví dụ chưa được phân công cho cụ trong ca)
+      if (mounted) {
+        setState(
+          () => _error = e.status == 404
+              ? 'Bạn chưa được phân công cho cụ này trong ca nên chưa xem được sự cố.'
+              : backendMessage(e),
+        );
+      }
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }

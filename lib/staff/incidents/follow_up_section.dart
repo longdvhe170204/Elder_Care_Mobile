@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/widgets/person_picker_field.dart';
+import '../../common/widgets/pick_time.dart';
 import 'bf06_shared.dart';
 
 /// Việc tiếp theo của sự cố (007 FR-045b), cùng cách làm với web: lập bằng công việc phát sinh của 005, căn cứ là sự cố.
@@ -115,12 +116,14 @@ class _FollowUpForm extends StatefulWidget {
 
 class _FollowUpFormState extends State<_FollowUpForm> {
   final _content = TextEditingController();
-  final _performer = TextEditingController();
   final _key = newIdempotencyKey();
   List<Map<String, dynamic>> _types = const [];
   int? _typeId;
   DateTime _at = DateTime.now().add(const Duration(hours: 1));
-  String _importance = 'MANDATORY';
+  // Người được phân công cho cụ trong ca chứa giờ làm; null khi chưa tải xong
+  List<PersonOption> _staff = const [];
+  Set<String>? _assigned;
+  String? _performerId;
   String? _error;
   bool _submitted = false, _busy = false;
 
@@ -128,12 +131,12 @@ class _FollowUpFormState extends State<_FollowUpForm> {
   void initState() {
     super.initState();
     _loadTypes();
+    _loadStaff();
   }
 
   @override
   void dispose() {
     _content.dispose();
-    _performer.dispose();
     super.dispose();
   }
 
@@ -146,14 +149,46 @@ class _FollowUpFormState extends State<_FollowUpForm> {
     }
   }
 
+  Future<void> _loadStaff() async {
+    try {
+      final staff = await loadStaffOptions(widget.api);
+      if (mounted) setState(() => _staff = staff);
+    } on Exception {
+      // Không tải được danh sách thì chỉ giao việc chung
+    }
+    await _loadAssigned();
+  }
+
+  /// Chỉ cho chọn người được phân công cho cụ trong ca của giờ đã chọn (giờ sang ca sau thì người của ca sau).
+  Future<void> _loadAssigned() async {
+    final at = _at;
+    try {
+      final r = await widget.api.get(
+        '/care-tasks/ad-hoc/performers?residentId=${widget.residentId}&plannedAt=${Uri.encodeQueryComponent(at.toUtc().toIso8601String())}',
+      );
+      if (!mounted || at != _at) return;
+      setState(() {
+        _assigned = {for (final id in (r?['staffIds'] as List? ?? const [])) '$id'};
+        if (!_assigned!.contains(_performerId)) _performerId = null;
+      });
+    } on Exception {
+      if (mounted) setState(() => _assigned = const {});
+    }
+  }
+
+  void _setTime(DateTime at) {
+    setState(() => _at = at);
+    _loadAssigned();
+  }
+
   Future<void> _chooseTime() async {
-    final picked = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_at));
+    final picked = await pickTime(context, initial: TimeOfDay.fromDateTime(_at), helpText: 'Giờ làm việc');
     if (picked == null || !mounted) return;
     final now = DateTime.now();
     var at = DateTime(now.year, now.month, now.day, picked.hour, picked.minute);
     // Giờ đã qua là việc cho ngày mai
     if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
-    setState(() => _at = at);
+    _setTime(at);
   }
 
   Future<void> _submit() async {
@@ -164,7 +199,7 @@ class _FollowUpFormState extends State<_FollowUpForm> {
     if (_typeId == null || _content.text.trim().isEmpty) return;
     setState(() => _busy = true);
     try {
-      final performer = int.tryParse(_performer.text.trim());
+      final performer = int.tryParse(_performerId ?? '');
       await widget.api.post(
         '/care-tasks/ad-hoc',
         {
@@ -173,7 +208,7 @@ class _FollowUpFormState extends State<_FollowUpForm> {
           'basis': {'type': 'INCIDENT_FOLLOW_UP', 'id': widget.incidentId},
           'content': _content.text.trim(),
           'plannedAt': _at.toUtc().toIso8601String(),
-          'importance': _importance,
+          'importance': 'MANDATORY',
           if (performer != null) 'performerId': performer else 'shared': true,
         },
         headers: {'Idempotency-Key': _key},
@@ -227,23 +262,38 @@ class _FollowUpFormState extends State<_FollowUpForm> {
             ),
             const SizedBox(height: 12),
             OutlinedButton(onPressed: _chooseTime, child: Text('Làm lúc ${two(_at.hour)}:${two(_at.minute)} $day')),
-            const SizedBox(height: 12),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'NORMAL', label: Text('Thường')),
-                ButtonSegment(value: 'IMPORTANT', label: Text('Quan trọng')),
-                ButtonSegment(value: 'MANDATORY', label: Text('Bắt buộc')),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final m in const [15, 30, 60, 120])
+                  ActionChip(
+                    label: Text(m < 60 ? 'Sau $m phút' : 'Sau ${m ~/ 60} giờ'),
+                    onPressed: () => _setTime(DateTime.now().add(Duration(minutes: m))),
+                  ),
               ],
-              selected: {_importance},
-              onSelectionChanged: (v) => setState(() => _importance = v.first),
             ),
             const SizedBox(height: 12),
-            PersonPickerField(
-              load: () => loadStaffOptions(widget.api),
-              controller: _performer,
-              label: 'Người làm (không bắt buộc)',
-              fallbackLabel: 'Mã nhân viên làm (không bắt buộc)',
-              helperText: 'Không chọn thì là việc chung của tầng.',
+            DropdownButtonFormField<String?>(
+              key: ValueKey('performer-${_assigned?.join(',')}'),
+              initialValue: _performerId,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'Người làm',
+                helperText: _assigned == null
+                    ? 'Đang tải người trong ca...'
+                    : _assigned!.isEmpty
+                    ? 'Ca này chưa ai được phân công cho cụ, việc sẽ là việc chung của tầng.'
+                    : 'Chỉ hiện người được phân công cho cụ trong ca của giờ đã chọn.',
+                helperMaxLines: 2,
+              ),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Việc chung của tầng')),
+                for (final s in _staff.where((s) => _assigned?.contains(s.id) ?? false))
+                  DropdownMenuItem<String?>(value: s.id, child: Text(s.label)),
+              ],
+              onChanged: (v) => setState(() => _performerId = v),
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
