@@ -419,7 +419,7 @@ class _RecordSheetState extends State<_RecordSheet> {
   bool get _isAllergy => _kind.startsWith('ALLERGY');
 
   Map<String, String> _validate() => {
-    if (_kind == 'ALLERGY_CATALOG' && _allergenId == null) 'allergen': 'Chọn dị nguyên',
+    if (_kind == 'ALLERGY_CATALOG' && _allergenId == null) 'allergen': 'Chọn chất gây dị ứng',
     if (_kind != 'ALLERGY_CATALOG' && _freeText.text.trim().isEmpty) 'freeText': 'Nhập nội dung',
     if (_isAllergy && _severityId == null) 'severity': 'Chọn mức độ',
     if (_sourceId == null) 'source': 'Chọn nguồn thông tin',
@@ -535,7 +535,7 @@ class _RecordSheetState extends State<_RecordSheet> {
               ),
               const SizedBox(height: 12),
               if (_kind == 'ALLERGY_CATALOG')
-                _dropdown('Dị nguyên', catalogs['allergens']!, _allergenId, 'allergen', (v) => _allergenId = v)
+                _dropdown('Chất gây dị ứng', catalogs['allergens']!, _allergenId, 'allergen', (v) => _allergenId = v)
               else
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -557,7 +557,7 @@ class _RecordSheetState extends State<_RecordSheet> {
                     title: 'Dị ứng nhập tay không kiểm tra tự động',
                     lines: [
                       'Xung đột với thuốc và chế độ ăn sẽ không được phát hiện tự động. '
-                          'Nên chọn từ danh mục khi dị nguyên đã có.',
+                          'Nên chọn từ danh mục khi chất gây dị ứng đã có.',
                     ],
                   ),
                 ),
