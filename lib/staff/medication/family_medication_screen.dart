@@ -204,14 +204,17 @@ class _FamilyMedicationScreenState extends State<FamilyMedicationScreen> {
                 style: theme.textTheme.bodySmall,
               ),
               Text(
-                '${_status[b['status']] ?? b['status']}${b['status'] == 'DISPOSED' && b['disposeKind'] != null ? ' ${_disposeKind[b['disposeKind']]}' : ''}',
+                '${_status[b['status']] ?? b['status']}${b['status'] == 'DISPOSED' && b['disposeKind'] != null ? ' ${_disposeKind[b['disposeKind']]}' : ''} · ${b['hasPrescription'] == true ? 'Có toa kèm theo' : 'Không toa (PRN)'}',
                 style: theme.textTheme.labelLarge,
               ),
               if (b['intakeChecks'] case final Map<String, dynamic> checks)
-                Text(
-                  'Kiểm tra tiếp nhận: ${_checks.map((c) => '${c.$2} ${checks[c.$1] == true ? 'đạt' : 'không đạt'}').join('; ')}',
-                  style: theme.textTheme.bodySmall,
-                )
+                if (_failed(b))
+                  Text(
+                    'Kiểm tra tiếp nhận: ${_checks.map((c) => '${c.$2} ${checks[c.$1] == true ? 'đạt' : 'không đạt'}').join('; ')}',
+                    style: theme.textTheme.bodySmall,
+                  )
+                else
+                  Text('✓ Đạt kiểm tra tiếp nhận', style: theme.textTheme.bodySmall)
               else
                 Text('Lô cũ chưa kiểm tra khi tiếp nhận.', style: theme.textTheme.bodySmall),
               if (b['witness'] != null) Text('Người chứng kiến: ${b['witness']}', style: theme.textTheme.bodySmall),
@@ -410,6 +413,29 @@ class _ActionSheetState extends State<_ActionSheet> {
   late final String key = widget.newKey();
 
   Map<String, dynamic> get batch => widget.batch;
+
+  String _prescriptionSummary(Map<String, dynamic> p) {
+    final type = p['prescriptionType'] == 'PERIODIC' ? 'Định kỳ' : 'Khi cần (PRN)';
+    final freq = p['frequency'] as Map<String, dynamic>?;
+    final slots = (freq?['timedSlots'] as List<dynamic>?)?.join(', ');
+    final detail = slots != null && slots.isNotEmpty
+        ? slots
+        : (p['indication'] as String?)?.trim();
+    final status = switch (p['status']) {
+      'ACTIVE' => 'Hiệu lực',
+      'PENDING_EFFECTIVE' => 'Chờ hiệu lực',
+      'SUSPENDED' => 'Tạm dừng',
+      _ => null,
+    };
+    return [
+      if (p['medicationName'] != null) '${p['medicationName']}',
+      type,
+      if (detail != null && detail.isNotEmpty) detail,
+      if (p['dosage'] != null) 'Liều ${p['dosage']}',
+      ?status,
+      'Đơn #${p['id']}',
+    ].join(' · ');
+  }
   bool get _expiredNow {
     final expiry = DateTime.tryParse(batch['expiryDate'] as String? ?? '');
     return expiry != null && expiry.isBefore(DateTime.now().subtract(const Duration(days: 1)));
@@ -510,15 +536,29 @@ class _ActionSheetState extends State<_ActionSheet> {
               if (_failed(batch)) Text('Lô có mục kiểm tra khi tiếp nhận Không đạt, không dùng được.', style: err),
               const Text('Đơn nguồn gia đình gửi cùng thuốc'),
               if (widget.prescriptions.isEmpty) const Text('Người cao tuổi chưa có đơn nguồn gia đình gửi.'),
-              for (final p in widget.prescriptions)
-                CheckboxListTile(
-                  value: selected.contains(p['id']),
-                  onChanged: busy
-                      ? null
-                      : (v) => setState(() => v == true ? selected.add(p['id'] as int) : selected.remove(p['id'])),
-                  title: Text('Đơn #${p['id']}, liều ${p['dosage']}'),
-                  contentPadding: EdgeInsets.zero,
-                ),
+              ...() {
+                final batchMedId = batch['medicationId'];
+                final matched = batchMedId != null
+                    ? widget.prescriptions.where((p) => p['medicationId'] == batchMedId).toList()
+                    : widget.prescriptions;
+                final list = matched.isNotEmpty ? matched : widget.prescriptions;
+                return [
+                  if (batchMedId != null && matched.isEmpty && widget.prescriptions.isNotEmpty)
+                    Text(
+                      'Chưa có đơn cùng thuốc với lô; đang hiện các đơn khác:',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  for (final p in list)
+                    CheckboxListTile(
+                      value: selected.contains(p['id']),
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => v == true ? selected.add(p['id'] as int) : selected.remove(p['id'])),
+                      title: Text(_prescriptionSummary(p)),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                ];
+              }(),
               SwitchListTile(
                 value: packagingRecognizable,
                 onChanged: busy ? null : (v) => setState(() => packagingRecognizable = v),

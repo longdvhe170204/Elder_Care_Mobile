@@ -87,6 +87,15 @@ class _AssignmentFormState extends State<AssignmentForm> {
       } else {
         input[key] = value;
       }
+      if (original == null && (key == 'role' || key == 'targetType' || key == 'assignmentKind')) {
+        if (input['role'] == 'NURSING_STAFF' &&
+            input['assignmentKind'] == 'PRIMARY' &&
+            input['targetType'] == 'RESIDENT') {
+          input['assignedNurse'] = true;
+        } else if (input['role'] != 'NURSING_STAFF') {
+          input['assignedNurse'] = false;
+        }
+      }
       preview = null;
       confirmed = false;
       error = null;

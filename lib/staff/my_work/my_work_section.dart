@@ -36,6 +36,8 @@ const _stepLabels = {
   'CONFIRM_STAY': 'Xác nhận lượt ở lại',
   'HANDLE_FEEDBACK': 'Xử lý phản hồi',
   'COUNT_INVENTORY': 'Kiểm kê',
+  'CONFIRM_RECONCILIATION': 'Xác nhận phiếu đối chiếu',
+  'REVISE_RECONCILIATION': 'Sửa và gửi lại phiếu',
 };
 
 typedef OpenApproval = Future<void> Function(int id, String displayCode);

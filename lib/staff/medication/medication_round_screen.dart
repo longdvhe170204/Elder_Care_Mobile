@@ -13,6 +13,7 @@ import 'dose_sheet.dart';
 import 'late_dose_dialog.dart';
 import 'medication_labels.dart';
 import 'medication_round_repository.dart';
+import 'prn_screen.dart';
 
 String medicationCommandKey() {
   final random = Random.secure();
@@ -212,6 +213,15 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
               OutlinedButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
+                    builder: (_) =>
+                        PrnScreen(gateway: widget.repository.gateway, newKey: widget.newKey, clock: widget.clock),
+                  ),
+                ),
+                child: const Text('Thuốc khi cần'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
                     builder: (_) => DoseReviewScreen(gateway: widget.repository.gateway, newKey: widget.newKey),
                   ),
                 ),
@@ -342,6 +352,7 @@ class _EmptyRound extends StatelessWidget {
           ),
           for (final reason in const [
             'Chưa tới giờ uống của liều kế tiếp.',
+            'Đơn mới xác nhận sẽ lên lịch từ ca hoặc ngày tiếp theo.',
             'Bạn không có ca lúc này.',
             'Bạn chưa được phân công người cao tuổi nào trong ca; hỏi Trưởng tầng.',
           ])

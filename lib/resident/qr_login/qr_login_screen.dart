@@ -54,34 +54,43 @@ class _QrLoginScreenState extends State<QrLoginScreen> {
     final hasPreviousScreen = ModalRoute.isFirstOf(context) == false;
     return Scaffold(
       body: PageBody(
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (hasPreviousScreen)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
-                      icon: const Icon(LucideIcons.arrowLeft),
-                      label: const Text('Quay lại đăng nhập'),
+        child: SingleChildScrollView(
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasPreviousScreen)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+                        icon: const Icon(LucideIcons.arrowLeft),
+                        label: const Text('Quay lại đăng nhập'),
+                      ),
+                    ),
+                  if (_error != null) ...[
+                    Text(_error!, style: text.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.error)),
+                    const SizedBox(height: 12),
+                  ],
+                  Text('Đặt mã QR nhân viên đưa vào trong khung.', style: text.headlineMedium),
+                  const SizedBox(height: 16),
+                  // Khung vuông thay vì lấp phần còn lại, để chữ phóng to thì cả màn cuộn được (USA-02)
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          child: widget.scannerBuilder(_scan),
+                        ),
+                      ),
                     ),
                   ),
-                if (_error != null) ...[
-                  Text(_error!, style: text.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.error)),
-                  const SizedBox(height: 12),
                 ],
-                Text('Đặt mã QR nhân viên đưa vào trong khung.', style: text.headlineMedium),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    child: widget.scannerBuilder(_scan),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
