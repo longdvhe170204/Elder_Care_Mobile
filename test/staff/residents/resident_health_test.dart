@@ -156,7 +156,7 @@ void main() {
     await pumpScreen(tester, backend);
 
     await tapButton(tester, 'Ghi nhận mục');
-    await pick(tester, 'Dị nguyên', 'Penicillin');
+    await pick(tester, 'Chất gây dị ứng', 'Penicillin');
     await pick(tester, 'Mức độ', 'Nặng');
     await pick(tester, 'Nguồn thông tin', 'Người cao tuổi nói');
     await tapButton(tester, 'Ghi nhận');
@@ -169,7 +169,7 @@ void main() {
     });
     expect(backend.calls('POST', '/residents/7/health-items').last.headers['Idempotency-Key'], isNotEmpty);
     expect(backend.calls('GET', '/residents/7/health-items'), hasLength(2));
-    expect(find.text('Dị nguyên'), findsNothing);
+    expect(find.text('Chất gây dị ứng'), findsNothing);
   });
 
   testWidgets('FR_018_record_missingFields_showsErrorsAndSendsNothing', (tester) async {
@@ -178,7 +178,7 @@ void main() {
     await tapButton(tester, 'Ghi nhận mục');
     await tapButton(tester, 'Ghi nhận');
 
-    expect(find.text('Chọn dị nguyên'), findsOneWidget);
+    expect(find.text('Chọn chất gây dị ứng'), findsOneWidget);
     expect(find.text('Chọn mức độ'), findsOneWidget);
     expect(find.text('Chọn nguồn thông tin'), findsOneWidget);
     expect(backend.calls('POST', '/residents/7/health-items'), isEmpty);
@@ -229,7 +229,7 @@ void main() {
     backend.on('POST', '/residents/7/health-items', 409, {'errorCode': 'DUPLICATE_HEALTH_ITEM', 'detail': 'Trùng'});
 
     await tapButton(tester, 'Ghi nhận mục');
-    await pick(tester, 'Dị nguyên', 'Penicillin');
+    await pick(tester, 'Chất gây dị ứng', 'Penicillin');
     await pick(tester, 'Mức độ', 'Nặng');
     await pick(tester, 'Nguồn thông tin', 'Người cao tuổi nói');
     await tapButton(tester, 'Ghi nhận');
@@ -240,7 +240,7 @@ void main() {
     await tapButton(tester, 'Vẫn ghi nhận mục này');
 
     expect(lastBody(backend, '/residents/7/health-items')['confirmDuplicate'], true);
-    expect(find.text('Dị nguyên'), findsNothing);
+    expect(find.text('Chất gây dị ứng'), findsNothing);
   });
 
   testWidgets('FR_018a_record_warnings_showAfterSaving', (tester) async {
@@ -314,13 +314,13 @@ void main() {
     await pumpScreen(tester, backend);
 
     await tapButton(tester, 'Ghi nhận mục');
-    await pick(tester, 'Dị nguyên', 'Penicillin');
+    await pick(tester, 'Chất gây dị ứng', 'Penicillin');
     await pick(tester, 'Mức độ', 'Nặng');
     await pick(tester, 'Nguồn thông tin', 'Người cao tuổi nói');
     backend.down = true;
     await tapButton(tester, 'Ghi nhận');
 
     expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
-    expect(find.text('Dị nguyên'), findsWidgets);
+    expect(find.text('Chất gây dị ứng'), findsWidgets);
   });
 }

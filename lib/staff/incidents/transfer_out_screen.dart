@@ -440,7 +440,7 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
             row('Bệnh nền', names('CHRONIC_CONDITION')),
             row('Bệnh viện mong muốn', hospitals),
             if (treatment?['askFamilyFirst'] == true)
-              row('Lưu ý', 'Hỏi gia đình trước khi chuyển (nếu không khẩn cấp)'),
+              row('Lưu ý', 'Hỏi ý kiến gia đình trước khi đưa đi bệnh viện (nếu không phải cấp cứu)'),
             row(
               'Nguyện vọng cuối đời',
               eol == null || eol['notRecorded'] == true ? 'Chưa có' : (choices[eol['choice']] ?? '${eol['choice']}'),
