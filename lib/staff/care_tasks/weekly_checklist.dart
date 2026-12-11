@@ -131,7 +131,7 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
   }
 
   /// Tải checklist của mọi ca bắt đầu trong ngày (thường một ca ngày, một ca đêm).
-  Future<void> selectDay(DateTime day) async {
+  Future<void> selectDay(DateTime day, {bool jump = true}) async {
     final token = ++generation;
     setState(() {
       selectedDay = day;
@@ -152,18 +152,29 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
           if (mounted && token == generation) setState(() => checklists[id] = result);
         }(),
     ]);
-    if (widget.openFirstOverdue && !_jumped && mounted && token == generation) {
-      for (final shift in shiftsOn(day)) {
-        final loaded = checklists[shift['id']];
-        if (loaded is! CareChecklistLoad) continue;
-        final tasks = (loaded.snapshot.content['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
-        final first = tasks.where((t) => t['status'] == 'OVERDUE').firstOrNull;
-        if (first == null) continue;
-        _jumped = true;
-        await widget.openTask(shift, first);
-        break;
-      }
+    if (jump && widget.openFirstOverdue && !_jumped && mounted && token == generation) {
+      if (await _jumpFirstOverdue(day) || day != today) return;
+      // Sau nửa đêm, ca đêm còn chạy bắt đầu từ hôm qua: tìm việc quá hạn ở ngày trước, không có thì về lại hôm nay
+      final prev = day.subtract(const Duration(days: 1));
+      if (prev.isBefore(weekStart)) return;
+      await selectDay(prev, jump: false);
+      if (!await _jumpFirstOverdue(prev) && mounted) await selectDay(day, jump: false);
     }
+  }
+
+  /// Mở việc quá hạn đầu tiên trong các ca của ngày [day] đã tải; true khi đã mở.
+  Future<bool> _jumpFirstOverdue(DateTime day) async {
+    for (final shift in shiftsOn(day)) {
+      final loaded = checklists[shift['id']];
+      if (loaded is! CareChecklistLoad) continue;
+      final tasks = (loaded.snapshot.content['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+      final first = tasks.where((t) => t['status'] == 'OVERDUE').firstOrNull;
+      if (first == null) continue;
+      _jumped = true;
+      await widget.openTask(shift, first);
+      return true;
+    }
+    return false;
   }
 
   Future<void> open(Map<String, dynamic> shift, Map<String, dynamic> task) async {
