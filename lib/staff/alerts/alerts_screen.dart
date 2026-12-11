@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/maps/place_map_screen.dart';
+import '../care_tasks/care_result_form.dart';
 import '../incidents/bf06_shared.dart';
 import '../incidents/incidents_screen.dart' show IncidentDetailPage;
 import 'alert_labels.dart';
@@ -140,7 +141,12 @@ class _AlertsScreenState extends State<AlertsScreen> {
                   title: Text(_title(a, _info[a['residentId']]), style: text.titleMedium),
                   subtitle: Text(
                     [
-                      _fixedButton(a) ? 'Nút bấm tại chỗ' : alertTypeName(a['type'] as String?),
+                      _fixedButton(a)
+                          ? 'Nút bấm tại chỗ'
+                          // Việc quá hạn: ghi luôn tên việc (mô tả có sẵn), để phân biệt các dòng cùng cụ
+                          : a['type'] == 'OVERDUE_CARE_TASK' && ('${a['description'] ?? ''}').isNotEmpty
+                          ? '${a['description']}'
+                          : alertTypeName(a['type'] as String?),
                       // Nút tại chỗ đã gắn cụ: nơi cần đến là chỗ đặt nút, không phải phòng của cụ
                       if (_fixedButton(a) && _info[a['residentId']] != null)
                         '${a['description']}'.replaceFirst('Nút khẩn cấp: ', '')
@@ -203,6 +209,8 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
   final _keys = <String, String>{};
   Map<String, dynamic>? _call;
   String? _callResult, _error, _done;
+  // Việc quá hạn của cảnh báo "Công việc Bắt buộc quá hạn": hiện rõ việc gì, trễ bao lâu và ghi kết quả ngay tại đây
+  Map<String, dynamic>? _task;
   bool _busy = false;
   Timer? _timer;
 
@@ -231,6 +239,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
       final a = await widget.api.get('/alerts/${widget.alertId}');
       if (!mounted || a == null) return;
       setState(() => _a = a);
+      await _loadTask(a);
       if (_info == null && a['residentId'] != null) {
         final info = await widget.residents.ofAlert(widget.alertId, a['residentId'] as int);
         if (mounted) setState(() => _info = info);
@@ -238,6 +247,99 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     } on Exception catch (e) {
       if (mounted && _a == null) setState(() => _error = backendMessage(e));
     }
+  }
+
+  Future<void> _loadTask(Map<String, dynamic> a) async {
+    if (a['type'] != 'OVERDUE_CARE_TASK') return;
+    final sources = ((a['sources'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final source = sources.where((s) => s['sourceType'] == 'M04.TASK').lastOrNull;
+    if (source == null) return;
+    try {
+      final task = await widget.api.get('/care-tasks/${source['sourceId']}');
+      if (mounted) setState(() => _task = task);
+    } on Exception {
+      // Không đọc được việc thì giữ cách đóng cảnh báo thường
+    }
+  }
+
+  /// Việc còn ghi được kết quả ngay (chưa có kết quả, máy chủ cho lệnh ghi).
+  bool get _canRecordTask {
+    final task = _task;
+    if (task == null || _a?['status'] == 'CLOSED') return false;
+    return ((task['allowedCommands'] as List?) ?? const []).contains('record');
+  }
+
+  /// Mở form ghi kết quả của việc (cùng form với Checklist ca, có ô lý do hoàn thành trễ). Ghi xong, máy chủ tự đóng cảnh báo.
+  Future<void> _recordTask() async {
+    final task = _task;
+    if (task == null) return;
+    var values = <Map<String, dynamic>>[];
+    try {
+      values = (await widget.api.getList('/result-values')).cast<Map<String, dynamic>>();
+    } on Exception {
+      // Việc cần mã kết quả mà không tải được thì form tự báo thiếu
+    }
+    if (!mounted) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: CareResultForm(
+          task: task,
+          newKey: newIdempotencyKey,
+          resultValues: values,
+          dialog: true,
+          onRecord: (body, key) async {
+            await widget.api.post('/care-tasks/${task['id']}/record', body, headers: {'Idempotency-Key': key});
+            if (dialog.mounted) Navigator.of(dialog).pop(true);
+          },
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    await _load();
+    if (!mounted) return;
+    if (_a?['status'] == 'CLOSED') {
+      Navigator.of(context).pop('Đã ghi kết quả, cảnh báo đã tự đóng.');
+    } else {
+      setState(() => _done = 'Đã ghi kết quả việc.');
+    }
+  }
+
+  /// Thẻ việc quá hạn: việc gì, của cụ nào, hẹn lúc mấy giờ, trễ bao lâu.
+  Widget _overdueTaskCard(TextTheme text) {
+    final task = _task!;
+    final name = [
+      if ((task['taskType'] as String?)?.isNotEmpty ?? false) task['taskType'] as String,
+      if ((task['content'] as String?)?.trim().isNotEmpty ?? false) (task['content'] as String).trim(),
+    ].join(' · ');
+    final planned = DateTime.tryParse('${task['plannedAt']}')?.toLocal();
+    var late = '';
+    if (planned != null) {
+      String two(int n) => n.toString().padLeft(2, '0');
+      final minutes = DateTime.now().difference(planned).inMinutes;
+      final span = minutes >= 120 ? '${minutes ~/ 60} giờ' : '$minutes phút';
+      late = 'Hẹn lúc ${two(planned.hour)}:${two(planned.minute)}${minutes > 0 ? ', trễ $span' : ''}';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Việc quá hạn', style: text.labelLarge),
+              const SizedBox(height: 4),
+              Text(name.isEmpty ? 'Công việc' : name, style: text.titleMedium),
+              if (late.isNotEmpty) Text(late, style: text.bodyLarge),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   List<String> get _commands => ((_a?['allowedCommands'] as List?) ?? const []).cast<String>();
@@ -429,7 +531,13 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => OverdueTaskCloseSheet(options: options),
+      builder: (sheet) => OverdueTaskCloseSheet(
+        options: options,
+        onOpenTask: () {
+          Navigator.of(sheet).pop();
+          unawaited(_recordTask());
+        },
+      ),
     );
     if (result == null || !mounted) return true;
     if (result.choice != TaskChoice.keep) {
@@ -749,6 +857,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
           style: text.bodyLarge,
         ),
         const SizedBox(height: 16),
+        if (_task != null) _overdueTaskCard(text),
         if (_done != null)
           Semantics(
             liveRegion: true,
@@ -758,8 +867,12 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
             ),
           ),
         // Chưa nhận: một nút Tiếp nhận. Đã nhận: hỏi thẳng tình trạng của cụ, hai nút, không có nút trung gian.
+        // Cảnh báo việc quá hạn: nút chính ghi kết quả việc ngay tại đây, xong cảnh báo tự đóng (khỏi sang Checklist ca)
+        if (_canRecordTask) _primary('Ghi kết quả việc này', _recordTask),
         if (_careReminderOnly)
-          _primary('Đã làm xong', _careFinished)
+          (_canRecordTask
+              ? _secondary('Không làm được, đóng cảnh báo', _careFinished)
+              : _primary('Đã làm xong', _careFinished))
         else if (c.contains('receive'))
           _primary('Tiếp nhận', () => _command('receive', 'Đã tiếp nhận.'))
         else if (_received(a) && _canAssess) ...[

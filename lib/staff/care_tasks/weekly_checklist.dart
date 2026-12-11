@@ -49,6 +49,7 @@ class WeeklyChecklist extends StatefulWidget {
     required this.openTask,
     this.openDose,
     this.clock = DateTime.now,
+    this.openFirstOverdue = false,
   });
 
   /// Ca đã công bố bắt đầu trong khoảng ngày Việt Nam `[from, to)`.
@@ -58,6 +59,9 @@ class WeeklyChecklist extends StatefulWidget {
   final Future<void> Function(Map<String, dynamic> shift, Map<String, dynamic> task) openTask;
   final Future<bool> Function(String doseKey)? openDose;
   final DateTime Function() clock;
+
+  /// Mở từ trang chủ khi có việc quá hạn: vào thẳng việc quá hạn đầu tiên của ca hôm nay (chỉ một lần).
+  final bool openFirstOverdue;
 
   @override
   State<WeeklyChecklist> createState() => _WeeklyChecklistState();
@@ -74,6 +78,7 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
   final Map<int, Object> checklists = {};
   int generation = 0;
   bool openingDose = false;
+  bool _jumped = false;
 
   @override
   void initState() {
@@ -147,6 +152,18 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
           if (mounted && token == generation) setState(() => checklists[id] = result);
         }(),
     ]);
+    if (widget.openFirstOverdue && !_jumped && mounted && token == generation) {
+      for (final shift in shiftsOn(day)) {
+        final loaded = checklists[shift['id']];
+        if (loaded is! CareChecklistLoad) continue;
+        final tasks = (loaded.snapshot.content['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+        final first = tasks.where((t) => t['status'] == 'OVERDUE').firstOrNull;
+        if (first == null) continue;
+        _jumped = true;
+        await widget.openTask(shift, first);
+        break;
+      }
+    }
   }
 
   Future<void> open(Map<String, dynamic> shift, Map<String, dynamic> task) async {

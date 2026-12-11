@@ -470,6 +470,36 @@ void main() {
         ..on('POST', '/alerts/5/close', 200);
     }
 
+    testWidgets('ghiKetQuaNgayTrongCanhBao_hienViecVaCanhBaoTuDong', (tester) async {
+      stubTask(['record', 'notPerform']);
+      backend.on('GET', '/result-values', 200, []);
+      var recorded = false;
+      backend.onRequest('POST', '/care-tasks/7/record', (_) {
+        recorded = true;
+        return null;
+      });
+      backend.onRequest(
+        'GET',
+        '/alerts/5',
+        (_) => recorded ? {...overdue([]), 'status': 'CLOSED'} : overdue(['close', 'follow-up']),
+      );
+      await pumpScreen(tester, backend);
+      await openDetail(tester);
+
+      // Thấy ngay việc gì quá hạn và nút ghi kết quả, khỏi sang Checklist ca
+      expect(find.text('Việc quá hạn'), findsOneWidget);
+      expect(find.text('Tập vận động nhẹ'), findsOneWidget);
+      await tester.tap(find.text('Ghi kết quả việc này'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lưu kết quả'));
+      await tester.pumpAndSettle();
+
+      expect(backend.calls('POST', '/care-tasks/7/record'), hasLength(1));
+      // Cảnh báo tự đóng theo việc, không gọi lệnh đóng
+      expect(backend.calls('POST', '/alerts/5/close'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('hoanThanhMuon_ghiViecTruoc_canhBaoDaTuDongThiKhongDongLai', (tester) async {
       stubTask(['record', 'notPerform']);
       // Sau khi ghi việc, máy chủ tự đóng cảnh báo
@@ -486,7 +516,7 @@ void main() {
       await pumpScreen(tester, backend);
       await openDetail(tester);
 
-      await tester.tap(find.text('Đã làm xong'));
+      await tester.tap(find.text('Không làm được, đóng cảnh báo'));
       await tester.pumpAndSettle();
       expect(find.text('Việc đã làm xong: ghi hoàn thành muộn'), findsOneWidget);
       await tester.tap(find.text('Việc đã làm xong: ghi hoàn thành muộn'));
@@ -508,7 +538,7 @@ void main() {
       await pumpScreen(tester, backend);
       await openDetail(tester);
 
-      await tester.tap(find.text('Đã làm xong'));
+      await tester.tap(find.text('Không làm được, đóng cảnh báo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Việc không làm được: ghi không thực hiện'));
       await tester.pump();
@@ -535,7 +565,7 @@ void main() {
       await pumpScreen(tester, backend);
       await openDetail(tester);
 
-      await tester.tap(find.text('Đã làm xong'));
+      await tester.tap(find.text('Không làm được, đóng cảnh báo'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Sẽ làm sau');
       await tester.pump();

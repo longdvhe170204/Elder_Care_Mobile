@@ -27,6 +27,7 @@ class CareTasksHomeScreen extends StatefulWidget {
     this.cache,
     this.medication,
     this.clock = DateTime.now,
+    this.openFirstOverdue = false,
   });
   final ApiClient api;
   final int accountId;
@@ -36,6 +37,9 @@ class CareTasksHomeScreen extends StatefulWidget {
   /// Kho vòng phát thuốc khi có quyền phát thuốc; dòng liều trong Checklist ca bấm được (spec 2026-11-20 mục 5.2).
   final MedicationRoundRepository? medication;
   final DateTime Function() clock;
+
+  /// Từ trang chủ: có việc quá hạn thì mở thẳng việc quá hạn đầu tiên.
+  final bool openFirstOverdue;
   @override
   State<CareTasksHomeScreen> createState() => _CareTasksHomeScreenState();
 }
@@ -157,6 +161,7 @@ class _CareTasksHomeScreenState extends State<CareTasksHomeScreen> {
             : (doseKey) =>
                   openChecklistDose(context, medication: medication, accountId: widget.accountId, doseKey: doseKey),
         clock: widget.clock,
+        openFirstOverdue: widget.openFirstOverdue,
       );
     }
     return PageBody(

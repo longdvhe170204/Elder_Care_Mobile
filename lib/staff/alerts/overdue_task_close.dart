@@ -126,8 +126,9 @@ class _OverdueTaskCloseSheetState extends State<OverdueTaskCloseSheet> {
           if (options.needsRecordElsewhere)
             Row(
               children: [
-                const Expanded(child: Text('Việc này cần nhập kết quả riêng, mở ở Checklist ca.')),
-                if (widget.onOpenTask != null) TextButton(onPressed: widget.onOpenTask, child: const Text('Mở việc')),
+                const Expanded(child: Text('Việc này cần nhập kết quả riêng (ví dụ lượng nước).')),
+                if (widget.onOpenTask != null)
+                  TextButton(onPressed: widget.onOpenTask, child: const Text('Ghi kết quả')),
               ],
             ),
           if (_choice == TaskChoice.skip)

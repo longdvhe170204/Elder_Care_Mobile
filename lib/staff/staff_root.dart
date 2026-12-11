@@ -312,7 +312,8 @@ class _StaffRootState extends State<StaffRoot> {
   bool get _canRunMedicationRound =>
       _grants.contains('MEDICATION_ADMINISTRATION:VIEW') || _grants.contains('MEDICATION_ADMINISTRATION:PROFESSIONAL');
 
-  Widget _careTasks() => CareTasksHomeScreen(
+  Widget _careTasks({bool openFirstOverdue = false}) => CareTasksHomeScreen(
+    openFirstOverdue: openFirstOverdue,
     api: _session.api,
     accountId: _accountId,
     queue: widget.queue,
@@ -469,7 +470,7 @@ class _StaffRootState extends State<StaffRoot> {
             'Checklist ca',
             icon('checklist'),
             StaffShortcutTone.blue,
-            _careTasks,
+            () => _careTasks(openFirstOverdue: true),
             pageTitle: primary == StaffPrimary.floorToday ? 'Tầng hôm nay' : null,
             summary: StaffShortcutSummary.overdueTasks,
           ),
