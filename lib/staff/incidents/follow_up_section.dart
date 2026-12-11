@@ -7,7 +7,8 @@ import '../../common/widgets/pick_time.dart';
 import 'bf06_shared.dart';
 
 /// Việc tiếp theo của sự cố (007 FR-045b), cùng cách làm với web: lập bằng công việc phát sinh của 005, căn cứ là sự cố.
-/// Chỉ hiện nút cho người có quyền lập việc (`TASK_CHECKLIST:CREATE`) khi sự cố còn mở.
+/// Chỉ hiện nút cho người có quyền lập việc (`TASK_CHECKLIST:CREATE`), hoặc Bác sĩ (AC-03) có quyền xử lý sự cố
+/// (`INCIDENT_EMERGENCY:UPDATE`, Q-463 sửa 2026-12-10), khi sự cố còn mở.
 class FollowUpSection extends StatefulWidget {
   const FollowUpSection({
     super.key,
@@ -44,7 +45,11 @@ class _FollowUpSectionState extends State<FollowUpSection> {
     // Không tải được thì ẩn phần này, không chặn việc xử lý sự cố
     try {
       final grants = (await widget.api.getList('/me/permissions')).whereType<Map<String, dynamic>>();
-      final canAdd = grants.any((g) => g['function'] == 'TASK_CHECKLIST' && g['operation'] == 'CREATE');
+      var canAdd = grants.any((g) => g['function'] == 'TASK_CHECKLIST' && g['operation'] == 'CREATE');
+      if (!canAdd && grants.any((g) => g['function'] == 'INCIDENT_EMERGENCY' && g['operation'] == 'UPDATE')) {
+        final me = await widget.api.get('/me');
+        canAdd = ((me?['roles'] as List?) ?? const []).contains('AC-03');
+      }
       if (mounted) setState(() => _canAdd = canAdd);
       final tasks = await widget.api.getList('/incidents/${widget.incidentId}/follow-up-tasks');
       if (mounted) setState(() => _tasks = tasks.whereType<Map<String, dynamic>>().toList());
