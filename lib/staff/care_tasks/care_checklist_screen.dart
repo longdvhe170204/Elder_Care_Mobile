@@ -227,7 +227,10 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
         quickCompletion: quickCompletion,
         reRecord: reRecord,
       );
-      if (saved == true && mounted) await load();
+      if (saved == true && mounted) {
+        await load();
+        await remeasureIfAwaiting(task['id'] as int);
+      }
       return saved == true;
     } finally {
       recording = false;
@@ -280,6 +283,17 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
       onNotPerform: canWrite && commands.contains('notPerform') && !pending ? () => notPerform(task) : null,
       onReport: widget.links != null && task['residentId'] != null ? () => report(task['residentId'] as int) : null,
     );
+  }
+
+  /// Vừa ghi giá trị nguy hiểm thì mở luôn form đo lại (BR-M06-04); đóng form thì việc vẫn "Chờ đo lại".
+  Future<void> remeasureIfAwaiting(int taskId) async {
+    final api = widget.alertsApi;
+    if (api == null || !mounted || loaded?.offline != false) return;
+    final task = (loaded?.snapshot.content['tasks'] as List? ?? [])
+        .map((t) => Map<String, dynamic>.from(t as Map))
+        .where((t) => t['id'] == taskId && t['awaitingRemeasurementConfirmation'] == true && t['residentId'] != null)
+        .firstOrNull;
+    if (task != null) await remeasure(api, task);
   }
 
   /// Đo lại công việc đo đang chờ xác nhận (005 FR-034, BR-M06-04).
