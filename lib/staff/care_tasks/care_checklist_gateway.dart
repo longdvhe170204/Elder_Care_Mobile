@@ -19,6 +19,12 @@ class ApiCareChecklistGateway implements CareChecklistGateway {
     final data = await api.get('/checklist?shiftId=$shiftId');
     if (data == null) throw const FormatException('Checklist thiếu dữ liệu.');
     data['resultValues'] = await api.getList('/result-values');
+    // Danh mục chỉ số cho công việc đo nhiều thành phần; vai trò không được xem chỉ số thì bỏ qua
+    try {
+      data['vitalSigns'] = await api.getList('/vital-sign-catalog');
+    } on ApiProblem {
+      data['vitalSigns'] = const [];
+    }
     return data;
   }
 

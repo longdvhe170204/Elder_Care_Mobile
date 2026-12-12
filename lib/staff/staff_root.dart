@@ -503,7 +503,7 @@ class _StaffRootState extends State<StaffRoot> {
           'Tra cứu',
           icon('people'),
           StaffShortcutTone.sky,
-          () => ResidentLookupScreen(api: api),
+          () => ResidentLookupScreen(api: api, queue: widget.queue, accountId: _accountId),
           subtitle: 'Người cao tuổi',
           pageTitle: primary == StaffPrimary.residents ? 'Người cao tuổi' : null,
         ),
