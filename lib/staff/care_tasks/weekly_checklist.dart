@@ -607,6 +607,9 @@ class _TaskRow extends StatelessWidget {
       onTap: onTap,
       tags: [
         _Tag(label: label, fill: fill, ink: ink),
+        // Công việc đo chờ xác nhận (BR-M06-04): phải nhìn thấy ngay ở danh sách
+        if (task['awaitingRemeasurementConfirmation'] == true)
+          const StatusPill(label: 'Chờ đo lại', tone: StatusTone.attention),
         if (pending) _Tag(label: 'Chưa đồng bộ', fill: scheme.surfaceContainerHighest, ink: scheme.onSurfaceVariant),
       ],
     );

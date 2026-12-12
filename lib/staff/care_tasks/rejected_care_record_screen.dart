@@ -125,6 +125,8 @@ class _RejectedCareRecordScreenState extends State<RejectedCareRecordScreen> {
     final text = Theme.of(context).textTheme;
     final values = [
       if (recording['numericValue'] != null) 'Giá trị: ${recording['numericValue']}',
+      if (recording['jsonValue'] case final Map<dynamic, dynamic> parts when parts.values.every((v) => v is num))
+        'Giá trị: ${parts.values.join('/')}',
       if (recording['codeValue'] != null) 'Kết quả: ${recording['codeValue']}',
       if (recording['note'] != null) 'Ghi chú: ${recording['note']}',
     ];

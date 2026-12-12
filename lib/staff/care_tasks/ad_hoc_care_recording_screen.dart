@@ -30,6 +30,7 @@ class AdHocCareRecordingScreen extends StatefulWidget {
 class _AdHocCareRecordingScreenState extends State<AdHocCareRecordingScreen> {
   late final recorder = CareOfflineRecording(widget.api, widget.queue, widget.accountId);
   List<Map<String, dynamic>>? residents, types, values;
+  List<Map<String, dynamic>> vitalSigns = const [];
   int? resident, type;
   bool reviewed = false;
   String? error, message;
@@ -38,6 +39,12 @@ class _AdHocCareRecordingScreenState extends State<AdHocCareRecordingScreen> {
       final people = await widget.api.get('/residents');
       final catalog = await widget.api.getList('/task-types');
       final results = await widget.api.getList('/result-values');
+      var indicators = const <dynamic>[];
+      try {
+        indicators = await widget.api.getList('/vital-sign-catalog');
+      } on ApiProblem {
+        // Không được xem chỉ số: form đo giữ một giá trị, backend kiểm lại
+      }
       if (mounted) {
         setState(() {
           residents = (people?['items'] as List<dynamic>? ?? [])
@@ -48,6 +55,7 @@ class _AdHocCareRecordingScreenState extends State<AdHocCareRecordingScreen> {
               .where((r) => r['status'] == 'ACTIVE')
               .toList();
           values = results.map((r) => Map<String, dynamic>.from(r as Map)).toList();
+          vitalSigns = indicators.map((r) => Map<String, dynamic>.from(r as Map)).toList();
           error = null;
           if (residents!.any((r) => r['id'] == widget.initialResidentId)) resident ??= widget.initialResidentId;
           if (types!.any((t) => t['id'] == widget.initialTaskTypeId)) type ??= widget.initialTaskTypeId;
@@ -123,10 +131,11 @@ class _AdHocCareRecordingScreenState extends State<AdHocCareRecordingScreen> {
               if (resident != null && selected != null)
                 CareResultForm(
                   key: ValueKey('$resident:$type'),
-                  task: {'resultType': selected['resultType']},
+                  task: {'resultType': selected['resultType'], 'vitalSignType': selected['vitalSignType']},
                   newKey: careCommandKey,
                   commandContext: reviewed.toString(),
                   resultValues: values ?? [],
+                  vitalSigns: vitalSigns,
                   onRecord: (body, key) async {
                     final queued = await recorder.recordAdHoc({
                       'residentId': resident,
