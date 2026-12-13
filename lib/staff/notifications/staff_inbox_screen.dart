@@ -8,6 +8,7 @@ import '../../common/notifications/push_coordinator.dart';
 import '../../common/theme/app_theme.dart';
 import '../alerts/alerts_screen.dart' show AlertDetailPage;
 import '../incidents/bf06_shared.dart' show ResidentDirectory;
+import '../incidents/incidents_screen.dart' show IncidentDetailPage;
 import 'call_reminder_api.dart';
 import 'call_reminder_screen.dart';
 
@@ -66,6 +67,17 @@ class _StaffInboxScreenState extends State<StaffInboxScreen> {
         onPressed: () => openAlert(context, widget.api, alertId),
         icon: const Icon(LucideIcons.siren),
         label: const Text('Mở cảnh báo'),
+      );
+    }
+    final incidentId = source?['type'] == 'M05.INCIDENT' ? int.tryParse(source?['id'] as String? ?? '') : null;
+    if (incidentId != null) {
+      return FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => IncidentDetailPage(api: widget.api, incidentId: incidentId)),
+        ),
+        icon: const Icon(LucideIcons.siren),
+        label: const Text('Mở sự cố'),
       );
     }
     final id = source?['type'] == 'M13.CALL_REMINDER' ? int.tryParse(source?['id'] as String? ?? '') : null;

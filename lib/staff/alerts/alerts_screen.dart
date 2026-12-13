@@ -6,10 +6,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/maps/place_map_screen.dart';
+import '../care_tasks/care_result_form.dart';
 import '../incidents/bf06_shared.dart';
 import '../incidents/incidents_screen.dart' show IncidentDetailPage;
 import 'alert_labels.dart';
 import 'emergency_assist_screen.dart' show EmergencyAssistScreen, dialPhone;
+import 'overdue_task_close.dart';
 
 /// Cảnh báo trên app nhân viên (007 T031; US3; FR-027, FR-029, FR-033, FR-036; BR-M05-30, 31). Danh sách tự làm mới, mỗi
 /// dòng có tên người cao tuổi; chi tiết mở trang riêng (nút Quay lại về danh sách). Cảnh báo từ nút SOS, nút hỗ trợ có
@@ -71,7 +73,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
       for (final a in rows) {
         final id = a['residentId'] as int?;
         if (id != null && !_info.containsKey(id)) {
-          final info = await _residents.lookup(id);
+          final info = await _residents.ofAlert(a['id'] as int, id);
           if (info != null && mounted) setState(() => _info[id] = info);
         }
       }
@@ -139,8 +141,16 @@ class _AlertsScreenState extends State<AlertsScreen> {
                   title: Text(_title(a, _info[a['residentId']]), style: text.titleMedium),
                   subtitle: Text(
                     [
-                      alertTypeName(a['type'] as String?),
-                      if (_info[a['residentId']]?.place.isNotEmpty ?? false)
+                      _fixedButton(a)
+                          ? 'Nút bấm tại chỗ'
+                          // Việc quá hạn: ghi luôn tên việc (mô tả có sẵn), để phân biệt các dòng cùng cụ
+                          : a['type'] == 'OVERDUE_CARE_TASK' && ('${a['description'] ?? ''}').isNotEmpty
+                          ? '${a['description']}'
+                          : alertTypeName(a['type'] as String?),
+                      // Nút tại chỗ đã gắn cụ: nơi cần đến là chỗ đặt nút, không phải phòng của cụ
+                      if (_fixedButton(a) && _info[a['residentId']] != null)
+                        '${a['description']}'.replaceFirst('Nút khẩn cấp: ', '')
+                      else if (_info[a['residentId']]?.place.isNotEmpty ?? false)
                         _info[a['residentId']]!.place
                       else if (a['floorName'] != null)
                         '${a['floorName']}',
@@ -157,8 +167,12 @@ class _AlertsScreenState extends State<AlertsScreen> {
   }
 }
 
+/// Nút bấm cố định tại chỗ dùng loại hỗ trợ khẩn cấp, phân biệt bằng khóa `FIXED_BUTTON:<nút>`; mô tả ghi sẵn vị trí.
+bool _fixedButton(Map<String, dynamic> a) => (a['typeKey'] as String? ?? '').startsWith('FIXED_BUTTON:');
+
 String _title(Map<String, dynamic> a, ResidentInfo? info) {
   if (info != null) return info.name;
+  if (_fixedButton(a)) return '${a['description']}';
   if (a['origin'] == 'ASSIST_BUTTON') return 'Nhân viên cần hỗ trợ';
   return alertTypeName(a['type'] as String?);
 }
@@ -195,6 +209,8 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
   final _keys = <String, String>{};
   Map<String, dynamic>? _call;
   String? _callResult, _error, _done;
+  // Việc quá hạn của cảnh báo "Công việc Bắt buộc quá hạn": hiện rõ việc gì, trễ bao lâu và ghi kết quả ngay tại đây
+  Map<String, dynamic>? _task;
   bool _busy = false;
   Timer? _timer;
 
@@ -223,13 +239,107 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
       final a = await widget.api.get('/alerts/${widget.alertId}');
       if (!mounted || a == null) return;
       setState(() => _a = a);
+      await _loadTask(a);
       if (_info == null && a['residentId'] != null) {
-        final info = await widget.residents.lookup(a['residentId'] as int);
+        final info = await widget.residents.ofAlert(widget.alertId, a['residentId'] as int);
         if (mounted) setState(() => _info = info);
       }
     } on Exception catch (e) {
       if (mounted && _a == null) setState(() => _error = backendMessage(e));
     }
+  }
+
+  Future<void> _loadTask(Map<String, dynamic> a) async {
+    if (a['type'] != 'OVERDUE_CARE_TASK') return;
+    final sources = ((a['sources'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final source = sources.where((s) => s['sourceType'] == 'M04.TASK').lastOrNull;
+    if (source == null) return;
+    try {
+      final task = await widget.api.get('/care-tasks/${source['sourceId']}');
+      if (mounted) setState(() => _task = task);
+    } on Exception {
+      // Không đọc được việc thì giữ cách đóng cảnh báo thường
+    }
+  }
+
+  /// Việc còn ghi được kết quả ngay (chưa có kết quả, máy chủ cho lệnh ghi).
+  bool get _canRecordTask {
+    final task = _task;
+    if (task == null || _a?['status'] == 'CLOSED') return false;
+    return ((task['allowedCommands'] as List?) ?? const []).contains('record');
+  }
+
+  /// Mở form ghi kết quả của việc (cùng form với Checklist ca, có ô lý do hoàn thành trễ). Ghi xong, máy chủ tự đóng cảnh báo.
+  Future<void> _recordTask() async {
+    final task = _task;
+    if (task == null) return;
+    var values = <Map<String, dynamic>>[];
+    try {
+      values = (await widget.api.getList('/result-values')).cast<Map<String, dynamic>>();
+    } on Exception {
+      // Việc cần mã kết quả mà không tải được thì form tự báo thiếu
+    }
+    if (!mounted) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: CareResultForm(
+          task: task,
+          newKey: newIdempotencyKey,
+          resultValues: values,
+          dialog: true,
+          onRecord: (body, key) async {
+            await widget.api.post('/care-tasks/${task['id']}/record', body, headers: {'Idempotency-Key': key});
+            if (dialog.mounted) Navigator.of(dialog).pop(true);
+          },
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    await _load();
+    if (!mounted) return;
+    if (_a?['status'] == 'CLOSED') {
+      Navigator.of(context).pop('Đã ghi kết quả, cảnh báo đã tự đóng.');
+    } else {
+      setState(() => _done = 'Đã ghi kết quả việc.');
+    }
+  }
+
+  /// Thẻ việc quá hạn: việc gì, của cụ nào, hẹn lúc mấy giờ, trễ bao lâu.
+  Widget _overdueTaskCard(TextTheme text) {
+    final task = _task!;
+    final name = [
+      if ((task['taskType'] as String?)?.isNotEmpty ?? false) task['taskType'] as String,
+      if ((task['content'] as String?)?.trim().isNotEmpty ?? false) (task['content'] as String).trim(),
+    ].join(' · ');
+    final planned = DateTime.tryParse('${task['plannedAt']}')?.toLocal();
+    var late = '';
+    if (planned != null) {
+      String two(int n) => n.toString().padLeft(2, '0');
+      final minutes = DateTime.now().difference(planned).inMinutes;
+      final span = minutes >= 120 ? '${minutes ~/ 60} giờ' : '$minutes phút';
+      late = 'Hẹn lúc ${two(planned.hour)}:${two(planned.minute)}${minutes > 0 ? ', trễ $span' : ''}';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Việc quá hạn', style: text.labelLarge),
+              const SizedBox(height: 4),
+              Text(name.isEmpty ? 'Công việc' : name, style: text.titleMedium),
+              if (late.isNotEmpty) Text(late, style: text.bodyLarge),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   List<String> get _commands => ((_a?['allowedCommands'] as List?) ?? const []).cast<String>();
@@ -275,15 +385,30 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
       _busy = true;
       _error = null;
     });
+    Future<Map<String, dynamic>?> send(Map<String, dynamic> content) => widget.api.post(
+      '/alerts/${widget.alertId}/$command',
+      content,
+      headers: {'Idempotency-Key': _keys.putIfAbsent(command, newIdempotencyKey)},
+    );
+    int? linkedTo;
     try {
-      final result = await widget.api.post(
-        '/alerts/${widget.alertId}/$command',
-        body,
-        headers: {'Idempotency-Key': _keys.putIfAbsent(command, newIdempotencyKey)},
-      );
+      Map<String, dynamic>? result;
+      try {
+        result = await send(body);
+      } on ApiProblem catch (e) {
+        final open = (e.properties['incidentId'] as num?)?.toInt();
+        if (e.errorCode != 'OPEN_EMERGENCY_INCIDENT_EXISTS' || open == null || !mounted) rethrow;
+        // FR-041: đang có sự cố Khẩn cấp mở thì người chuyển chọn cùng vụ hay vụ khác, không tự gộp
+        final same = await _askSameCase(open);
+        if (same == null) return;
+        // Thân lệnh khác lần trước nên là lệnh mới, khóa mới
+        _keys.remove(command);
+        if (same) linkedTo = open;
+        result = await send(same ? {'existingIncidentId': open} : {...body, 'createDespiteOpen': true});
+      }
       _keys.remove(command);
       final incident = (result?['incident'] as Map<String, dynamic>?) ?? result;
-      final incidentId = (incident?['id'] as num?)?.toInt();
+      final incidentId = linkedTo ?? (incident?['id'] as num?)?.toInt();
       if (!mounted) return;
       if (incidentId == null) {
         Navigator.of(context).pop('Đã chuyển thành sự cố ${typeShortName(type).toLowerCase()}.');
@@ -297,7 +422,8 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
             incidentId: incidentId,
             residents: widget.residents,
             dial: widget.dial,
-            autoReceive: true,
+            // Gắn vào sự cố có sẵn thì sự cố đó đã có người lo, không tự nhận (như web)
+            autoReceive: linkedTo == null,
           ),
         ),
       );
@@ -310,12 +436,66 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
     }
   }
 
+  /// `true` gắn vào sự cố đang mở, `false` tạo sự cố riêng, rỗng là thôi.
+  Future<bool?> _askSameCase(int incidentId) => showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Đang có sự cố Khẩn cấp'),
+      content: Text('Người cao tuổi này đang có sự cố #$incidentId chưa đóng.'),
+      // Ba nút xếp dọc, cùng rộng, cao 48 (DESIGN.md 15.3, 2.5.5): nút chính trên cùng
+      actionsOverflowDirection: VerticalDirection.down,
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text('Cùng vụ: gắn vào #$incidentId'),
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Vụ khác: tạo sự cố riêng'),
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: TextButton(onPressed: () => Navigator.of(dialog).pop(), child: const Text('Thôi')),
+        ),
+      ],
+    ),
+  );
+
   Future<ResidentInfo?> _pickResident() => showModalBottomSheet<ResidentInfo>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _ResidentSearch(residents: widget.residents),
+    builder: (_) =>
+        _ResidentSearch(residents: widget.residents, suggestions: widget.residents.inAlertRoom(widget.alertId)),
   );
+
+  /// Cảnh báo nút bấm chưa rõ là ai: chọn cụ ngay khi đang xử lý. Gắn rồi không đổi được nên hỏi lại một lần.
+  Future<void> _attachResident() async {
+    final picked = await _pickResident();
+    if (picked == null || !mounted) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Gắn ${picked.name} vào cảnh báo?'),
+        content: const Text('Gắn rồi thì không đổi được người khác.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Thôi')),
+          FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Gắn')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await _command('resident', 'Đã gắn người cao tuổi vào cảnh báo.', {'residentId': picked.id});
+  }
 
   /// Đã có người tiếp nhận (không còn Mới, Leo thang).
   bool _received(Map<String, dynamic> a) => a['status'] != 'NEW' && a['status'] != 'ESCALATED';
@@ -323,6 +503,81 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
   bool get _canAssess => _commands.any(
     ['close', 'close-false-alarm', 'start-handling', 'activate-emergency', 'convert-to-incident'].contains,
   );
+
+  /// Nhân viên chăm sóc với cảnh báo nhắc việc: máy chủ chỉ cho lệnh đóng, không có Tiếp nhận hay xử lý (BF-06).
+  bool get _careReminderOnly =>
+      const ['LOW_WATER_INTAKE', 'OVERDUE_CARE_TASK'].contains(_a?['type']) &&
+      _commands.contains('close') &&
+      !_commands.any(['receive', 'start-handling', 'activate-emergency', 'convert-to-incident'].contains);
+
+  /// Cảnh báo việc quá hạn: đóng kèm xử lý luôn việc đó (để sau, hoàn thành muộn, không thực hiện), như bản web. Trả về
+  /// false khi không áp dụng (không tìm thấy việc, hoặc không có gì để chọn) để dùng cách đóng thường.
+  Future<bool> _closeOverdueWithTask() async {
+    final sources = ((_a?['sources'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final source = sources.where((s) => s['sourceType'] == 'M04.TASK').lastOrNull;
+    if (_a?['type'] != 'OVERDUE_CARE_TASK' || source == null) return false;
+    final taskId = '${source['sourceId']}';
+    OverdueTaskOptions options;
+    try {
+      final task = await widget.api.get('/care-tasks/$taskId');
+      final reasons = (await widget.api.getList('/non-performance-reason-types')).cast<Map<String, dynamic>>();
+      if (task == null) return false;
+      options = OverdueTaskOptions(task: task, reasons: reasons);
+    } on Exception {
+      return false;
+    }
+    if (!options.hasChoice || !mounted) return false;
+    final result = await showModalBottomSheet<OverdueCloseResult>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => OverdueTaskCloseSheet(
+        options: options,
+        onOpenTask: () {
+          Navigator.of(sheet).pop();
+          unawaited(_recordTask());
+        },
+      ),
+    );
+    if (result == null || !mounted) return true;
+    if (result.choice != TaskChoice.keep) {
+      final done = result.choice == TaskChoice.done;
+      final ok = await _post(
+        '/care-tasks/$taskId/${done ? 'record' : 'not-perform'}',
+        done ? recordBody(result.text) : notPerformBody(result.reasonTypeId!, result.text),
+        'task',
+      );
+      if (!ok || !mounted) return true;
+      await _load();
+      // Ghi việc xong thì cảnh báo thường tự đóng theo việc
+      if (_a?['status'] == 'CLOSED' && mounted) {
+        Navigator.of(context).pop('Đã ghi việc và đóng cảnh báo.');
+        return true;
+      }
+    }
+    if (!await _ensureHandling()) return true;
+    final body = {'resolution': result.text, 'reason': result.text};
+    if (await _post('/alerts/${widget.alertId}/close', body, 'close') && mounted) {
+      Navigator.of(context).pop('Đã đóng cảnh báo.');
+    }
+    return true;
+  }
+
+  Future<void> _careFinished() async {
+    if (await _closeOverdueWithTask() || !mounted) return;
+    final done = await askText(
+      context,
+      title: 'Đã làm xong',
+      label: 'Đã làm gì (ví dụ: đã cho cụ uống nước)',
+      action: 'Đóng cảnh báo',
+      maxLength: 200,
+    );
+    if (done == null || !mounted) return;
+    final body = {'resolution': done, 'reason': done};
+    if (await _post('/alerts/${widget.alertId}/close', body, 'close') && mounted) {
+      Navigator.of(context).pop('Đã đóng cảnh báo.');
+    }
+  }
 
   /// Máy chủ chỉ cho đóng khi Đang xử lý: đã nhận mà chưa bắt đầu thì tự bắt đầu xử lý trước, khỏi bấm thêm.
   Future<bool> _ensureHandling() async {
@@ -334,17 +589,24 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
 
   /// "Cụ ổn, đóng cảnh báo": một hộp nhập lý do, có ô tích "Cụ bấm nhầm" (SOS); tích thì lý do không bắt buộc.
   Future<void> _assessOk() async {
-    final result = await showModalBottomSheet<({String text, bool mistaken})>(
+    if (await _closeOverdueWithTask() || !mounted) return;
+    final result = await showModalBottomSheet<({String text, bool mistaken, int? residentId})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _CloseWellSheet(allowMistaken: _a?['type'] == 'RESIDENT_HELP_REQUEST'),
+      builder: (_) => _CloseWellSheet(
+        allowMistaken: _a?['type'] == 'RESIDENT_HELP_REQUEST',
+        pickResident: _a?['residentId'] == null ? _pickResident : null,
+      ),
     );
     if (result == null || !mounted) return;
     if (!await _ensureHandling()) return;
     final body = <String, dynamic>{
       'resolution': result.mistaken && result.text.isEmpty ? 'Cụ bấm nhầm' : result.text,
       if (result.mistaken) 'falseAlarm': true,
+      if (result.residentId != null) 'residentId': result.residentId,
+      // Cảnh báo việc quá hạn đóng phải có lý do (BR-M04-06), như bản web
+      if (_a?['type'] == 'OVERDUE_CARE_TASK') 'reason': result.text,
     };
     if (await _post('/alerts/${widget.alertId}/close', body, 'close') && mounted) {
       Navigator.of(context).pop(result.mistaken ? 'Đã đóng là báo nhầm. Bác sĩ trực được báo.' : 'Đã đóng cảnh báo.');
@@ -411,6 +673,8 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
               ? 'Cảnh báo'
               : (a['origin'] == 'SOS'
                     ? 'Cụ gọi khẩn cấp'
+                    : _fixedButton(a)
+                    ? 'Nút bấm tại chỗ'
                     : (a['origin'] == 'ASSIST_BUTTON' ? 'Cần hỗ trợ' : 'Cảnh báo')),
         ),
       ),
@@ -465,7 +729,11 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
               children: [
                 Text(
                   _info?.name ??
-                      (a['origin'] == 'ASSIST_BUTTON' ? 'Nhân viên cần hỗ trợ' : alertTypeName(a['type'] as String?)),
+                      (_fixedButton(a)
+                          ? '${a['description']}'
+                          : a['origin'] == 'ASSIST_BUTTON'
+                          ? 'Nhân viên cần hỗ trợ'
+                          : alertTypeName(a['type'] as String?)),
                   style: text.headlineSmall?.copyWith(color: onColor, fontWeight: FontWeight.w700),
                 ),
                 if (headline.isNotEmpty) Text(headline, style: text.bodyLarge?.copyWith(color: onColor)),
@@ -474,7 +742,10 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
                 const SizedBox(height: 8),
                 if (pressed && a['origin'] == 'SOS')
                   ..._sosPlaceLines(a, text, onColor)
-                else ...[
+                else if (_fixedButton(a)) ...[
+                  // Đã gắn cụ thì tên cụ ở trên, vẫn phải thấy chỗ đặt nút
+                  if (_info != null) Text('${a['description']}', style: text.titleMedium?.copyWith(color: onColor)),
+                ] else ...[
                   if (pressed)
                     Text(
                       a['chosenPlace'] != null
@@ -502,7 +773,18 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
           ),
         ),
         const SizedBox(height: 12),
-        if (pressed && a['arrivedAt'] == null && (location == null || location['latitude'] == null))
+        if (a['origin'] == 'ASSIST_BUTTON' &&
+            a['residentId'] == null &&
+            const ['NEW', 'ESCALATED', 'RECEIVED', 'IN_PROGRESS'].contains(a['status']))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _attachResident,
+              icon: const Icon(LucideIcons.userPlus),
+              label: const Text('Chọn người cao tuổi'),
+            ),
+          ),
+        if (pressed && !_fixedButton(a) && a['arrivedAt'] == null && (location == null || location['latitude'] == null))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
@@ -575,6 +857,7 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
           style: text.bodyLarge,
         ),
         const SizedBox(height: 16),
+        if (_task != null) _overdueTaskCard(text),
         if (_done != null)
           Semantics(
             liveRegion: true,
@@ -584,7 +867,13 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
             ),
           ),
         // Chưa nhận: một nút Tiếp nhận. Đã nhận: hỏi thẳng tình trạng của cụ, hai nút, không có nút trung gian.
-        if (c.contains('receive'))
+        // Cảnh báo việc quá hạn: nút chính ghi kết quả việc ngay tại đây, xong cảnh báo tự đóng (khỏi sang Checklist ca)
+        if (_canRecordTask) _primary('Ghi kết quả việc này', _recordTask),
+        if (_careReminderOnly)
+          (_canRecordTask
+              ? _secondary('Không làm được, đóng cảnh báo', _careFinished)
+              : _primary('Đã làm xong', _careFinished))
+        else if (c.contains('receive'))
           _primary('Tiếp nhận', () => _command('receive', 'Đã tiếp nhận.'))
         else if (_received(a) && _canAssess) ...[
           _assessButton('Đóng cảnh báo', LucideIcons.circleCheck, _assessOk),
@@ -726,8 +1015,11 @@ class _AlertDetailPageState extends State<AlertDetailPage> {
 
 /// Tìm người cao tuổi khi cảnh báo chưa gắn ai (nút hỗ trợ của nhân viên).
 class _ResidentSearch extends StatefulWidget {
-  const _ResidentSearch({required this.residents});
+  const _ResidentSearch({required this.residents, this.suggestions});
   final ResidentDirectory residents;
+
+  /// Các cụ ở phòng đặt nút (nếu có): hiện sẵn để chọn một lần chạm, khỏi gõ tìm.
+  final Future<List<ResidentInfo>>? suggestions;
 
   @override
   State<_ResidentSearch> createState() => _ResidentSearchState();
@@ -735,7 +1027,16 @@ class _ResidentSearch extends StatefulWidget {
 
 class _ResidentSearchState extends State<_ResidentSearch> {
   List<ResidentInfo> _found = const [];
+  List<ResidentInfo> _inRoom = const [];
   Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.suggestions?.then((list) {
+      if (mounted) setState(() => _inRoom = list);
+    });
+  }
 
   @override
   void dispose() {
@@ -760,8 +1061,19 @@ class _ResidentSearchState extends State<_ResidentSearch> {
       children: [
         Text('Sự việc xảy ra với ai?', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
+        if (_inRoom.isNotEmpty) ...[
+          Text('Các cụ ở phòng đặt nút (${_inRoom.first.room ?? ''})', style: Theme.of(context).textTheme.labelLarge),
+          for (final r in _inRoom)
+            ListTile(
+              minTileHeight: 56,
+              title: Text(r.name),
+              subtitle: Text(r.place),
+              onTap: () => Navigator.of(context).pop(r),
+            ),
+          const Divider(),
+        ],
         TextField(
-          autofocus: true,
+          autofocus: _inRoom.isEmpty,
           decoration: const InputDecoration(labelText: 'Tìm tên hoặc phòng', prefixIcon: Icon(LucideIcons.search)),
           onChanged: _search,
         ),
@@ -779,9 +1091,12 @@ class _ResidentSearchState extends State<_ResidentSearch> {
 
 /// Hộp "Đóng cảnh báo, cụ ổn": lý do và ô tích "Cụ bấm nhầm" (chỉ SOS). Tích bấm nhầm thì lý do không bắt buộc.
 class _CloseWellSheet extends StatefulWidget {
-  const _CloseWellSheet({required this.allowMistaken});
+  const _CloseWellSheet({required this.allowMistaken, this.pickResident});
 
   final bool allowMistaken;
+
+  /// Có giá trị khi cảnh báo chưa gắn người cao tuổi.
+  final Future<ResidentInfo?> Function()? pickResident;
 
   @override
   State<_CloseWellSheet> createState() => _CloseWellSheetState();
@@ -791,6 +1106,9 @@ class _CloseWellSheetState extends State<_CloseWellSheet> {
   final _text = TextEditingController();
   bool _mistaken = false;
   String? _error;
+  ResidentInfo? _resident;
+  bool _unknown = false;
+  String? _residentError;
 
   @override
   void dispose() {
@@ -804,7 +1122,11 @@ class _CloseWellSheetState extends State<_CloseWellSheet> {
       setState(() => _error = 'Nhập lý do');
       return;
     }
-    Navigator.of(context).pop((text: value, mistaken: _mistaken));
+    if (widget.pickResident != null && _resident == null && !_unknown) {
+      setState(() => _residentError = 'Chọn người cao tuổi, hoặc tích "Không xác định hoặc bấm nhầm"');
+      return;
+    }
+    Navigator.of(context).pop((text: value, mistaken: _mistaken, residentId: _unknown ? null : _resident?.id));
   }
 
   @override
@@ -814,8 +1136,40 @@ class _CloseWellSheetState extends State<_CloseWellSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Đóng cảnh báo, cụ ổn', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          widget.pickResident == null ? 'Đóng cảnh báo, cụ ổn' : 'Đóng cảnh báo',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 12),
+        if (widget.pickResident != null) ...[
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _unknown
+                ? null
+                : () async {
+                    final picked = await widget.pickResident!();
+                    if (picked == null || !mounted) return;
+                    setState(() {
+                      _resident = picked;
+                      _residentError = null;
+                    });
+                  },
+            icon: const Icon(LucideIcons.userSearch),
+            label: Text(_resident?.name ?? 'Chọn người cao tuổi liên quan'),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _unknown,
+            onChanged: (v) => setState(() {
+              _unknown = v ?? false;
+              _residentError = null;
+            }),
+            title: const Text('Không xác định hoặc bấm nhầm'),
+          ),
+          if (_residentError != null)
+            Text(_residentError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
         TextField(
           controller: _text,
           maxLength: 190,

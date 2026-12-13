@@ -83,13 +83,13 @@ void main() {
 
   testWidgets('coKhanCap_hienCanLamNgay', (tester) async {
     await pump(tester, urgentCount: 1);
-    await tester.tap(find.text('1 cảnh báo khẩn cấp'));
+    await tester.tap(find.text('1 thông báo khẩn chưa xác nhận'));
     expect(inboxOpens, 1);
   });
 
   testWidgets('khongKhanCap_vanCoBaoSuCo', (tester) async {
     await pump(tester);
-    expect(find.textContaining('cảnh báo khẩn cấp'), findsNothing);
+    expect(find.textContaining('thông báo khẩn'), findsNothing);
     await tester.tap(find.text('Báo sự cố'));
     await tester.pumpAndSettle();
     expect(opened, ['incident']);

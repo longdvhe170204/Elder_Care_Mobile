@@ -38,6 +38,7 @@ const _stepLabels = {
   'COUNT_INVENTORY': 'Kiểm kê',
   'CONFIRM_RECONCILIATION': 'Xác nhận phiếu đối chiếu',
   'REVISE_RECONCILIATION': 'Sửa và gửi lại phiếu',
+  'REVIEW_CARE_PLAN': 'Lập hoặc sửa kế hoạch chăm sóc',
 };
 
 typedef OpenApproval = Future<void> Function(int id, String displayCode);

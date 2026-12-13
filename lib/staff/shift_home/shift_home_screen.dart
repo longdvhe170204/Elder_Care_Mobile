@@ -401,7 +401,7 @@ class _UrgentAlert extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '$count cảnh báo khẩn cấp',
+                      '$count thông báo khẩn chưa xác nhận',
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: scheme.onErrorContainer,
                         fontWeight: FontWeight.w600,

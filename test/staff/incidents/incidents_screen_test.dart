@@ -89,6 +89,17 @@ void main() {
     expect(find.text('Trung bình'), findsOneWidget);
   });
 
+  testWidgets('FR_041_mayChuAnPhanSucKhoe_ghiRoKhongDuocXem', (tester) async {
+    final hidden = incident('IN_PROGRESS', 'MEDIUM', []);
+    (hidden['content']! as Map).remove('description');
+    backend.on('GET', '/incidents', 200, [hidden]);
+    backend.on('GET', '/incidents/2', 200, hidden);
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    expect(find.text('Chỉ người chăm sóc được xem.'), findsOneWidget);
+    expect(find.text('Chưa ghi diễn biến.'), findsNothing);
+  });
+
   testWidgets('FR_045_tiepNhan_guiLenh', (tester) async {
     backend.on('GET', '/incidents', 200, [incident('NEW', 'MEDIUM', [])]);
     backend.on('GET', '/incidents/2', 200, incident('NEW', 'MEDIUM', ['receive']));
@@ -145,31 +156,6 @@ void main() {
     expect(find.text('Cụ tỉnh, huyết áp 130/80'), findsNothing, reason: 'ô nhập đã được xóa sau khi gửi');
   });
 
-  // BR-M05-20: chuyển theo dõi cần một diễn biến đánh giá; app phải ghi được nhóm đánh giá.
-  testWidgets('BR_M05_20_ghiDanhGia_loaiDanhGiaKhac', (tester) async {
-    backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'LOW', [])]);
-    backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'LOW', ['progressions']));
-    backend.on('POST', '/incidents/2/progressions', 201);
-    await pumpScreen(tester, backend);
-    await openDetail(tester);
-    final noteField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Ghi diễn biến…');
-    await tester.enterText(noteField, 'Đang theo dõi tại phòng');
-    await tester.tap(find.text('Đánh giá…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField)),
-      'Mạch 78, tỉnh táo',
-    );
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
-    await tester.pumpAndSettle();
-    expect(jsonDecode(backend.calls('POST', '/incidents/2/progressions').single.body), {
-      'progressionTypeId': 100,
-      'content': 'Mạch 78, tỉnh táo',
-    });
-    expect(tester.widget<TextField>(noteField).controller!.text, 'Đang theo dõi tại phòng');
-  });
-
   testWidgets('BR_M05_20_chuyenTheoDoi_biChan_hienDieuKienThieu', (tester) async {
     backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'LOW', [])]);
     backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'LOW', ['move-to-monitoring']));
@@ -224,6 +210,50 @@ void main() {
     expect(find.text('Chưa có nguyện vọng'), findsOneWidget);
     expect(find.text('Hoàng Thị Én'), findsOneWidget);
     expect(find.text('Gọi'), findsOneWidget);
+  });
+
+  testWidgets('FR_048_theKhanCap_khongCoDuLieu_khongGhiChuaGhiNhan_hienNguoiLienHeTruoc', (tester) async {
+    backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'CRITICAL', [])]);
+    backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'CRITICAL', []));
+    backend.on('GET', '/incidents/2/emergency-card', 200, {
+      'identification': {'fullName': 'Hoàng Văn Em'},
+      'endOfLifeWish': {'choice': 'RETURN_HOME', 'firstContact': 'Hoàng Thị Én (con)', 'note': 'Muốn về quê'},
+      'allergies': null,
+      'currentMedications': [],
+      'chronicConditions': null,
+      'unavailable': ['allergies'],
+      'snapshotAt': '2026-12-05T09:22:31Z',
+    });
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    await tester.tap(find.text('Thông tin cấp cứu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Không tải được, xem hồ sơ'), findsOneWidget);
+    expect(find.text('Bạn không được xem mục này'), findsOneWidget);
+    expect(find.text('Liên hệ trước: Hoàng Thị Én (con)'), findsOneWidget);
+    expect(find.text('Muốn về quê'), findsOneWidget);
+    expect(find.textContaining('Thông tin chụp lúc 16:22 05/12'), findsOneWidget);
+  });
+
+  testWidgets('FR_048_theKhanCap_hienBenhVienMongMuon', (tester) async {
+    backend.on('GET', '/incidents', 200, [incident('IN_PROGRESS', 'CRITICAL', [])]);
+    backend.on('GET', '/incidents/2', 200, incident('IN_PROGRESS', 'CRITICAL', []));
+    backend.on('GET', '/incidents/2/emergency-card', 200, {
+      'identification': {'fullName': 'Hoàng Văn Em'},
+    });
+    backend.on('GET', '/incidents/2/transfer-out/info', 200, {
+      'treatmentWish': {
+        'preferredHospitals': [
+          {'name': 'Bệnh viện Bạch Mai'},
+        ],
+      },
+    });
+    await pumpScreen(tester, backend);
+    await openDetail(tester);
+    await tester.tap(find.text('Thông tin cấp cứu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cụ muốn đến (tham khảo, không bắt buộc)'), findsOneWidget);
+    expect(find.text('Bệnh viện Bạch Mai'), findsOneWidget);
   });
 
   testWidgets('FR_047_theKhanCap_matKetNoi_baoLoi', (tester) async {

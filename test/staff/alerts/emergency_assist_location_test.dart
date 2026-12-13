@@ -60,16 +60,16 @@ void main() {
     final backend = FakeBackend()
       ..on('POST', '/emergency-assist', 201, sent)
       ..on('GET', '/emergency-assist/current', 200, sent)
-      ..on('POST', '/emergency-assist/5/location', 204);
+      ..on('POST', '/emergency-assist/20/location', 204);
     final location = _Location();
     await press(tester, backend, location);
 
-    final first = backend.calls('POST', '/emergency-assist/5/location');
+    final first = backend.calls('POST', '/emergency-assist/20/location');
     expect(first, hasLength(1));
     expect(jsonDecode(first.single.body), containsPair('latitude', 10.77));
 
     await tester.pump(const Duration(seconds: 30));
-    expect(backend.calls('POST', '/emergency-assist/5/location'), hasLength(2));
+    expect(backend.calls('POST', '/emergency-assist/20/location'), hasLength(2));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -80,7 +80,7 @@ void main() {
     final location = _Location(granted: false);
     await press(tester, backend, location);
 
-    expect(backend.calls('POST', '/emergency-assist/5/location'), isEmpty);
+    expect(backend.calls('POST', '/emergency-assist/20/location'), isEmpty);
     expect(location.sent, 0);
     await tester.pumpWidget(const SizedBox());
   });
@@ -89,11 +89,11 @@ void main() {
     final backend = FakeBackend()
       ..on('POST', '/emergency-assist', 201, sent)
       ..on('GET', '/emergency-assist/current', 200, sent)
-      ..on('POST', '/emergency-assist/5/location', 409, {'errorCode': 'STOP_SENDING_LOCATION', 'detail': 'Dừng'});
+      ..on('POST', '/emergency-assist/20/location', 409, {'errorCode': 'STOP_SENDING_LOCATION', 'detail': 'Dừng'});
     await press(tester, backend, _Location());
     await tester.pump(const Duration(seconds: 90));
 
-    expect(backend.calls('POST', '/emergency-assist/5/location'), hasLength(1));
+    expect(backend.calls('POST', '/emergency-assist/20/location'), hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
 }

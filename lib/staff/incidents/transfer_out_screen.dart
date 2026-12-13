@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/widgets/pick_time.dart';
 import '../alerts/emergency_assist_screen.dart' show dialPhone;
 import 'bf06_shared.dart';
 
@@ -125,7 +126,7 @@ class _TransferOutScreenState extends State<TransferOutScreen> {
   }
 
   Future<void> _chooseTime() async {
-    final picked = await showTimePicker(context: context, initialTime: _time ?? TimeOfDay.now());
+    final picked = await pickTime(context, initial: _time ?? TimeOfDay.now(), helpText: 'Giờ chuyển viện');
     if (picked != null && mounted) {
       setState(() {
         _time = picked;

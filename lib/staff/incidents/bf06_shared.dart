@@ -176,6 +176,24 @@ class ResidentDirectory {
     }
   }
 
+  /// Người đến giúp không phụ trách cụ: danh sách người cao tuổi không có cụ, lấy tên qua chính cảnh báo (FR-044a).
+  Future<ResidentInfo?> ofAlert(int alertId, int residentId) async {
+    final found = await lookup(residentId);
+    if (found != null) return found;
+    try {
+      final r = await api.get('/alerts/$alertId/resident');
+      if (r == null || r['fullName'] == null) return null;
+      return _cache[residentId] = ResidentInfo(
+        id: residentId,
+        name: '${r['fullName']}',
+        room: r['roomName'] as String?,
+        floor: r['floorName'] as String?,
+      );
+    } on Exception {
+      return null;
+    }
+  }
+
   /// Tìm trong toàn viện (ít nhất 2 ký tự, tối đa 5 người).
   Future<List<ResidentInfo>> search(String q) async {
     if (q.trim().length < 2) return const [];
@@ -193,6 +211,24 @@ class ResidentDirectory {
       _cache[r.id] = r;
     }
     return found;
+  }
+
+  /// Các cụ đang ở phòng đặt nút khẩn cấp cố định của cảnh báo (rỗng nếu nút không gắn phòng hoặc không xem được).
+  Future<List<ResidentInfo>> inAlertRoom(int alertId) async {
+    try {
+      final rows = await api.getList('/alerts/$alertId/room-residents');
+      return [
+        for (final r in rows.cast<Map<String, dynamic>>())
+          ResidentInfo(
+            id: r['id'] as int,
+            name: '${r['fullName']}',
+            room: r['roomName'] as String?,
+            floor: r['floorName'] as String?,
+          ),
+      ];
+    } on Exception {
+      return const [];
+    }
   }
 
   /// Người cao tuổi trong phạm vi của nhân viên (danh sách gợi ý trước khi gõ tìm).
