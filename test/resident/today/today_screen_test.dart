@@ -147,6 +147,16 @@ void main() {
     expect(find.descendant(of: block, matching: find.text('10:00 Tập dưỡng sinh')), findsOneWidget);
   });
 
+  testWidgets('sapToi_chuTuongPhanVoiNen', (tester) async {
+    await pumpAt(tester, DateTime.utc(2026, 11, 6, 1));
+    final scheme = AppTheme.resident(Brightness.light).colorScheme;
+    for (final label in ['Sắp tới', '10:00 Tập dưỡng sinh']) {
+      final block = find.byKey(const ValueKey('sap-toi'));
+      final text = tester.widget<Text>(find.descendant(of: block, matching: find.text(label)));
+      expect(text.style?.color, scheme.onPrimaryContainer, reason: label);
+    }
+  });
+
   testWidgets('sapToi_boQuaViecDaQua', (tester) async {
     await pumpAt(tester, DateTime.utc(2026, 11, 6, 4)); // 11:00
     final block = find.byKey(const ValueKey('sap-toi'));

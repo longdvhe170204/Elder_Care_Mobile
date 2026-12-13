@@ -216,6 +216,7 @@ class _TodayScreenState extends State<TodayScreen> {
   /// Khối "Sắp tới" đầu màn (spec 2026-11-20 mục 7): việc gần giờ hiện tại nhất, chữ lớn, không bấm.
   Widget _upcoming(String line) {
     final theme = Theme.of(context);
+    final onCard = theme.colorScheme.onPrimaryContainer;
     return Padding(
       key: const ValueKey('sap-toi'),
       padding: const EdgeInsets.only(bottom: 16),
@@ -229,9 +230,9 @@ class _TodayScreenState extends State<TodayScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Sắp tới', style: theme.textTheme.titleMedium),
+              Text('Sắp tới', style: theme.textTheme.titleMedium?.copyWith(color: onCard)),
               const SizedBox(height: 4),
-              Text(line, style: theme.textTheme.headlineSmall),
+              Text(line, style: theme.textTheme.headlineSmall?.copyWith(color: onCard)),
             ],
           ),
         ),

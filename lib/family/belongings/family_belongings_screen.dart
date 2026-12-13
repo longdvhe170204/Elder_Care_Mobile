@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/format/date_time.dart';
+import '../../common/format/number.dart';
 import '../../common/widgets/page_body.dart';
 import '../../common/widgets/status_pill.dart';
 
@@ -107,9 +108,9 @@ class _FamilyBelongingsScreenState extends State<FamilyBelongingsScreen> {
 
   String _amount(Map<String, dynamic> b) {
     final cash = b['cashAmount'] as num?;
-    if (cash != null) return '$cash đồng';
+    if (cash != null) return '${formatNumber(cash)} đồng';
     final quantity = b['quantity'] as num?;
-    return quantity == null ? '' : 'Số lượng $quantity';
+    return quantity == null ? '' : 'Số lượng ${formatNumber(quantity)}';
   }
 
   @override
