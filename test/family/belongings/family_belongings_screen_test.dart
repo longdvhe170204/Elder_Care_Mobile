@@ -28,7 +28,7 @@ void main() {
           'id': 90,
           'typeId': 2,
           'description': 'Điện thoại Nokia',
-          'quantity': 1,
+          'quantity': 1.0,
           'status': 'IN_USE',
           'holder': 'RESIDENT',
           'history': [
@@ -44,6 +44,8 @@ void main() {
     expect(find.textContaining('Tiếp nhận'), findsOneWidget);
     expect(find.textContaining('Giao sử dụng'), findsOneWidget);
     expect(find.textContaining('Vị trí'), findsNothing);
+    expect(find.textContaining('Số lượng 1.0'), findsNothing);
+    expect(find.textContaining('Số lượng 1'), findsWidgets);
   });
 
   testWidgets('FR_015a_rutDongY_guiLyDoKemIdempotencyKey', (tester) async {

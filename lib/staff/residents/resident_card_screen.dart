@@ -4,11 +4,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/format/date_time.dart';
+import '../../common/offline/offline_queue.dart';
 import '../../common/residents/resident_avatar.dart';
 import '../../common/theme/app_theme.dart';
 import '../../common/widgets/header_app_bar.dart';
 import '../../common/widgets/status_pill.dart';
 import '../assessments/assessment_screen.dart';
+import '../vital_signs/vital_signs_dialog.dart';
 import 'resident_health_screen.dart';
 import 'resident_labels.dart';
 import 'resident_status_screen.dart';
@@ -19,7 +21,10 @@ import 'resident_status_screen.dart';
 /// trong `Profile` của api-001; trường backend bỏ theo quyền nằm ở `hiddenFields`. Chỉ đọc, chỉ trực tuyến; các phần
 /// Sức khỏe, Đánh giá, Trạng thái và lệnh cập nhật thuộc task khác của 001.
 class ResidentCardScreen extends StatefulWidget {
-  const ResidentCardScreen({super.key, required this.api, required this.id});
+  const ResidentCardScreen({super.key, required this.api, required this.id, this.queue, this.accountId});
+
+  final OfflineQueue? queue;
+  final int? accountId;
 
   final ApiClient api;
   final int id;
@@ -32,6 +37,7 @@ class _ResidentCardScreenState extends State<ResidentCardScreen> {
   Map<String, dynamic>? _profile;
   List<Map<String, dynamic>> _linked = const [];
   Object? _loadError;
+  Set<String> _grants = const {};
 
   @override
   void initState() {
@@ -48,6 +54,15 @@ class _ResidentCardScreenState extends State<ResidentCardScreen> {
     } on Exception catch (e) {
       if (mounted) setState(() => _loadError = e);
       return;
+    }
+    try {
+      final grants = {
+        for (final grant in (await widget.api.getList('/me/permissions')).whereType<Map<String, dynamic>>())
+          '${grant['function']}:${grant['operation']}',
+      };
+      if (mounted) setState(() => _grants = grants);
+    } on Exception {
+      // Không đọc được quyền thì ẩn phần theo quyền
     }
     try {
       final linked = (await widget.api.getList('/residents/${widget.id}/linked-profiles')).cast<Map<String, dynamic>>();
@@ -83,13 +98,33 @@ class _ResidentCardScreenState extends State<ResidentCardScreen> {
             )
           : profile == null
           ? const Center(child: CircularProgressIndicator())
-          : _CardBody(api: widget.api, profile: profile, linked: _linked, onChanged: _load),
+          : _CardBody(
+              api: widget.api,
+              profile: profile,
+              linked: _linked,
+              onChanged: _load,
+              grants: _grants,
+              queue: widget.queue,
+              accountId: widget.accountId,
+            ),
     );
   }
 }
 
 class _CardBody extends StatelessWidget {
-  const _CardBody({required this.api, required this.profile, required this.linked, required this.onChanged});
+  const _CardBody({
+    required this.api,
+    required this.profile,
+    required this.linked,
+    required this.onChanged,
+    required this.grants,
+    this.queue,
+    this.accountId,
+  });
+
+  final Set<String> grants;
+  final OfflineQueue? queue;
+  final int? accountId;
 
   final ApiClient api;
   final Map<String, dynamic> profile;
@@ -260,6 +295,19 @@ class _CardBody extends StatelessWidget {
                   onPressed: () => _open(
                     context,
                     AssessmentScreen(api: api, residentId: profile['id'] as int, allowedCommands: allowedCommands),
+                  ),
+                ),
+              if (grants.contains('VITAL_SIGN:VIEW'))
+                _PartButton(
+                  label: 'Chỉ số',
+                  onPressed: () => showVitalSignsDialog(
+                    context,
+                    api: api,
+                    residentId: profile['id'] as int,
+                    residentName: (profile['personalInfo'] as Map?)?['fullName'] as String? ?? '',
+                    canRecord: grants.contains('VITAL_SIGN:CREATE') && !finalStatuses.contains(profile['status']),
+                    queue: queue,
+                    accountId: accountId,
                   ),
                 ),
               _PartButton(

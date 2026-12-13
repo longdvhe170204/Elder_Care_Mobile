@@ -14,6 +14,7 @@ Future<bool?> showCareResultDialog(
   required CareChecklistRepository repository,
   required String Function() newKey,
   List<Map<String, dynamic>> resultValues = const [],
+  List<Map<String, dynamic>> vitalSigns = const [],
   bool quickCompletion = false,
   bool reRecord = false,
 }) => showDialog<bool>(
@@ -27,6 +28,7 @@ Future<bool?> showCareResultDialog(
       repository: repository,
       newKey: newKey,
       resultValues: resultValues,
+      vitalSigns: vitalSigns,
       dialog: true,
       quickCompletion: quickCompletion,
       reRecord: reRecord,
@@ -43,6 +45,7 @@ class CareResultForm extends StatefulWidget {
     this.repository,
     required this.newKey,
     this.resultValues = const [],
+    this.vitalSigns = const [],
     this.onRecord,
     this.commandContext = '',
     this.dialog = false,
@@ -55,6 +58,9 @@ class CareResultForm extends StatefulWidget {
   final String commandContext;
   final String Function() newKey;
   final List<Map<String, dynamic>> resultValues;
+
+  /// Danh mục chỉ số: chỉ số nhiều thành phần (huyết áp) nhập từng thành phần, gửi jsonValue (api-005).
+  final List<Map<String, dynamic>> vitalSigns;
 
   /// Trong hộp thoại: tiêu đề lớn có nút đóng; nằm trong màn khác thì tiêu đề thường, không nút đóng.
   final bool dialog;
@@ -72,7 +78,20 @@ class _CareResultFormState extends State<CareResultForm> {
       reason = TextEditingController(),
       behavior = TextEditingController(),
       performed = TextEditingController();
+  final components = <String, TextEditingController>{};
   String? code, occurred, error, signature, retryKey;
+
+  Map<String, dynamic>? get indicator => widget.task['resultType'] == 'MEASURED_VALUE'
+      ? widget.vitalSigns.where((i) => i['code'] == widget.task['vitalSignType']).firstOrNull
+      : null;
+
+  /// Thành phần của chỉ số nhiều thành phần; rỗng thì nhập một giá trị như cũ.
+  List<Map<String, dynamic>> get parts {
+    final rows = indicator?['components'] as List? ?? const [];
+    return rows.length > 1 ? [for (final row in rows) Map<String, dynamic>.from(row as Map)] : const [];
+  }
+
+  TextEditingController component(String code) => components.putIfAbsent(code, TextEditingController.new);
   bool busy = false, needsConfirmation = false, confirmed = false, completedEarlier = false;
   bool get needsPerformedAt => widget.quickCompletion && completedEarlier;
   static const labels = {
@@ -106,6 +125,9 @@ class _CareResultFormState extends State<CareResultForm> {
   @override
   void dispose() {
     numeric.dispose();
+    for (final controller in components.values) {
+      controller.dispose();
+    }
     note.dispose();
     reason.dispose();
     behavior.dispose();
@@ -117,6 +139,10 @@ class _CareResultFormState extends State<CareResultForm> {
     if (busy) return;
     final type = widget.task['resultType'] as String;
     final value = num.tryParse(numeric.text);
+    final fields = parts;
+    final measured = {
+      for (final part in fields) part['code'] as String: num.tryParse(component(part['code'] as String).text),
+    };
     DateTime? performedAt;
     if (needsPerformedAt) {
       final text = performed.text.trim();
@@ -138,7 +164,8 @@ class _CareResultFormState extends State<CareResultForm> {
         return;
       }
     }
-    if ((labels.containsKey(type) && (value == null || !value.isFinite)) ||
+    if (measured.values.any((v) => v == null || !v.isFinite) ||
+        (fields.isEmpty && labels.containsKey(type) && (value == null || !value.isFinite)) ||
         (needsCode(type) && code == null) ||
         (type == 'BEHAVIOR' && (occurred == null || (occurred == 'yes' && behavior.text.trim().isEmpty)))) {
       setState(() => error = 'Nhập đầy đủ kết quả trước khi lưu.');
@@ -149,7 +176,8 @@ class _CareResultFormState extends State<CareResultForm> {
       return;
     }
     final body = <String, dynamic>{
-      if (labels.containsKey(type)) 'numericValue': value,
+      if (fields.isEmpty && labels.containsKey(type)) 'numericValue': value,
+      if (fields.isNotEmpty) 'jsonValue': measured,
       if (needsCode(type) && type != 'BEHAVIOR') 'codeValue': code,
       if (type == 'BEHAVIOR')
         'jsonValue': {
@@ -272,7 +300,18 @@ class _CareResultFormState extends State<CareResultForm> {
             padding: EdgeInsets.only(top: 12),
             child: Text('Chưa có danh mục kết quả để ghi nhận loại công việc này.'),
           ),
-        if (labels[type] case final label?)
+        for (final part in parts)
+          field(
+            '${part['name']} (${indicator!['unit']})',
+            TextField(
+              key: ValueKey('careResult.${part['code']}'),
+              controller: component(part['code'] as String),
+              enabled: !busy,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(hintText: 'Nhập số'),
+            ),
+          ),
+        if (parts.isEmpty ? labels[type] : null case final label?)
           field(
             label,
             TextField(
