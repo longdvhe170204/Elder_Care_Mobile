@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/format/number.dart';
 
 /// FR-023a: chỉ các đề nghị backend cho người đại diện hiện hành được trả về.
 class PurchaseConsentScreen extends StatefulWidget {
@@ -162,7 +163,7 @@ class _PurchaseConsentScreenState extends State<PurchaseConsentScreen> {
                     children: [
                       Text('Đề nghị #${row['id']}', style: Theme.of(context).textTheme.titleMedium),
                       Text(row['description'] as String? ?? ''),
-                      Text('Số lượng: ${row['quantity']}'),
+                      Text('Số lượng: ${formatNumber(row['quantity'] as num)}'),
                       Text('Dự kiến: ${row['estimatedAmount']} đồng'),
                       if (row['allowedAmount'] != null) Text('Được phép: ${row['allowedAmount']} đồng'),
                       if (row['insufficientBalance'] == true)
