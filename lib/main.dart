@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 
 import 'app.dart';
@@ -10,9 +11,15 @@ import 'common/notifications/push_messaging.dart';
 import 'common/offline/offline_database.dart';
 import 'common/offline/offline_queue.dart';
 
-/// Địa chỉ backend: `flutter run --dart-define=API_BASE_URL=http://<máy chủ>:8080`; mặc định là máy tính chạy máy ảo
-/// Android.
-const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:8080');
+/// Máy chủ đã deploy (VPS). Có tên miền thì đổi thành `https://<tên miền>`.
+const deployedServerUrl = 'http://160.187.229.110';
+
+/// Địa chỉ backend. `--dart-define=API_BASE_URL=...` thắng nếu có; không có thì bản release (APK cài máy thật) gọi máy
+/// chủ đã deploy, bản debug gọi máy tính chạy máy ảo Android.
+const apiBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: kReleaseMode ? deployedServerUrl : 'http://10.0.2.2:8080',
+);
 
 /// App chung (000 T006): mở đăng nhập rồi chuyển theo loại tài khoản (`ElderCareApp`).
 Future<void> main() async {
