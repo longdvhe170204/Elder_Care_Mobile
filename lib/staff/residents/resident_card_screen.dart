@@ -11,6 +11,7 @@ import '../../common/widgets/header_app_bar.dart';
 import '../../common/widgets/status_pill.dart';
 import '../assessments/assessment_screen.dart';
 import '../vital_signs/vital_signs_dialog.dart';
+import 'resident_diet_screen.dart';
 import 'resident_health_screen.dart';
 import 'resident_labels.dart';
 import 'resident_status_screen.dart';
@@ -288,6 +289,11 @@ class _CardBody extends StatelessWidget {
                     context,
                     ResidentHealthScreen(api: api, residentId: profile['id'] as int, allowedCommands: allowedCommands),
                   ),
+                ),
+              if (grants.contains('DIET:VIEW'))
+                _PartButton(
+                  label: 'Chế độ ăn',
+                  onPressed: () => _open(context, ResidentDietScreen(api: api, residentId: profile['id'] as int)),
                 ),
               if (allowedCommands.contains('CREATE_ASSESSMENT'))
                 _PartButton(
