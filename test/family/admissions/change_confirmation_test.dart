@@ -176,4 +176,29 @@ void main() {
       expect(find.text('Bạn chưa gửi đề nghị điều chỉnh hợp đồng nào.'), findsOneWidget);
     });
   }
+
+  // BF-08: thêm, bớt dịch vụ và chi phí dịch vụ ghi tên dịch vụ (serviceNames) thay cho mã.
+  testWidgets('BF08_dichVu_ghiTenThayMa', (tester) async {
+    final b = FakeBackend()
+      ..on('GET', _path, 200, [
+        {
+          ..._item,
+          'changeTypes': ['SERVICE'],
+          'previousValue': <String, dynamic>{},
+          'newValue': {
+            'services': [
+              {'serviceId': 23, 'action': 'ADD'},
+              {'serviceId': 32, 'action': 'REMOVE'},
+            ],
+          },
+          'costImpact': [
+            {'item': 'SERVICE:23', 'previousUnitPrice': 0, 'newUnitPrice': 500000},
+          ],
+          'serviceNames': {'23': 'Vật lý trị liệu', '32': 'Giặt ủi'},
+        },
+      ]);
+    await pump(tester, b.client());
+    expect(find.text('Thêm dịch vụ: Vật lý trị liệu\nBớt dịch vụ: Giặt ủi'), findsOneWidget);
+    expect(find.text('Vật lý trị liệu: 0 đ → 500.000 đ'), findsOneWidget);
+  });
 }

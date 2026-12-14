@@ -30,19 +30,27 @@ String _money(Object? value) {
   return '$grouped đ';
 }
 
-String _costItem(Object? item) {
+/// Tên dịch vụ theo mã từ `serviceNames` của đề nghị; thiếu tên thì ghi mã.
+String _serviceName(Map<String, dynamic> names, Object? id) => names['$id'] as String? ?? 'Dịch vụ mã $id';
+
+String _costItem(Object? item, Map<String, dynamic> names) {
   final code = item as String? ?? '';
   if (code == 'CARE_SERVICE') return 'Dịch vụ chăm sóc';
   if (code == 'RESIDENCY_FEE') return 'Phí lưu trú';
-  if (code.startsWith('SERVICE:')) return 'Dịch vụ mã ${code.substring('SERVICE:'.length)}';
+  if (code.startsWith('SERVICE:')) return _serviceName(names, code.substring('SERVICE:'.length));
   return code;
 }
 
 /// Một dòng nội dung theo loại thay đổi: giá trị trước → giá trị mới.
-String _changeLine(String type, Map<String, dynamic> before, Map<String, dynamic> after) {
-  String pair(String label, Map<String, String> names, String key) {
-    final from = names[before[key]] ?? before[key] as String?;
-    final to = names[after[key]] ?? after[key] as String? ?? '—';
+String _changeLine(
+  String type,
+  Map<String, dynamic> before,
+  Map<String, dynamic> after, [
+  Map<String, dynamic> names = const {},
+]) {
+  String pair(String label, Map<String, String> labels, String key) {
+    final from = labels[before[key]] ?? before[key] as String?;
+    final to = labels[after[key]] ?? after[key] as String? ?? '—';
     return from == null ? '$label: $to' : '$label: $from → $to';
   }
 
@@ -53,14 +61,16 @@ String _changeLine(String type, Map<String, dynamic> before, Map<String, dynamic
       return pair('Loại lưu trú', _residenceTypes, 'residenceType');
     case 'DURATION':
       final to = after['endDate'] as String?;
-      return 'Thời hạn: đến ${to == null ? '—' : formatDate(to)}';
+      return 'Ngày kết thúc: ${to == null ? '—' : formatDate(to)}';
     case 'BED':
       return 'Giường: chuyển sang giường mã ${after['newBedId'] ?? '—'}';
     case 'SERVICE':
       final lines = (after['services'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
-      final added = lines.where((l) => l['action'] == 'ADD').length;
-      final removed = lines.where((l) => l['action'] == 'REMOVE').length;
-      return 'Dịch vụ: thêm $added, bớt $removed dịch vụ';
+      String list(String action) =>
+          lines.where((l) => l['action'] == action).map((l) => _serviceName(names, l['serviceId'])).join(', ');
+      final added = list('ADD');
+      final removed = list('REMOVE');
+      return [if (added.isNotEmpty) 'Thêm dịch vụ: $added', if (removed.isNotEmpty) 'Bớt dịch vụ: $removed'].join('\n');
     case 'ARRIVAL_SCHEDULE':
       final to = arrivalScheduleText(after['arrivalSchedule']);
       final from = arrivalScheduleText(before['arrivalSchedule']);
@@ -168,18 +178,19 @@ class _ChangeConfirmationScreenState extends State<ChangeConfirmationScreen> {
     final after = item['newValue'] as Map<String, dynamic>? ?? const {};
     final costs = (item['costImpact'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
     final date = item['requestedEffectiveDate'] as String?;
+    final names = item['serviceNames'] as Map<String, dynamic>? ?? const {};
     return [
       Text('Nội dung thay đổi', style: text.titleSmall),
       const SizedBox(height: 4),
       for (final type in (item['changeTypes'] as List<dynamic>? ?? const []).cast<String>())
-        Text(_changeLine(type, before, after)),
+        Text(_changeLine(type, before, after, names)),
       if (date != null) Text('Từ ngày ${formatDate(date)}'),
       if (costs.isNotEmpty) ...[
         const SizedBox(height: 12),
         Text('Chi phí thay đổi', style: text.titleSmall),
         const SizedBox(height: 4),
         for (final c in costs)
-          Text('${_costItem(c['item'])}: ${_money(c['previousUnitPrice'])} → ${_money(c['newUnitPrice'])}'),
+          Text('${_costItem(c['item'], names)}: ${_money(c['previousUnitPrice'])} → ${_money(c['newUnitPrice'])}'),
       ],
       if (item['reason'] != null) ...[const SizedBox(height: 12), Text('Lý do: ${item['reason']}')],
     ];
@@ -242,10 +253,13 @@ class _ChangeConfirmationScreenState extends State<ChangeConfirmationScreen> {
 
 /// Đề nghị xác nhận đang chờ của một người cao tuổi (FR-043c), lối vào ở màn người cao tuổi của người đại diện.
 class ChangeConfirmationList extends StatefulWidget {
-  const ChangeConfirmationList({super.key, required this.api, required this.residentId});
+  const ChangeConfirmationList({super.key, required this.api, required this.residentId, this.embedded = false});
 
   final ApiClient api;
   final int residentId;
+
+  /// Đặt trong màn Điều chỉnh hợp đồng (BF-08): không có đề nghị chờ thì không chiếm chỗ, danh sách không tự cuộn.
+  final bool embedded;
 
   @override
   State<ChangeConfirmationList> createState() => _ChangeConfirmationListState();
@@ -278,17 +292,32 @@ class _ChangeConfirmationListState extends State<ChangeConfirmationList> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded && (_rows?.isEmpty ?? true) && _error == null) return const SizedBox.shrink();
     if (_error != null) return PageBody(child: Text(_error!));
     if (_rows == null) return const Center(child: CircularProgressIndicator());
     if (_rows!.isEmpty) return const PageBody(child: Text('Không có đề nghị nào đang chờ bạn xác nhận.'));
     return ListView(
+      shrinkWrap: widget.embedded,
+      physics: widget.embedded ? const NeverScrollableScrollPhysics() : null,
       children: [
+        if (widget.embedded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Text('Chờ bạn xác nhận', style: Theme.of(context).textTheme.titleMedium),
+          ),
         for (final r in _rows!)
           ListTile(
             title: Text(
               (r['changeTypes'] as List<dynamic>? ?? const [])
                   .cast<String>()
-                  .map((t) => _changeLine(t, const {}, r['newValue'] as Map<String, dynamic>? ?? const {}))
+                  .map(
+                    (t) => _changeLine(
+                      t,
+                      const {},
+                      r['newValue'] as Map<String, dynamic>? ?? const {},
+                      r['serviceNames'] as Map<String, dynamic>? ?? const {},
+                    ),
+                  )
                   .join('; '),
             ),
             subtitle: Text('Gửi lúc ${formatDateTime(DateTime.parse(r['sentAt'] as String))}'),
