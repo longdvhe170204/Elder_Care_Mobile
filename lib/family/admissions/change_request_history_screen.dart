@@ -9,7 +9,7 @@ const _changeTypes = {
   'RESIDENCE_TYPE': 'Loại lưu trú',
   'CARE_LEVEL': 'Mức chăm sóc',
   'SERVICE': 'Dịch vụ',
-  'DURATION': 'Thời hạn',
+  'DURATION': 'Ngày kết thúc',
   'BED': 'Giường',
   'ARRIVAL_SCHEDULE': 'Lịch đến',
 };
