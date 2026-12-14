@@ -79,6 +79,8 @@ class _PersonalHandoverScreenState extends State<PersonalHandoverScreen> {
       await _load();
     } on Exception catch (e) {
       if (mounted) _notice(backendMessage(e));
+      // Đơn có thể đã bị người giao hủy hoặc đã được duyệt ở nơi khác: tải lại để bỏ đơn cũ và nút không còn dùng được.
+      if (mounted && e is ApiProblem && e.status == 409) await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
