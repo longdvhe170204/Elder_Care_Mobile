@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile/common/api/api_client.dart';
 import 'package:mobile/common/theme/app_theme.dart';
 import 'package:mobile/staff/handover/personal_handover_screen.dart';
@@ -160,6 +161,36 @@ void main() {
     expect(jsonDecode(call.body), {'staffId': 9008});
     expect(call.headers['Idempotency-Key'], isNotEmpty);
     expect(backend.calls('POST', '/personal-handovers/9005-1-1700000000000/receive'), isEmpty);
+  });
+
+  testWidgets('Q476_nguoiGiaoDaHuy_duyetBiChan_taiLaiBoDonCu', (tester) async {
+    final pending = {
+      ...bundle(mine: false),
+      'status': 'PENDING_APPROVAL',
+      'allowedCommands': ['approve'],
+      'recipients': [
+        {'staffId': 9008, 'fullName': '[Điều dưỡng nhận]', 'role': 'NURSING_STAFF'},
+      ],
+    };
+    backend
+      ..on('GET', '/personal-handovers', 200, [pending])
+      ..onResponse('POST', '/personal-handovers/9005-1-1700000000000/approve', (_) {
+        backend.on('GET', '/personal-handovers', 200, []);
+        return http.Response.bytes(
+          utf8.encode(jsonEncode({'errorCode': 'CONDITION_NOT_MET', 'detail': 'Đơn đã nhận hoặc đã hủy'})),
+          409,
+          headers: {'content-type': 'application/problem+json'},
+        );
+      });
+    await pumpScreen(tester, backend);
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('[Điều dưỡng nhận] · Điều dưỡng').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duyệt và chỉ định'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đơn đã nhận hoặc đã hủy'), findsOneWidget);
+    expect(find.text('Duyệt và chỉ định'), findsNothing);
   });
 
   testWidgets('Q476_donChoDuyet_oManHep_vaChuLon_khongTran', (tester) async {
