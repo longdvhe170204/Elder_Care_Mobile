@@ -312,7 +312,8 @@ class _StaffRootState extends State<StaffRoot> {
   bool get _canRunMedicationRound =>
       _grants.contains('MEDICATION_ADMINISTRATION:VIEW') || _grants.contains('MEDICATION_ADMINISTRATION:PROFESSIONAL');
 
-  Widget _careTasks() => CareTasksHomeScreen(
+  Widget _careTasks({bool openFirstOverdue = false}) => CareTasksHomeScreen(
+    openFirstOverdue: openFirstOverdue,
     api: _session.api,
     accountId: _accountId,
     queue: widget.queue,
@@ -443,9 +444,16 @@ class _StaffRootState extends State<StaffRoot> {
     return ShiftHomeScreen(
       api: api,
       urgentCount: _urgent,
-      // Dải đỏ "N cảnh báo khẩn cấp": mở thẳng danh sách cảnh báo cần xử lý nếu có quyền; không thì hộp thông báo
+      // Dải đỏ "N thông báo khẩn chưa xác nhận": mở thẳng danh sách cảnh báo cần xử lý nếu có quyền; không thì hộp thông báo
       onOpenInbox: () => (nav.work.contains(StaffFeature.alerts) || nav.tools.contains(StaffFeature.alerts))
-          ? Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => AlertsScreen(api: api)))
+          ? Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (context) => Scaffold(
+                  appBar: headerAppBar(context, title: 'Cảnh báo'),
+                  body: AlertsScreen(api: api),
+                ),
+              ),
+            )
           : _selectTab(StaffTab.inbox),
       refreshDashboard: _refreshDashboard,
       showTaskSummary: checklist && _grants.contains('TASK_CHECKLIST:VIEW'),
@@ -462,7 +470,7 @@ class _StaffRootState extends State<StaffRoot> {
             'Checklist ca',
             icon('checklist'),
             StaffShortcutTone.blue,
-            _careTasks,
+            () => _careTasks(openFirstOverdue: true),
             pageTitle: primary == StaffPrimary.floorToday ? 'Tầng hôm nay' : null,
             summary: StaffShortcutSummary.overdueTasks,
           ),
@@ -503,7 +511,7 @@ class _StaffRootState extends State<StaffRoot> {
           'Tra cứu',
           icon('people'),
           StaffShortcutTone.sky,
-          () => ResidentLookupScreen(api: api),
+          () => ResidentLookupScreen(api: api, queue: widget.queue, accountId: _accountId),
           subtitle: 'Người cao tuổi',
           pageTitle: primary == StaffPrimary.residents ? 'Người cao tuổi' : null,
         ),

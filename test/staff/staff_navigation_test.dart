@@ -71,4 +71,8 @@ void main() {
     expect(_nav({'AC-03'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
     expect(_nav({'AC-07'}).work, isNot(contains(StaffFeature.mealSlipFloor)));
   });
+  test('BF_06_canhBao_chamSocCoLoiVao', () {
+    expect(_nav({'AC-05'}, {'ALERT_HANDLING:VIEW'}).work, contains(StaffFeature.alerts));
+    expect(_nav({'AC-07'}, {'ALERT_HANDLING:VIEW'}).work, isNot(contains(StaffFeature.alerts)));
+  });
 }

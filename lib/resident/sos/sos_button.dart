@@ -76,9 +76,14 @@ class GeolocatorLocationSource implements SosLocationSource {
       );
     } on Exception {
       // Chưa bắt được GPS kịp: dùng vị trí cuối máy biết (ghi rõ thời điểm đo), không có thì thôi
-      final last = await Geolocator.getLastKnownPosition();
-      if (last == null) return null;
-      p = last;
+      try {
+        final last = await Geolocator.getLastKnownPosition();
+        if (last == null) return null;
+        p = last;
+      } catch (_) {
+        // Chrome, Windows không hỗ trợ "vị trí gần nhất" (ném Error): coi như chưa có vị trí, lần sau thử lại
+        return null;
+      }
     }
     return SosPosition(
       latitude: p.latitude,

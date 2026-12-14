@@ -7,6 +7,7 @@ const _labels = {
   'M08.SERVING_CONFIRMATION': 'Xác nhận phục vụ suất ăn',
   'M04.CARE_TASK_RESULT': 'Kết quả công việc chăm sóc',
   'M04.AD_HOC_RECORDING': 'Ghi nhận phát sinh',
+  'M06.BAN_GHI_CHI_SO': 'Chỉ số sinh tồn',
 };
 
 String recordTypeLabel(String code) => _labels[code] ?? code;

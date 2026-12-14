@@ -212,12 +212,13 @@ class _EmergencyAssistScreenState extends State<EmergencyAssistScreen> {
   }
 
   Future<void> _sendLocation() async {
-    final pressId = _status?['pressId'];
-    if (_stopLocation || pressId == null) return;
+    // Đường dẫn nhận mã cảnh báo (như `/details`), không phải mã lần bấm: gửi nhầm thì máy chủ trả 404 và app thôi gửi
+    final alertId = _status?['alertId'];
+    if (_stopLocation || alertId == null) return;
     try {
       final position = await widget.location.current();
       if (position == null) return;
-      await widget.api.requestJson('POST', '/emergency-assist/$pressId/location', body: position.toJson());
+      await widget.api.requestJson('POST', '/emergency-assist/$alertId/location', body: position.toJson());
     } on ApiProblem {
       // 409 STOP_SENDING_LOCATION hoặc cảnh báo đã đóng, đã tới nơi: dừng gửi
       _stopLocation = true;

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -14,6 +15,7 @@ import '../medication/dose_sheet.dart';
 import '../medication/medication_labels.dart';
 import '../medication/medication_round_repository.dart';
 import '../medication/medication_round_screen.dart' show medicationCommandKey;
+import '../vital_signs/vital_signs_dialog.dart';
 import 'care_checklist_links.dart';
 import 'care_checklist_repository.dart';
 import 'care_result_form.dart';
@@ -214,16 +216,21 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
     recording = true;
     try {
       final values = loaded?.snapshot.content['resultValues'] as List? ?? [];
+      final vitalSigns = loaded?.snapshot.content['vitalSigns'] as List? ?? [];
       final saved = await showCareResultDialog(
         context,
         task: task,
         repository: widget.repository,
         newKey: careCommandKey,
         resultValues: values.map((v) => Map<String, dynamic>.from(v as Map)).toList(),
+        vitalSigns: vitalSigns.map((v) => Map<String, dynamic>.from(v as Map)).toList(),
         quickCompletion: quickCompletion,
         reRecord: reRecord,
       );
-      if (saved == true && mounted) await load();
+      if (saved == true && mounted) {
+        await load();
+        await remeasureIfAwaiting(task['id'] as int);
+      }
       return saved == true;
     } finally {
       recording = false;
@@ -266,9 +273,39 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
       onRecord: canRecord(task) ? () => record(task) : null,
       onClaim: loaded?.offline == false && commands.contains('claim') ? () => claim(task) : null,
       onReRecord: canReRecord(task) ? () => record(task, reRecord: true) : null,
+      onRemeasure:
+          widget.alertsApi != null &&
+              loaded?.offline == false &&
+              task['awaitingRemeasurementConfirmation'] == true &&
+              task['residentId'] != null
+          ? () => remeasure(widget.alertsApi!, task)
+          : null,
       onNotPerform: canWrite && commands.contains('notPerform') && !pending ? () => notPerform(task) : null,
       onReport: widget.links != null && task['residentId'] != null ? () => report(task['residentId'] as int) : null,
     );
+  }
+
+  /// Vừa ghi giá trị nguy hiểm thì mở luôn form đo lại (BR-M06-04); đóng form thì việc vẫn "Chờ đo lại".
+  Future<void> remeasureIfAwaiting(int taskId) async {
+    final api = widget.alertsApi;
+    if (api == null || !mounted || loaded?.offline != false) return;
+    final task = (loaded?.snapshot.content['tasks'] as List? ?? [])
+        .map((t) => Map<String, dynamic>.from(t as Map))
+        .where((t) => t['id'] == taskId && t['awaitingRemeasurementConfirmation'] == true && t['residentId'] != null)
+        .firstOrNull;
+    if (task != null) await remeasure(api, task);
+  }
+
+  /// Đo lại công việc đo đang chờ xác nhận (005 FR-034, BR-M06-04).
+  Future<bool> remeasure(ApiClient api, Map<String, dynamic> task) async {
+    final saved = await showTaskRemeasureDialog(
+      context,
+      api: api,
+      residentId: task['residentId'] as int,
+      taskId: task['id'] as int,
+    );
+    if (saved == true && mounted) await load();
+    return saved == true;
   }
 
   /// Màn mở từ dòng của Checklist theo tuần ([CareChecklistScreen.taskId]): tải checklist của ca rồi hiện chi tiết đúng
@@ -616,6 +653,7 @@ class _TaskDetail extends StatefulWidget {
     required this.onRecord,
     required this.onClaim,
     this.onReRecord,
+    this.onRemeasure,
     required this.onNotPerform,
     required this.onReport,
   });
@@ -628,6 +666,7 @@ class _TaskDetail extends StatefulWidget {
   final Future<bool> Function()? onRecord;
   final Future<bool> Function()? onClaim;
   final Future<bool> Function()? onReRecord;
+  final Future<bool> Function()? onRemeasure;
   final Future<bool> Function()? onNotPerform;
   final Future<void> Function()? onReport;
 
@@ -667,7 +706,9 @@ class _TaskDetailState extends State<_TaskDetail> {
     final heading = text.titleSmall?.copyWith(fontWeight: FontWeight.w700);
 
     // Nút cuối màn là lệnh chính còn được phép: Ghi nhận kết quả, rồi Ghi nhận lại (Q-446), rồi Nhận công việc.
-    final primary = widget.onRecord != null
+    final primary = widget.onRemeasure != null
+        ? ('Đo lại', widget.onRemeasure!)
+        : widget.onRecord != null
         ? ('Ghi nhận kết quả', widget.onRecord!)
         : widget.onReRecord != null
         ? ('Ghi nhận lại', widget.onReRecord!)

@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
+import '../../common/offline/offline_queue.dart';
 import '../../common/residents/resident_avatar.dart';
 import '../../common/theme/app_theme.dart';
 import '../../common/widgets/status_pill.dart';
@@ -15,7 +16,11 @@ import 'resident_labels.dart';
 /// (US6). Chỉ đọc và chỉ trực tuyến: hợp đồng không có lệnh ghi ở màn này, mất mạng thì báo. Kết quả đã lọc theo phạm vi ở
 /// backend; vai trò không được xem (Nhân viên bếp) nhận 403 và màn hiện đúng câu backend trả.
 class ResidentLookupScreen extends StatefulWidget {
-  const ResidentLookupScreen({super.key, required this.api});
+  const ResidentLookupScreen({super.key, required this.api, this.queue, this.accountId});
+
+  /// Cho phần "Chỉ số" của hồ sơ ghi được khi mất mạng.
+  final OfflineQueue? queue;
+  final int? accountId;
 
   final ApiClient api;
 
@@ -77,7 +82,12 @@ class _ResidentLookupScreenState extends State<ResidentLookupScreen> {
   void _open(Map<String, dynamic> profile) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ResidentCardScreen(api: widget.api, id: profile['id'] as int),
+        builder: (_) => ResidentCardScreen(
+          api: widget.api,
+          id: profile['id'] as int,
+          queue: widget.queue,
+          accountId: widget.accountId,
+        ),
       ),
     );
   }

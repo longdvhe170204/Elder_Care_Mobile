@@ -49,6 +49,7 @@ class WeeklyChecklist extends StatefulWidget {
     required this.openTask,
     this.openDose,
     this.clock = DateTime.now,
+    this.openFirstOverdue = false,
   });
 
   /// Ca đã công bố bắt đầu trong khoảng ngày Việt Nam `[from, to)`.
@@ -58,6 +59,9 @@ class WeeklyChecklist extends StatefulWidget {
   final Future<void> Function(Map<String, dynamic> shift, Map<String, dynamic> task) openTask;
   final Future<bool> Function(String doseKey)? openDose;
   final DateTime Function() clock;
+
+  /// Mở từ trang chủ khi có việc quá hạn: vào thẳng việc quá hạn đầu tiên của ca hôm nay (chỉ một lần).
+  final bool openFirstOverdue;
 
   @override
   State<WeeklyChecklist> createState() => _WeeklyChecklistState();
@@ -74,6 +78,7 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
   final Map<int, Object> checklists = {};
   int generation = 0;
   bool openingDose = false;
+  bool _jumped = false;
 
   @override
   void initState() {
@@ -126,7 +131,7 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
   }
 
   /// Tải checklist của mọi ca bắt đầu trong ngày (thường một ca ngày, một ca đêm).
-  Future<void> selectDay(DateTime day) async {
+  Future<void> selectDay(DateTime day, {bool jump = true}) async {
     final token = ++generation;
     setState(() {
       selectedDay = day;
@@ -147,6 +152,29 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
           if (mounted && token == generation) setState(() => checklists[id] = result);
         }(),
     ]);
+    if (jump && widget.openFirstOverdue && !_jumped && mounted && token == generation) {
+      if (await _jumpFirstOverdue(day) || day != today) return;
+      // Sau nửa đêm, ca đêm còn chạy bắt đầu từ hôm qua: tìm việc quá hạn ở ngày trước, không có thì về lại hôm nay
+      final prev = day.subtract(const Duration(days: 1));
+      if (prev.isBefore(weekStart)) return;
+      await selectDay(prev, jump: false);
+      if (!await _jumpFirstOverdue(prev) && mounted) await selectDay(day, jump: false);
+    }
+  }
+
+  /// Mở việc quá hạn đầu tiên trong các ca của ngày [day] đã tải; true khi đã mở.
+  Future<bool> _jumpFirstOverdue(DateTime day) async {
+    for (final shift in shiftsOn(day)) {
+      final loaded = checklists[shift['id']];
+      if (loaded is! CareChecklistLoad) continue;
+      final tasks = (loaded.snapshot.content['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+      final first = tasks.where((t) => t['status'] == 'OVERDUE').firstOrNull;
+      if (first == null) continue;
+      _jumped = true;
+      await widget.openTask(shift, first);
+      return true;
+    }
+    return false;
   }
 
   Future<void> open(Map<String, dynamic> shift, Map<String, dynamic> task) async {
@@ -607,6 +635,9 @@ class _TaskRow extends StatelessWidget {
       onTap: onTap,
       tags: [
         _Tag(label: label, fill: fill, ink: ink),
+        // Công việc đo chờ xác nhận (BR-M06-04): phải nhìn thấy ngay ở danh sách
+        if (task['awaitingRemeasurementConfirmation'] == true)
+          const StatusPill(label: 'Chờ đo lại', tone: StatusTone.attention),
         if (pending) _Tag(label: 'Chưa đồng bộ', fill: scheme.surfaceContainerHighest, ink: scheme.onSurfaceVariant),
       ],
     );
