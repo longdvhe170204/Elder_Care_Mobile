@@ -342,4 +342,34 @@ void main() {
     // Màn Báo sự cố 4 bước (BF-06): mở từ công việc thì cụ đã chọn sẵn, vào thẳng bước chọn loại
     expect(find.text('Chuyện gì đã xảy ra?'), findsOneWidget);
   });
+
+  testWidgets('Q476_sauNuaDem_moSanNgayCuaCaDemDangDienRa_thayViecNhanBanGiao', (tester) async {
+    // 03:00 thứ hai 23/11 (giờ Việt Nam): ca đêm chủ nhật 22/11 18:00 – 23/11 07:00 đang diễn ra, ở tuần trước.
+    final backend = FakeBackend()
+      ..on('GET', '/me/permissions', 200, [
+        {'function': 'TASK_CHECKLIST', 'operation': 'VIEW'},
+      ])
+      ..on('GET', '/me/shifts', 200, [
+        {'id': 30, 'startsAt': '2026-11-22T11:00:00Z', 'endsAt': '2026-11-23T00:00:00Z', 'status': 'IN_PROGRESS'},
+        {'id': 31, 'startsAt': '2026-11-23T11:00:00Z', 'endsAt': '2026-11-24T00:00:00Z', 'status': 'PUBLISHED'},
+      ])
+      ..onRequest(
+        'GET',
+        '/checklist',
+        (r) => {
+          'loadedAt': '2026-11-22T20:00:00Z',
+          'tasks': [
+            if (r.url.queryParameters['shiftId'] == '30')
+              task(5, 'Tắm', 'NOT_YET_DUE', 77, 'Người kiểm thử', '2026-11-22T21:00:00Z'),
+          ],
+        },
+      )
+      ..on('GET', '/result-values', 200, <dynamic>[]);
+    final cache = CareChecklistCache(NativeDatabase.memory());
+    addTearDown(cache.close);
+    await home(tester, backend, cache, DateTime.utc(2026, 11, 22, 20));
+    expect(find.text('16–22/11'), findsOneWidget);
+    expect(find.text('Đang diễn ra'), findsOneWidget);
+    expect(find.text('Tắm'), findsOneWidget);
+  });
 }

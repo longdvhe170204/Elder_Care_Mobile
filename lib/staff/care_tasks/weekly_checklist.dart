@@ -86,7 +86,32 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
     today = _day(_vn(widget.clock()));
     weekStart = today.subtract(Duration(days: today.weekday - 1));
     selectedDay = today;
-    loadWeek(keepDay: true);
+    _openRunningShiftDay();
+  }
+
+  /// Sau nửa đêm, ca đêm đang diễn ra bắt đầu từ hôm qua: mở sẵn ngày bắt đầu của ca để thấy ngay việc đang làm (cả
+  /// việc vừa nhận bàn giao), không phải lùi về hôm qua.
+  Future<void> _openRunningShiftDay() async {
+    final now = widget.clock().toUtc();
+    final yesterday = today.subtract(const Duration(days: 1));
+    try {
+      final rows = await widget.shifts(yesterday, today);
+      final running = rows.any((s) {
+        final start = DateTime.parse(s['startsAt'] as String);
+        return _day(_vn(start)) == yesterday &&
+            !start.isAfter(now) &&
+            DateTime.parse(s['endsAt'] as String).isAfter(now);
+      });
+      if (running && mounted) {
+        setState(() {
+          selectedDay = yesterday;
+          weekStart = yesterday.subtract(Duration(days: yesterday.weekday - 1));
+        });
+      }
+    } on Exception {
+      // Không tải được ca hôm qua thì giữ hôm nay; loadWeek tự báo lỗi tải lịch ca.
+    }
+    if (mounted) await loadWeek(keepDay: true);
   }
 
   List<Map<String, dynamic>> shiftsOn(DateTime day) =>
