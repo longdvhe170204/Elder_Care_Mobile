@@ -9,8 +9,8 @@ import 'package:mobile/staff/procurement/record_purchase_screen.dart';
 import '../../support/fake_backend.dart';
 
 // Ghi đã mua trên app nhân viên (019 BF-18 bước 5, đề xuất U7 2026-12-04): mở từ Việc của tôi, chụp hóa đơn tải lên
-// POST /files rồi gửi POST /procurement-requests/{id}/record-purchased kèm Idempotency-Key; ngày mua không sau hôm nay;
-// vượt số được duyệt thì hiện số vượt, phần trăm và ô lý do.
+// POST /files rồi gửi POST /procurement-requests/{id}/record-purchased kèm Idempotency-Key; ngày mua không sau hôm nay.
+// Q-543: không kiểm vượt, không lý do vượt, không tự ứng. Q-544: yêu cầu tài sản chưa gắn tài sản thì ghi đã mua trên web.
 
 const _approved = {
   'id': 42,
@@ -53,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('batBuocTruong_roiGuiLenhKemAnhChungTuVaTuUng', (tester) async {
+  testWidgets('batBuocTruong_roiGuiLenhKemAnhChungTu', (tester) async {
     backend.on('POST', '/procurement-requests/42/record-purchased', 200, {});
     await pump(tester);
     expect(find.text('Gạo × 50'), findsOneWidget);
@@ -74,10 +74,8 @@ void main() {
     await tester.tap(find.text('Chụp hóa đơn'));
     await tester.pumpAndSettle();
     expect(find.text('Đã có 1 ảnh chứng từ'), findsOneWidget);
-    expect(find.textContaining('Vượt số được duyệt'), findsNothing);
-    await tester.ensureVisible(find.textContaining('Tôi tự ứng tiền túi'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Tôi tự ứng tiền túi'));
+    // Q-543: bỏ đánh dấu tự ứng
+    expect(find.textContaining('tự ứng'), findsNothing);
     await tester.ensureVisible(find.text('Lưu đã mua'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lưu đã mua'));
@@ -91,20 +89,20 @@ void main() {
       'purchasedOn': '2026-12-04',
       'supplier': 'Chợ Bến Thành',
       'receiptFileIds': [701],
-      'selfAdvanced': true,
     });
   });
 
-  testWidgets('vuotSoDuocDuyet_hienSoVaPhanTram_guiLyDo_loiBackendGiuGiaTri', (tester) async {
-    backend.on('POST', '/procurement-requests/42/record-purchased', 422, {
-      'status': 422,
-      'errorCode': 'REASON_REQUIRED',
-      'detail': 'Vượt số được duyệt quá mức cho phép: cần lý do',
+  testWidgets('Q543_vuotSoDuocDuyet_khongCanLyDo_loiBackendGiuGiaTri', (tester) async {
+    backend.on('POST', '/procurement-requests/42/record-purchased', 409, {
+      'status': 409,
+      'errorCode': 'STATE_CHANGED',
+      'detail': 'Yêu cầu đang ở trạng thái Đã hủy, không thực hiện được lệnh',
     });
     await pump(tester);
     await tester.enterText(find.byKey(const Key('purchase-actual')), '1800000');
     await tester.pump();
-    expect(find.text('Vượt số được duyệt 300.000 đ (20%).'), findsOneWidget);
+    expect(find.textContaining('Vượt số được duyệt'), findsNothing);
+    expect(find.byKey(const Key('purchase-reason')), findsNothing);
     await tester.enterText(find.byKey(const Key('purchase-supplier')), 'Chợ');
     await tester.tap(find.text('Chụp hóa đơn'));
     await tester.pumpAndSettle();
@@ -112,10 +110,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lưu đã mua'));
     await tester.pumpAndSettle();
-    expect(find.text('Vượt số được duyệt quá mức cho phép: cần lý do'), findsOneWidget);
+    expect(find.text('Yêu cầu đang ở trạng thái Đã hủy, không thực hiện được lệnh'), findsOneWidget);
 
     backend.on('POST', '/procurement-requests/42/record-purchased', 200, {});
-    await tester.enterText(find.byKey(const Key('purchase-reason')), 'Giá gạo tăng');
     await tester.ensureVisible(find.text('Lưu đã mua'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lưu đã mua'));
@@ -124,7 +121,7 @@ void main() {
     expect(backend.calls('POST', '/files'), hasLength(1));
     final calls = backend.calls('POST', '/procurement-requests/42/record-purchased');
     expect(calls, hasLength(2));
-    expect(jsonDecode(calls.last.body), containsPair('reason', 'Giá gạo tăng'));
+    expect(jsonDecode(calls.last.body), isNot(contains('reason')));
   });
 
   testWidgets('daGhiHoacKhongPhuTrach_khongHienForm', (tester) async {
@@ -138,7 +135,7 @@ void main() {
     expect(find.text('Lưu đã mua'), findsNothing);
   });
 
-  testWidgets('keToanDaDuaTien_khongHienOTuUng_taiSanChuaGanThiNhac', (tester) async {
+  testWidgets('Q544_taiSanChuaGanTaiSan_ghiDaMuaTrenWeb_khongHienForm', (tester) async {
     backend.on('GET', '/procurement-requests/42', 200, {
       ..._approved,
       'type': 'ASSET',
@@ -146,8 +143,15 @@ void main() {
     });
     await pump(tester);
     expect(find.text('Kế toán đã đưa tiền: 1.500.000 đ'), findsOneWidget);
-    expect(find.textContaining('Chưa gắn tài sản nào'), findsOneWidget);
-    expect(find.textContaining('Tôi tự ứng tiền túi'), findsNothing);
+    expect(find.textContaining('Yêu cầu tài sản ghi đã mua trên web'), findsOneWidget);
+    expect(find.text('Lưu đã mua'), findsNothing);
+  });
+
+  testWidgets('Q544_taiSanDaGanTaiSan_vanGhiDaMuaTrenApp', (tester) async {
+    backend.on('GET', '/procurement-requests/42', 200, {..._approved, 'type': 'ASSET', 'linkedSourceTotal': 1500000});
+    await pump(tester);
+    expect(find.textContaining('Yêu cầu tài sản ghi đã mua trên web'), findsNothing);
+    expect(find.text('Lưu đã mua'), findsOneWidget);
   });
 
   testWidgets('viecCuaToi_ghiDaMuaMoManApp_buocKhacVanLamTrenWeb', (tester) async {

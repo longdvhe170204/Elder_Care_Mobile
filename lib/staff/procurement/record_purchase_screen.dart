@@ -18,19 +18,11 @@ const _typeLabels = {
   'MEDICATION': 'Thuốc (loại đã bỏ)',
 };
 
-/// Phần vượt số được duyệt và phần trăm (một chữ số thập phân), `null` khi không vượt. Cùng cách tính với web `excessOf`.
-({int over, double? percent})? excessOf(int? actual, int? approved) {
-  if (actual == null || approved == null || actual <= approved) return null;
-  final over = actual - approved;
-  return (over: over, percent: approved > 0 ? (over * 1000 / approved).round() / 10 : null);
-}
-
-String _percent(double value) => value == value.roundToDouble() ? '${value.round()}' : '$value'.replaceAll('.', ',');
-
 /// Ghi đã mua trên app nhân viên (019 BF-18 bước 5, đề xuất U7 2026-12-04): người mua ở chợ chụp hóa đơn rồi ghi ngay,
 /// không phải chờ về máy tính. Mở từ Việc của tôi (bước `RECORD_PURCHASE`). Cùng trường và chữ với khung Ghi đã mua của
-/// web: số tiền thực tế, ngày mua (không sau hôm nay), nhà cung cấp, ảnh chứng từ (bắt buộc), tự ứng tiền túi (chỉ khi Kế
-/// toán chưa ghi đưa tiền, Q-470), lý do vượt khi số thực tế lớn hơn số được duyệt (mức cho phép do backend quyết, Q-468).
+/// web: số tiền thực tế, ngày mua (không sau hôm nay), nhà cung cấp, ảnh chứng từ (bắt buộc). Q-543: không kiểm vượt số
+/// được duyệt, không lý do vượt, không đánh dấu tự ứng. Q-544: yêu cầu tài sản chưa gắn tài sản thì ghi đã mua trên web, nơi
+/// ghi tăng tài sản cùng lúc.
 class RecordPurchaseScreen extends StatefulWidget {
   const RecordPurchaseScreen({
     super.key,
@@ -56,14 +48,12 @@ class RecordPurchaseScreen extends StatefulWidget {
 class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
   final _actual = TextEditingController();
   final _supplier = TextEditingController();
-  final _reason = TextEditingController();
   late final String _today = widget.today ?? todayInVietnam();
   late String _purchasedOn = _today;
   final List<(List<int>, String)> _photos = [];
 
   /// Mã tệp của ảnh đã tải ở lần gửi trước; đổi ảnh thì bỏ.
   List<int>? _uploadedIds;
-  bool _selfAdvanced = false;
   Map<String, dynamic>? _request;
   Object? _loadError;
   Map<String, String> _errors = {};
@@ -80,7 +70,6 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
   void dispose() {
     _actual.dispose();
     _supplier.dispose();
-    _reason.dispose();
     super.dispose();
   }
 
@@ -127,7 +116,6 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
     try {
       // Ảnh đã tải ở lần gửi trước (bị backend chặn) thì dùng lại, không tải lần nữa
       _uploadedIds ??= [for (final p in _photos) await _upload(p.$1, p.$2)];
-      final reason = _reason.text.trim();
       await widget.api.requestJson(
         'POST',
         '/procurement-requests/${widget.requestId}/record-purchased',
@@ -137,8 +125,6 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
           'purchasedOn': _purchasedOn,
           'supplier': _supplier.text.trim(),
           'receiptFileIds': _uploadedIds,
-          if (reason.isNotEmpty && _excess != null) 'reason': reason,
-          if (_selfAdvanced) 'selfAdvanced': true,
         },
       );
       if (!mounted) return;
@@ -152,8 +138,6 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  ({int over, double? percent})? get _excess => excessOf(_actualValue, (_request?['approvedAmount'] as num?)?.toInt());
 
   Future<void> _pickDate() async {
     final today = DateTime.parse(_today);
@@ -195,7 +179,6 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
     final type = '${request['type']}';
     final linkable = type == 'ASSET' || type == 'SERVICE';
     final noLink = linkable && !(((request['linkedSourceTotal'] as num?) ?? 0) > 0);
-    final excess = _excess;
 
     final summary = <Widget>[
       Text(_typeLabels[type] ?? type, style: theme.textTheme.titleMedium),
@@ -217,6 +200,18 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
       );
     }
 
+    if (type == 'ASSET' && noLink) {
+      return ListView(
+        children: [
+          ...summary,
+          const Text(
+            'Yêu cầu tài sản ghi đã mua trên web: ở đó nhập luôn các tài sản mua được để ghi tăng cùng lúc, số tiền thực tế '
+            'là tổng nguyên giá (Q-544).',
+          ),
+        ],
+      );
+    }
+
     // Cuộn cả form một lần (không dựng theo phần nhìn thấy) để lỗi dưới cùng và nút Lưu luôn có
     return SingleChildScrollView(
       child: Column(
@@ -231,10 +226,8 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
                 border: Border.all(color: theme.colorScheme.outlineVariant),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(
-                type == 'ASSET'
-                    ? 'Chưa gắn tài sản nào. Ghi tăng tài sản mua mới trên web và chọn yêu cầu này trước khi ghi đã mua.'
-                    : 'Chưa gắn kết quả bảo trì nào. Ghi kết quả bảo trì thuê ngoài trên web và chọn yêu cầu này trước khi ghi đã mua.',
+              child: const Text(
+                'Chưa gắn kết quả bảo trì nào. Ghi kết quả bảo trì thuê ngoài trên web và chọn yêu cầu này trước khi ghi đã mua.',
               ),
             ),
           TextField(
@@ -248,23 +241,6 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
               errorText: _errors['actual'],
             ),
           ),
-          if (excess != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Vượt số được duyệt ${money(excess.over)}'
-              '${excess.percent != null ? ' (${_percent(excess.percent!)}%)' : ''}.',
-            ),
-            TextField(
-              key: const Key('purchase-reason'),
-              controller: _reason,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Lý do vượt số được duyệt',
-                helperText: 'Bắt buộc khi vượt quá mức viện cho phép (mặc định 10%).',
-                helperMaxLines: 2,
-              ),
-            ),
-          ],
           const SizedBox(height: 12),
           InputDecorator(
             decoration: InputDecoration(labelText: 'Ngày mua', errorText: _errors['date']),
@@ -315,13 +291,11 @@ class _RecordPurchaseScreenState extends State<RecordPurchaseScreen> {
           ),
           Text(_photos.isEmpty ? 'Chưa có ảnh chứng từ' : 'Đã có ${_photos.length} ảnh chứng từ'),
           if (_errors['receipts'] != null) Text(_errors['receipts']!, style: error),
-          if (request['advance'] == null && request['selfAdvanced'] != true)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _selfAdvanced,
-              onChanged: _busy ? null : (v) => setState(() => _selfAdvanced = v ?? false),
-              title: const Text('Tôi tự ứng tiền túi để mua; viện thanh toán lại sau khi đối chiếu'),
-            ),
+          const SizedBox(height: 8),
+          const Text(
+            'Số thực tế khác số được duyệt vẫn ghi được. Đối chiếu xong, Kế toán trả người mua phần còn thiếu (không tạm ứng '
+            'thì trả toàn bộ) hoặc bộ phận trả lại phần tạm ứng thừa.',
+          ),
           if (_failure != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
