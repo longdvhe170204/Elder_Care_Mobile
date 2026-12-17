@@ -14,6 +14,7 @@ void main() {
           {'id': 31, 'contractNumber': 'HD-031', 'status': 'ACTIVE', 'residenceType': 'LONG_TERM_RESIDENTIAL'},
         ],
       })
+      ..on('GET', '/family-portal/residency-change-confirmations', 200, [])
       ..on('GET', '/residency-change-requests', 200, [
         {
           'approvalRequestId': 7,
@@ -38,5 +39,57 @@ void main() {
     await tester.tap(find.text('Gửi đề nghị mới'));
     await tester.pumpAndSettle();
     expect(find.text('Đề nghị điều chỉnh hợp đồng'), findsOneWidget);
+  });
+
+  testWidgets('BF08_choBanXacNhan_hienDauMan_ghiTenDichVu', (tester) async {
+    final backend = FakeBackend()
+      ..on('GET', '/family-portal/residents/5/contract', 200, {'contracts': []})
+      ..on('GET', '/residency-change-requests', 200, [])
+      ..on('GET', '/family-portal/residency-change-confirmations', 200, [
+        {
+          'id': 9,
+          'residentId': 5,
+          'sentAt': '2026-12-14T02:00:00Z',
+          'changeTypes': ['SERVICE'],
+          'newValue': {
+            'services': [
+              {'serviceId': 23, 'action': 'ADD'},
+            ],
+          },
+          'serviceNames': {'23': 'Vật lý trị liệu'},
+        },
+        {
+          'id': 10,
+          'residentId': 6,
+          'sentAt': '2026-12-14T02:00:00Z',
+          'changeTypes': ['CARE_LEVEL'],
+        },
+      ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: ChangeRequestsHome(api: backend.client(), residentId: 5)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chờ bạn xác nhận'), findsOneWidget);
+    expect(find.text('Thêm dịch vụ: Vật lý trị liệu'), findsOneWidget);
+    expect(find.text('Mức chăm sóc: —'), findsNothing);
+  });
+
+  testWidgets('BF08_khongCoDeNghiCho_khongHienMucChoXacNhan', (tester) async {
+    final backend = FakeBackend()
+      ..on('GET', '/family-portal/residents/5/contract', 200, {'contracts': []})
+      ..on('GET', '/residency-change-requests', 200, [])
+      ..on('GET', '/family-portal/residency-change-confirmations', 200, []);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: ChangeRequestsHome(api: backend.client(), residentId: 5)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Chờ bạn xác nhận'), findsNothing);
   });
 }

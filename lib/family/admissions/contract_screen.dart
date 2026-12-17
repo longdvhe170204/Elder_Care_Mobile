@@ -147,7 +147,8 @@ class _ContractCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final (statusLabel, tone) = _contractStatus[contract['status']] ?? ('${contract['status']}', StatusTone.neutral);
-    final end = contract['endDate'] as String?;
+    // Ngày kết thúc sau gia hạn bằng phụ lục (currentEndDate); endDate là ngày gốc của hợp đồng
+    final end = (contract['currentEndDate'] ?? contract['endDate']) as String?;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

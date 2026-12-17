@@ -467,7 +467,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             if (contract?['residenceType'] == 'DAY_CARE')
               const DropdownMenuItem(value: 'ARRIVAL_SCHEDULE', child: Text('Lịch đến (bán trú)')),
             // Gia hạn hoặc rút ngắn: chỉ hợp đồng có ngày kết thúc
-            if (_endOf(contract) != null) const DropdownMenuItem(value: 'DURATION', child: Text('Thời hạn hợp đồng')),
+            if (_endOf(contract) != null) const DropdownMenuItem(value: 'DURATION', child: Text('Ngày kết thúc hợp đồng')),
           ],
           onChanged: (v) => setState(() {
             _type = v;

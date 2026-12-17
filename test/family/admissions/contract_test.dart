@@ -43,6 +43,18 @@ void main() {
     expect(find.text('Sửa'), findsNothing);
   });
 
+  // Kiểm thử BF-08 2026-12-14: gia hạn bằng phụ lục đổi currentEndDate, endDate giữ ngày gốc của hợp đồng
+  testWidgets('FR_028_hienNgayKetThucSauGiaHan', (tester) async {
+    final backend = withResident(
+      contracts: [
+        {...contract(), 'endDate': '2026-12-06', 'currentEndDate': '2030-12-25'},
+      ],
+    );
+    await pumpScreen(tester, backend);
+
+    expect(find.text('Nội trú dài hạn, từ 10/11/2026 đến 25/12/2030'), findsOneWidget);
+  });
+
   testWidgets('FR_028_khongGoiEndpointCuaNhanVien', (tester) async {
     final backend = withResident(contracts: [contract()]);
     await pumpScreen(tester, backend);

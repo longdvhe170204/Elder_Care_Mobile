@@ -365,7 +365,7 @@ void main() {
     await pumpScreen(tester, backend);
     // hiện ngày kết thúc hiện hành (đã tính gia hạn)
     expect(find.textContaining('kết thúc 15/12/2026'), findsOneWidget);
-    await choose(tester, 'Nội dung thay đổi', 'Thời hạn hợp đồng');
+    await choose(tester, 'Nội dung thay đổi', 'Ngày kết thúc hợp đồng');
     expect(find.text('Giá trị mới'), findsNothing);
     expect(find.text('Hiện tại: kết thúc 15/12/2026'), findsOneWidget);
     expect(find.textContaining('liên hệ Hành chính'), findsOneWidget);
@@ -389,7 +389,7 @@ void main() {
   testWidgets('BF08_thoiHan_ngayTrungHienTaiHoacTruocNgayHieuLuc_baoTaiO', (tester) async {
     final backend = backendWithFixedTermContract();
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Thời hạn hợp đồng');
+    await choose(tester, 'Nội dung thay đổi', 'Ngày kết thúc hợp đồng');
     final field = find.widgetWithText(TextField, 'Ngày kết thúc mới (dd/MM/yyyy)');
     await tester.enterText(dateField(), '25/11/2026');
     await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình đổi kế hoạch');
@@ -409,6 +409,6 @@ void main() {
     await pumpScreen(tester, backendWithContract());
     await tester.tap(find.text('Nội dung thay đổi'));
     await tester.pumpAndSettle();
-    expect(find.text('Thời hạn hợp đồng'), findsNothing);
+    expect(find.text('Ngày kết thúc hợp đồng'), findsNothing);
   });
 }
