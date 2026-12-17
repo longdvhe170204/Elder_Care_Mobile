@@ -12,7 +12,7 @@ import 'common/offline/offline_database.dart';
 import 'common/offline/offline_queue.dart';
 
 /// Máy chủ đã deploy (VPS). Có tên miền thì đổi thành `https://<tên miền>`.
-const deployedServerUrl = 'http://160.187.229.110';
+const deployedServerUrl = 'https://eldercare.site';
 
 /// Địa chỉ backend. `--dart-define=API_BASE_URL=...` thắng nếu có; không có thì bản release (APK cài máy thật) gọi máy
 /// chủ đã deploy, bản debug gọi máy tính chạy máy ảo Android.

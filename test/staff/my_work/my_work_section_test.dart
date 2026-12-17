@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/common/theme/app_theme.dart';
+import 'package:mobile/staff/alerts/alerts_screen.dart';
+import 'package:mobile/staff/beds/bed_readiness_screen.dart';
+import 'package:mobile/staff/incidents/incidents_screen.dart';
 import 'package:mobile/staff/my_work/my_work_section.dart';
+import 'package:mobile/staff/notifications/call_reminder_screen.dart';
 
 import '../../support/fake_backend.dart';
 
@@ -64,6 +68,61 @@ void main() {
     await tester.tap(find.text('Đặng Văn Long · NCT-2026-009109'));
     await tester.pumpAndSettle();
     expect(openedApprovals, [77]);
+  });
+
+  // Kiểm thử 2026-12-15: giường chờ sẵn sàng là việc của Trưởng tầng, xác nhận được ngay trên app
+  testWidgets('giuongChoSanSang_moManXacNhanTrenApp', (tester) async {
+    backend
+      ..on('GET', '/me/work-items', 200, {
+        'total': 1,
+        'items': [
+          _item('BED_READINESS', 'BED', 9107, ['CONFIRM_BED_READY'], title: 'Giường G1 · Phòng 301 · Tầng 3'),
+        ],
+      })
+      ..on('GET', '/me/permissions', 200, [
+        {'function': 'BED_READINESS', 'operation': 'CREATE'},
+      ])
+      ..on('GET', '/beds/9107/readiness-conditions', 200, {
+        'allowed': true,
+        'disinfectionRequired': false,
+        'unmetConditions': [],
+      });
+    await pump(tester);
+
+    expect(find.text('Xác nhận sẵn sàng · chờ từ 28/11/2026'), findsOneWidget);
+    await tester.tap(find.text('Giường G1 · Phòng 301 · Tầng 3'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BedReadinessScreen), findsOneWidget);
+  });
+
+  // Kiểm thử 2026-12-15: app có sẵn màn Cảnh báo, Sự cố nên mở thẳng, không ghi "Làm trên web"
+  testWidgets('canhBaoSuCo_moManChiTietTrenApp', (tester) async {
+    backend.on('GET', '/me/work-items', 200, {
+      'total': 3,
+      'items': [
+        _item('CALL_REMINDER', 'CALL_REMINDER', 7, ['RECORD_CALL'], title: '3 lượt nhắc gọi điện chờ ghi kết quả'),
+        _item('ALERT', 'ALERT', 2, ['RECEIVE_ALERT'], title: 'Trần Văn A · mức Khẩn cấp'),
+        _item('INCIDENT', 'INCIDENT', 5, ['ASSIGN_INCIDENT'], title: 'Trần Văn B · mức Khẩn cấp'),
+      ],
+    });
+    await pump(tester);
+    expect(find.textContaining('Làm trên web'), findsNothing);
+
+    await tester.tap(find.text('Trần Văn A · mức Khẩn cấp'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AlertDetailPage>(find.byType(AlertDetailPage)).alertId, 2);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Trần Văn B · mức Khẩn cấp'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<IncidentDetailPage>(find.byType(IncidentDetailPage)).incidentId, 5);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('3 lượt nhắc gọi điện chờ ghi kết quả'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CallReminderScreen>(find.byType(CallReminderScreen)).id, 7);
   });
 
   testWidgets('quaNamViec_hienNamDong_vaXemTatCa', (tester) async {

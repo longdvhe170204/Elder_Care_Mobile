@@ -43,6 +43,8 @@ class _FamilyRootState extends State<FamilyRoot> {
   void initState() {
     super.initState();
     widget.push?.addListener(_onPush);
+    // Bấm thông báo mở app từ trạng thái tắt: thông báo có trước khi màn này nghe, nên xét ngay lúc dựng.
+    if (widget.push?.hasOpened ?? false) _tab = StaffTab.inbox;
     _selection.load();
   }
 
