@@ -359,14 +359,9 @@ class _IncidentSummary extends StatelessWidget {
     int byTime(Map<String, dynamic> a, Map<String, dynamic> b) => '${b['occurredAt']}'.compareTo('${a['occurredAt']}');
     final active = [...incidents.where((i) => i['processingStatus'] != 'RESOLVED')]..sort(byTime);
     final done = [...incidents.where((i) => i['processingStatus'] == 'RESOLVED')]..sort(byTime);
-    final weekAgo = DateTime.now().subtract(const Duration(days: 7));
-    bool isRecent(Map<String, dynamic> i) {
-      final at = DateTime.tryParse('${i['occurredAt']}');
-      return at == null || at.isAfter(weekAgo);
-    }
-
-    final recent = done.where(isRecent).toList();
-    final older = done.where((i) => !isRecent(i)).toList();
+    // Đã xong: chỉ hiện 3 sự cố mới nhất, phần còn lại thu gọn để màn không dài.
+    final recent = done.take(3).toList();
+    final older = done.skip(3).toList();
     final latest = ([...incidents]..sort(byTime)).firstOrNull;
     final latestAt = latest == null ? null : DateTime.tryParse('${latest['occurredAt']}');
     final daysSince = latestAt == null ? null : DateTime.now().difference(latestAt).inDays;
@@ -450,15 +445,9 @@ class _IncidentSummary extends StatelessWidget {
         ],
         if (done.isNotEmpty) ...[
           const SizedBox(height: 20),
-          Text('Đã xong', style: theme.textTheme.titleMedium),
+          Text('Đã xong (${done.length})', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          if (recent.isNotEmpty)
-            _Group([for (final i in recent) row(i)])
-          else
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text('7 ngày qua chưa có sự việc nào đã xong.', style: theme.textTheme.bodyMedium),
-            ),
+          _Group([for (final i in recent) row(i)]),
           if (older.isNotEmpty) _OlderIncidents(count: older.length, rows: [for (final i in older) row(i)]),
         ],
       ],
@@ -466,7 +455,7 @@ class _IncidentSummary extends StatelessWidget {
   }
 }
 
-/// Lịch sử cũ hơn 7 ngày: thu gọn sẵn để màn chính không bị ngập, bấm để xem hết 30 ngày.
+/// Các sự cố đã xong còn lại: thu gọn sẵn để màn chính không bị ngập, bấm để xem hết.
 class _OlderIncidents extends StatefulWidget {
   const _OlderIncidents({required this.count, required this.rows});
 
@@ -488,7 +477,7 @@ class _OlderIncidentsState extends State<_OlderIncidents> {
       TextButton.icon(
         onPressed: () => setState(() => _open = !_open),
         icon: Icon(_open ? LucideIcons.chevronUp : LucideIcons.chevronDown, size: 18),
-        label: Text(_open ? 'Thu gọn' : 'Xem lịch sử 30 ngày (${widget.count})'),
+        label: Text(_open ? 'Thu gọn' : 'Xem thêm (${widget.count})'),
       ),
     ],
   );
@@ -553,4 +542,3 @@ void _showIncidentDetail(BuildContext context, Map<String, dynamic> i, [String? 
     ),
   );
 }
-
