@@ -88,7 +88,10 @@ class ElderCareApp extends StatelessWidget {
         session: session,
         child: StaffRoot(session: session, queue: queue, push: push, pollInterval: const Duration(seconds: 10)),
       ),
-      AccountType.familyMember => FamilyRoot(session: session, push: push),
+      AccountType.familyMember => SessionGuard(
+        session: session,
+        child: FamilyRoot(session: session, push: push),
+      ),
       AccountType.resident => ResidentRoot(
         api: session.api,
         push: push,

@@ -46,6 +46,7 @@ class _SessionGuardState extends State<SessionGuard> {
   late DateTime _lastActive = widget.now();
   Duration? _timeout;
   Timer? _timer;
+  bool _checkingSession = false;
   Route<void>? _warning;
   Route<void>? _expired;
 
@@ -55,6 +56,10 @@ class _SessionGuardState extends State<SessionGuard> {
   void initState() {
     super.initState();
     _api.addResponseListener(_onResponse);
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      _tick();
+      if (timer.tick % 30 == 0) unawaited(_checkSession());
+    });
     _loadTimeout();
   }
 
@@ -71,9 +76,22 @@ class _SessionGuardState extends State<SessionGuard> {
       final seconds = UserInfo.fromJson((await _api.get('/me'))!).sessionIdleTimeoutSeconds;
       if (!mounted || seconds == null) return;
       _timeout = Duration(seconds: seconds);
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     } on Exception {
       // Mất mạng: không đếm trên máy; backend vẫn trả 401 SESSION_EXPIRED khi phiên đã hết
+    }
+  }
+
+  Future<void> _checkSession() async {
+    if (_expired != null || _checkingSession || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _checkingSession = true;
+    try {
+      await _api.requestJson('GET', '/me', headers: {'X-Background-Refresh': 'true'});
+    } on Exception {
+      // _onResponse xử lý 401. Mất mạng tạm thời thì thử lại ở lần sau.
+    } finally {
+      _checkingSession = false;
     }
   }
 
@@ -268,8 +286,8 @@ class _ExpiredScreenState extends State<_ExpiredScreen> {
         const AuthTitle('Phiên đăng nhập đã hết'),
         const SizedBox(height: 8),
         Text(
-          'Phiên kết thúc vì không có thao tác quá thời gian cho phép. Đăng nhập lại đúng tài khoản này để làm tiếp; '
-          'phần đang nhập vẫn còn nguyên.',
+          'Phiên có thể đã hết hạn hoặc tài khoản đã đăng nhập trên thiết bị khác. '
+          'Đăng nhập lại đúng tài khoản để tiếp tục phần đang nhập.',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
         ),

@@ -152,6 +152,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     return null;
   }
 
+  bool get _canChooseDayCare => _contract?['careLevel'] == 'BASIC';
+
   String? get _currentValue => _contract?['residenceType'] as String?;
 
   // Lịch đến gửi kèm khi sang bán trú, hoặc khi đổi riêng lịch đến của hợp đồng bán trú
@@ -167,6 +169,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   String? get _valueError {
     if (_type != 'RESIDENCE_TYPE') return null;
     if (_value == null) return 'Chọn giá trị mới';
+    if (_value == 'DAY_CARE' && !_canChooseDayCare) return 'Bán trú chỉ áp dụng mức chăm sóc cơ bản.';
     if (_value == _currentValue) return 'Giá trị mới trùng giá trị hiện tại';
     return null;
   }
@@ -467,7 +470,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             if (contract?['residenceType'] == 'DAY_CARE')
               const DropdownMenuItem(value: 'ARRIVAL_SCHEDULE', child: Text('Lịch đến (bán trú)')),
             // Gia hạn hoặc rút ngắn: chỉ hợp đồng có ngày kết thúc
-            if (_endOf(contract) != null) const DropdownMenuItem(value: 'DURATION', child: Text('Ngày kết thúc hợp đồng')),
+            if (_endOf(contract) != null)
+              const DropdownMenuItem(value: 'DURATION', child: Text('Ngày kết thúc hợp đồng')),
           ],
           onChanged: (v) => setState(() {
             _type = v;
@@ -491,7 +495,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             ),
             items: [
               for (final e in values.entries)
-                if (e.key != current) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                if (e.key != current && (e.key != 'DAY_CARE' || _canChooseDayCare))
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
             ],
             onChanged: (v) => setState(() {
               _value = v;
@@ -499,6 +504,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
               if (!_needsEndDate) _endDate.clear();
             }),
           ),
+          if (current != 'DAY_CARE' && !_canChooseDayCare)
+            Text('Bán trú chỉ áp dụng mức chăm sóc cơ bản.', style: text.bodySmall),
           if (_value != null && _value != 'DAY_CARE' && _value != 'SHORT_TERM_RESIDENTIAL') ...[
             const SizedBox(height: 4),
             Text(

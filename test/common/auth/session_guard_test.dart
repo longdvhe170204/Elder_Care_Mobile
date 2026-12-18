@@ -107,6 +107,16 @@ void main() {
     expect(find.text('đo huyết áp phòng 203'), findsOneWidget);
   });
 
+  testWidgets('BR_M15_15_phienBiThayThe_tuKhoaManHinh', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await pumpGuard(tester);
+    backend.on('GET', '/me', 401, {'status': 401, 'errorCode': 'SESSION_EXPIRED'});
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Phiên đăng nhập đã hết'), findsOneWidget);
+    expect(backend.calls('GET', '/me').last.headers['X-Background-Refresh'], 'true');
+  });
+
   testWidgets('FR_013a_backendTra401SessionExpired_hienManDangNhapLai', (tester) async {
     await pumpGuard(tester);
 
@@ -114,6 +124,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Phiên đăng nhập đã hết'), findsOneWidget);
+    expect(find.textContaining('thiết bị khác'), findsOneWidget);
   });
 
   testWidgets('FR_013a_saiMatKhau_oLaiManDangNhapLai_baoCauBackend', (tester) async {
