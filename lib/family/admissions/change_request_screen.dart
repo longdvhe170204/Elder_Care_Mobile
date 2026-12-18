@@ -6,7 +6,6 @@ import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/widgets/pick_time.dart';
 
-const _careLevels = {'BASIC': 'Cơ bản', 'REGULAR': 'Thường xuyên', 'SPECIAL': 'Đặc biệt'};
 const _residenceTypes = {
   'LONG_TERM_RESIDENTIAL': 'Nội trú dài hạn',
   'SHORT_TERM_RESIDENTIAL': 'Nội trú ngắn ngày',
@@ -18,7 +17,20 @@ const _reasonSuggestions = {
   'RESIDENCE_TYPE': ['Gia đình đổi lịch sinh hoạt', 'Gia đình muốn người thân ở lại viện qua đêm'],
   'ARRIVAL_SCHEDULE': ['Gia đình đổi ngày đưa người thân đến viện', 'Gia đình đổi giờ đón người thân'],
   'DURATION': ['Gia đình muốn gia hạn thời gian lưu trú', 'Gia đình muốn kết thúc lưu trú sớm hơn'],
+  'BED': ['Gia đình muốn người thân ở phòng ít người hơn', 'Gia đình muốn giảm chi phí phòng'],
+  'SERVICE': ['Gia đình muốn người thân tập phục hồi thêm', 'Gia đình muốn viện đưa người thân đi khám'],
 };
+
+const _periods = {'MONTH': 'tháng', 'DAY': 'ngày', 'SESSION': 'buổi'};
+
+// Tên loại phòng kèm phí lưu trú theo kỳ của hợp đồng (Q-548), ví dụ "Phòng đôi – 9.000.000 đ/tháng"
+String _roomTypeLabel(Map<String, dynamic> option) {
+  final price = option['unitPrice'];
+  if (price is! num) return '${option['name']} – chưa có đơn giá';
+  final grouped = price.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  final period = _periods[option['billingPeriod']];
+  return '${option['name']} – $grouped đ${period == null ? '' : '/$period'}';
+}
 
 const _reasonMax = 2000;
 
@@ -62,12 +74,19 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   final _date = TextEditingController();
   final _reason = TextEditingController();
   final _endDate = TextEditingController();
-  final Map<int, _Slot> _schedule = {};
+  // Lịch đến: các thứ đã chọn và một giờ đến, giờ về chung (D yêu cầu 2026-12-18, như web)
+  final Set<int> _schedule = {};
+  _Slot _slot = const _Slot(_defaultArrival, _defaultDeparture);
   final _key = _uuid();
   List<Map<String, dynamic>>? _contracts;
   int? _contractId;
   String? _type;
   String? _value;
+  // Loại phòng chọn được khi đề nghị đổi loại phòng (Q-548); null là chưa tải
+  List<Map<String, dynamic>>? _roomTypes;
+  // Dịch vụ thêm được (Q-550) và các dịch vụ đã chọn; null là chưa tải
+  List<Map<String, dynamic>>? _serviceOptions;
+  final Set<int> _services = {};
   bool _submitted = false;
   bool _busy = false;
   String? _error;
@@ -165,6 +184,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
       _parseIso(contract?['currentEndDate'] ?? contract?['endDate']);
 
   String? get _valueError {
+    if (_type == 'BED') return _value == null ? 'Chọn loại phòng mong muốn' : null;
+    if (_type == 'SERVICE') return _services.isEmpty ? 'Chọn ít nhất một dịch vụ' : null;
     if (_type != 'RESIDENCE_TYPE') return null;
     if (_value == null) return 'Chọn giá trị mới';
     if (_value == _currentValue) return 'Giá trị mới trùng giá trị hiện tại';
@@ -174,11 +195,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   String? get _scheduleError {
     if (!_needsSchedule) return null;
     if (_schedule.isEmpty) return 'Chọn ít nhất một ngày đến trong tuần';
-    for (final e in _schedule.entries) {
-      if (_minutes(e.value.depart) <= _minutes(e.value.arrive)) {
-        return '${_weekdays[e.key]}: giờ về phải sau giờ đến (bán trú không qua đêm)';
-      }
-    }
+    if (_minutes(_slot.depart) <= _minutes(_slot.arrive)) return 'Giờ về phải sau giờ đến (bán trú không qua đêm)';
     return null;
   }
 
@@ -216,29 +233,32 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     if (picked != null) setState(() => _endDate.text = _display(picked));
   }
 
-  Future<void> _pickTime(int day, {required bool arrival}) async {
-    final slot = _schedule[day]!;
+  Future<void> _pickTime({required bool arrival}) async {
     final picked = await pickTime(
       context,
-      initial: arrival ? slot.arrive : slot.depart,
+      initial: arrival ? _slot.arrive : _slot.depart,
       helpText: arrival ? 'Giờ đến' : 'Giờ về',
     );
     if (picked != null) {
-      setState(() => _schedule[day] = arrival ? _Slot(picked, slot.depart) : _Slot(slot.arrive, picked));
+      setState(() => _slot = arrival ? _Slot(picked, _slot.depart) : _Slot(_slot.arrive, picked));
     }
   }
 
   Map<String, dynamic> _newValue() {
     final schedule = [
-      for (final day in _schedule.keys.toList()..sort())
-        {
-          'dayOfWeek': day,
-          'arrivalTime': _hhmm(_schedule[day]!.arrive),
-          'departureTime': _hhmm(_schedule[day]!.depart),
-        },
+      for (final day in _schedule.toList()..sort())
+        {'dayOfWeek': day, 'arrivalTime': _hhmm(_slot.arrive), 'departureTime': _hhmm(_slot.depart)},
     ];
     if (_type == 'ARRIVAL_SCHEDULE') return {'arrivalSchedule': schedule};
     if (_type == 'DURATION') return {'endDate': _iso(_parse(_endDate.text)!)};
+    if (_type == 'BED') return {'preferredRoomTypeId': int.parse(_value!)};
+    if (_type == 'SERVICE') {
+      return {
+        'services': [
+          for (final id in _services) {'serviceId': id, 'action': 'ADD'},
+        ],
+      };
+    }
     return {
       'residenceType': _value,
       if (_needsSchedule) 'arrivalSchedule': schedule,
@@ -246,7 +266,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     };
   }
 
-  // Loại thay đổi đi kèm (FR-041); không gửi BED vì cần newBedId, Hành chính thêm khi hoàn thiện
+  // Loại thay đổi đi kèm (FR-041). Loại phòng (BED) chỉ gửi loại phòng mong muốn, Hành chính chọn giường (Q-548)
   List<String> _changeTypes() => [
     _type!,
     if (_type == 'RESIDENCE_TYPE' && _needsSchedule) 'ARRIVAL_SCHEDULE',
@@ -258,6 +278,28 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     if (reason.isEmpty) return 'Nhập lý do';
     if (reason.length < 5) return 'Lý do quá ngắn, ghi rõ hơn để Hành chính xem xét';
     return null;
+  }
+
+  Future<void> _loadRoomTypes() async {
+    final contractId = _contractId;
+    setState(() => _roomTypes = null);
+    try {
+      final items = await widget.api.getList('/residency-change-requests/room-type-options?contractId=$contractId');
+      if (mounted && contractId == _contractId) setState(() => _roomTypes = items.cast<Map<String, dynamic>>());
+    } on Exception catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _loadServices() async {
+    final contractId = _contractId;
+    setState(() => _serviceOptions = null);
+    try {
+      final items = await widget.api.getList('/residency-change-requests/service-options?contractId=$contractId');
+      if (mounted && contractId == _contractId) setState(() => _serviceOptions = items.cast<Map<String, dynamic>>());
+    } on Exception catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
   }
 
   Future<void> _pickDate() async {
@@ -314,16 +356,15 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     }
   }
 
-  // Lịch đến hằng tuần: chọn thứ, mỗi thứ có giờ đến và giờ về (mặc định 07:30 → 16:30)
+  // Lịch đến hằng tuần: chọn thứ, một giờ đến và giờ về chung (mặc định 07:30 → 16:30)
   List<Widget> _scheduleEditor(TextTheme text) {
     final error = _submitted ? _scheduleError : null;
-    final days = _schedule.keys.toList()..sort();
     return [
       const SizedBox(height: 16),
       Text('Lịch đến hằng tuần', style: text.titleSmall),
       const SizedBox(height: 4),
       Text(
-        'Chọn các thứ trong tuần người thân đến viện, rồi chỉnh giờ đến và giờ về. Bán trú không qua đêm. '
+        'Chọn các thứ trong tuần người thân đến viện, rồi chỉnh giờ đến và giờ về chung. Bán trú không qua đêm. '
         'Nghỉ hoặc đi thêm ngày lẻ thì báo vắng hoặc đăng ký buổi phát sinh, không cần đổi lịch này.',
         style: text.bodySmall,
       ),
@@ -335,39 +376,31 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
           for (final d in _weekdays.entries)
             FilterChip(
               label: Text(d.value),
-              selected: _schedule.containsKey(d.key),
-              onSelected: (on) => setState(() {
-                if (on) {
-                  _schedule[d.key] = const _Slot(_defaultArrival, _defaultDeparture);
-                } else {
-                  _schedule.remove(d.key);
-                }
-              }),
+              selected: _schedule.contains(d.key),
+              onSelected: (on) => setState(() => on ? _schedule.add(d.key) : _schedule.remove(d.key)),
             ),
         ],
       ),
-      for (final day in days)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(
-            children: [
-              SizedBox(width: 84, child: Text(_weekdays[day]!, style: text.bodyMedium)),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _pickTime(day, arrival: true),
-                  child: Text('Đến ${_hhmm(_schedule[day]!.arrive)}'),
-                ),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _pickTime(arrival: true),
+                child: Text('Giờ đến ${_hhmm(_slot.arrive)}'),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _pickTime(day, arrival: false),
-                  child: Text('Về ${_hhmm(_schedule[day]!.depart)}'),
-                ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _pickTime(arrival: false),
+                child: Text('Giờ về ${_hhmm(_slot.depart)}'),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ),
       if (error != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -414,7 +447,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     const values = _residenceTypes;
     final contract = _contract;
     final current = _currentValue;
-    final tomorrow = _today.add(const Duration(days: 1));
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -437,23 +469,15 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             // Lịch đến chỉ có ở hợp đồng bán trú; loại này không còn thì bỏ chọn
             if (_contract?['residenceType'] != 'DAY_CARE' && _type == 'ARRIVAL_SCHEDULE') _type = null;
             if (_endOf(_contract) == null && _type == 'DURATION') _type = null;
+            if (_contract?['residenceType'] == 'DAY_CARE' && _type == 'BED') _type = null;
+            if (_type == 'BED') _loadRoomTypes();
+            if (_type == 'SERVICE') _loadServices();
+            _services.clear();
             _value = null;
             _schedule.clear();
             _endDate.clear();
           }),
         ),
-        if (contract != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            [
-              if (contract['residenceType'] != null) 'Hiện tại: ${_residenceTypes[contract['residenceType']]}',
-              if (contract['careLevel'] != null) 'mức ${_careLevels[contract['careLevel']]}',
-              if (_parseIso(contract['startDate']) != null) 'bắt đầu ${_display(_parseIso(contract['startDate'])!)}',
-              if (_endOf(contract) != null) 'kết thúc ${_display(_endOf(contract)!)}',
-            ].join(', '),
-            style: text.bodySmall,
-          ),
-        ],
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: _type,
@@ -467,18 +491,28 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             if (contract?['residenceType'] == 'DAY_CARE')
               const DropdownMenuItem(value: 'ARRIVAL_SCHEDULE', child: Text('Lịch đến (bán trú)')),
             // Gia hạn hoặc rút ngắn: chỉ hợp đồng có ngày kết thúc
-            if (_endOf(contract) != null) const DropdownMenuItem(value: 'DURATION', child: Text('Ngày kết thúc hợp đồng')),
+            if (_endOf(contract) != null)
+              const DropdownMenuItem(value: 'DURATION', child: Text('Ngày kết thúc hợp đồng')),
+            // Q-548: người đại diện chọn loại phòng mong muốn, Hành chính chọn giường; bán trú không có phòng
+            if (contract != null && contract['residenceType'] != 'DAY_CARE')
+              const DropdownMenuItem(value: 'BED', child: Text('Loại phòng')),
+            // Q-550: người đại diện chỉ đề nghị thêm dịch vụ; bớt dịch vụ liên hệ Hành chính
+            const DropdownMenuItem(value: 'SERVICE', child: Text('Thêm dịch vụ')),
           ],
           onChanged: (v) => setState(() {
             _type = v;
             _value = null;
+            if (v == 'BED') _loadRoomTypes();
+            if (v == 'SERVICE') _loadServices();
+            _services.clear();
             if (!_needsEndDate) _endDate.clear();
             if (!_needsSchedule) _schedule.clear();
           }),
         ),
         const SizedBox(height: 4),
-        // Đổi phòng cần giường trống và dịch vụ chỉ đổi qua mức chăm sóc (Q-445, Q-492): làm tại quầy
-        Text('Muốn đổi phòng hoặc dịch vụ, vui lòng liên hệ Hành chính của viện.', style: text.bodySmall),
+        Text('Muốn bớt dịch vụ, vui lòng liên hệ Hành chính của viện.', style: text.bodySmall),
+        if (_type == 'BED') ..._roomTypeEditor(),
+        if (_type == 'SERVICE') ..._serviceEditor(),
         if (_type == 'RESIDENCE_TYPE') ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
@@ -538,7 +572,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
           keyboardType: TextInputType.datetime,
           decoration: InputDecoration(
             labelText: 'Ngày hiệu lực mong muốn (dd/MM/yyyy)',
-            helperText: 'Duyệt muộn hơn ngày này thì thay đổi tính từ ngày duyệt.',
+            helperText: 'Duyệt sau ngày này thì tính từ ngày duyệt.',
             errorText: _submitted ? _dateError : null,
             suffixIcon: IconButton(
               tooltip: 'Chọn ngày trên lịch',
@@ -547,20 +581,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             ),
           ),
           onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          children: [
-            ActionChip(
-              label: Text('Ngày mai (${_display(tomorrow)})'),
-              onPressed: () => setState(() => _date.text = _display(tomorrow)),
-            ),
-            ActionChip(
-              label: const Text('Đầu tháng sau'),
-              onPressed: () => setState(() => _date.text = _display(DateTime(_today.year, _today.month + 1))),
-            ),
-          ],
         ),
         const SizedBox(height: 12),
         TextField(
@@ -587,6 +607,67 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
       ],
     );
   }
+}
+
+extension on _ChangeRequestScreenState {
+  List<Widget> _serviceEditor() {
+    final options = _serviceOptions;
+    if (options == null) return const [SizedBox(height: 12), LinearProgressIndicator()];
+    final error = _submitted ? _valueError : null;
+    return [
+      const SizedBox(height: 12),
+      Text('Dịch vụ muốn thêm', style: Theme.of(context).textTheme.titleSmall),
+      if (options.isEmpty) const Text('Viện chưa có dịch vụ nào thêm được vào hợp đồng.'),
+      for (final o in options)
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _services.contains(o['serviceId']),
+          title: Text(_serviceLabel(o)),
+          // ignore: invalid_use_of_protected_member
+          onChanged: (v) => setState(() {
+            final id = o['serviceId'] as int;
+            v == true ? _services.add(id) : _services.remove(id);
+          }),
+        ),
+      if (error != null) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+    ];
+  }
+
+  List<Widget> _roomTypeEditor() {
+    final options = _roomTypes;
+    if (options == null) return const [SizedBox(height: 12), LinearProgressIndicator()];
+    final current = options.where((o) => o['current'] == true).map((o) => o['name'] as String).firstOrNull;
+    final others = options.where((o) => o['current'] != true).toList();
+    return [
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        key: ValueKey('room-$_contractId'),
+        initialValue: _value,
+        decoration: InputDecoration(
+          labelText: 'Loại phòng mong muốn',
+          helperText: others.isEmpty
+              ? 'Viện chưa có loại phòng khác'
+              : current != null
+              ? 'Hiện tại: $current'
+              : null,
+          errorText: _submitted ? _valueError : null,
+        ),
+        items: [for (final o in others) DropdownMenuItem(value: '${o['roomTypeId']}', child: Text(_roomTypeLabel(o)))],
+        // ignore: invalid_use_of_protected_member
+        onChanged: (v) => setState(() => _value = v),
+      ),
+    ];
+  }
+}
+
+// Tên dịch vụ kèm đơn giá theo đơn vị (Q-550), ví dụ "Tập đi – 800.000 đ/tháng"
+String _serviceLabel(Map<String, dynamic> option) {
+  final price = option['unitPrice'];
+  if (price is! num) return '${option['name']} – chưa có đơn giá';
+  final grouped = price.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  final unit = option['unit'] as String?;
+  return '${option['name']} – $grouped đ${unit == null || unit.isEmpty ? '' : '/$unit'}';
 }
 
 String _uuid() {
