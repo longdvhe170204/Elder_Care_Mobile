@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
-import 'change_confirmation_screen.dart';
 import 'change_request_history_screen.dart';
 import 'change_request_screen.dart';
 
 /// Lối vào "Điều chỉnh hợp đồng" của người đại diện (BF-08): gửi đề nghị mới và theo dõi từng bước các đề nghị đã gửi
-/// (gửi → Hành chính hoàn thiện → Quản lý viện duyệt → ký phụ lục → có hiệu lực). Gửi xong quay lại thì tải lại danh sách. Đề nghị viện đang chờ
-/// người đại diện xác nhận hiện ở mục "Chờ bạn xác nhận" đầu màn, không chỉ mở được từ thông báo.
+/// (gửi → Hành chính hoàn thiện → Quản lý viện duyệt → ký phụ lục → có hiệu lực). Gửi xong quay lại thì tải lại danh sách.
+/// Không còn mục "Chờ bạn xác nhận": gia đình đồng ý bằng việc ký phụ lục (Q-555).
 class ChangeRequestsHome extends StatefulWidget {
   const ChangeRequestsHome({super.key, required this.api, required this.residentId});
 
@@ -42,12 +41,6 @@ class _ChangeRequestsHomeState extends State<ChangeRequestsHome> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: FilledButton.icon(onPressed: _new, icon: const Icon(Icons.add), label: const Text('Gửi đề nghị mới')),
-        ),
-        ChangeConfirmationList(
-          key: ValueKey('pending-$_reload'),
-          api: widget.api,
-          residentId: widget.residentId,
-          embedded: true,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
