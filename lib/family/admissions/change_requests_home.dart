@@ -6,7 +6,7 @@ import 'change_request_screen.dart';
 
 /// Lối vào "Điều chỉnh hợp đồng" của người đại diện (BF-08): gửi đề nghị mới và theo dõi từng bước các đề nghị đã gửi
 /// (gửi → Hành chính hoàn thiện → Quản lý viện duyệt → ký phụ lục → có hiệu lực). Gửi xong quay lại thì tải lại danh sách.
-/// Không còn mục "Chờ bạn xác nhận": gia đình đồng ý bằng việc ký phụ lục (Q-555).
+/// Không còn mục "Chờ bạn xác nhận": gia đình đồng ý bằng việc ký phụ lục (Q-557).
 class ChangeRequestsHome extends StatefulWidget {
   const ChangeRequestsHome({super.key, required this.api, required this.residentId});
 

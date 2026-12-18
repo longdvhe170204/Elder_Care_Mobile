@@ -12,7 +12,7 @@ import 'sos_outside_screen.dart';
 
 /// Tab Thông báo của người thân (009 T031): hộp thông báo chung, kèm nút mở màn nguồn mà app người thân có. Thông báo
 /// `RECIPIENT_CONFIRMATION_REQUESTED` có nguồn `M12.RECIPIENT_CONFIRMATION` mở màn xác nhận người nhận (013 T019; FR-017,
-/// FR-030); nguồn không mở được (`canOpen` false) thì không có nút (bỏ xác nhận thay đổi lưu trú, Q-555). Thông báo nguồn
+/// FR-030); nguồn không mở được (`canOpen` false) thì không có nút (bỏ xác nhận thay đổi lưu trú, Q-557). Thông báo nguồn
 /// `M02.RESIDENCY_CHANGE` (gửi duyệt, kết quả, phụ lục đã áp dụng; 004 M3)
 /// mở danh sách đề nghị đã gửi, cùng lý do không dựa vào `canOpen`. Demo 2026-11-25 (004 FR-026 bổ sung): nhắc hợp đồng
 /// sắp hết hạn, ngắn ngày tới hạn, quá hạn (`M02.CONTRACT_EXPIRING`, `M02.SHORT_TERM_CONTRACT`, `M02.CONTRACT_OVERDUE`)
