@@ -344,7 +344,7 @@ class _StaffRootState extends State<StaffRoot> {
     return switch (feature) {
       StaffFeature.familyMedication => (
         'Thuốc gia đình gửi',
-        'Lô thuốc gia đình gửi',
+        'Thuốc gia đình gửi',
         LucideIcons.packageOpen,
         () => FamilyMedicationScreen(api: api),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/notifications/notification_api.dart' show newIdempotencyKey;
+import '../balance/family_documents_screen.dart' show FileSharer, shareFile;
 import 'arrival_schedule_text.dart';
 
 const _changeTypes = {
@@ -76,11 +77,15 @@ enum StepPhase { done, current, failed, pending }
 /// Yêu cầu thay đổi lưu trú người đại diện đã gửi (004 FR-039; 000 FR-042: người lập xem được yêu cầu của mình), mới nhất
 /// trước, theo từng hợp đồng của người thân (api-012 `GET /family-portal/residents/{residentId}/contract`, api-004
 /// `GET /residency-change-requests?contractId=`). Trạng thái theo yêu cầu phê duyệt và phụ lục. Chỉ trực tuyến.
+///
+/// Q-562 (D chốt 2026-12-19): gồm cả yêu cầu Hành chính lập khi người nhà đến viện; phụ lục đã ký thì có nút xem bản
+/// scan đã ký (`GET /files/{signedFileId}`), chưa ký thì chưa xem được.
 class ChangeRequestHistory extends StatefulWidget {
-  const ChangeRequestHistory({super.key, required this.api, required this.residentId});
+  const ChangeRequestHistory({super.key, required this.api, required this.residentId, this.share = shareFile});
 
   final ApiClient api;
   final int residentId;
+  final FileSharer share;
 
   @override
   State<ChangeRequestHistory> createState() => _ChangeRequestHistoryState();
@@ -98,6 +103,27 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
   bool _showDone = false;
   bool _busy = false;
   String? _error;
+  int? _opening;
+
+  /// Bản scan phụ lục đã ký (PDF, JPG hoặc PNG) mở bằng bảng chia sẻ như bản hợp đồng (Q-558).
+  Future<void> _openSigned(Map<String, dynamic> r) async {
+    final fileId = (r['addendum'] as Map<String, dynamic>)['signedFileId'] as int;
+    setState(() => _opening = fileId);
+    try {
+      final bytes = await widget.api.getBytes('/files/$fileId');
+      final (ext, mime) = bytes.length > 3 && bytes[0] == 0x89 && bytes[1] == 0x50
+          ? ('png', 'image/png')
+          : bytes.length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8
+          ? ('jpg', 'image/jpeg')
+          : ('pdf', 'application/pdf');
+      final no = (r['addendum'] as Map<String, dynamic>)['addendumNo'];
+      await widget.share(bytes, 'phu-luc-${no ?? r['approvalRequestId']}.$ext', mime);
+    } on Exception catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(backendMessage(e))));
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
+  }
 
   @override
   void initState() {
@@ -167,6 +193,42 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     await _load();
   }
 
+  /// Q-564: Bác sĩ đánh giá lại khác mức gia đình đề nghị; gia đình chọn tiếp tục với mức đề nghị
+  /// (`POST /residency-change-requests/{id}/continue-after-assessment`) hoặc hủy đề nghị.
+  Future<void> _continueAfterAssessment(Map<String, dynamic> r) async {
+    final id = r['approvalRequestId'] as int;
+    final level = _careLevels[(r['newValue'] as Map<String, dynamic>?)?['careLevel']] ?? '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Tiếp tục với mức đề nghị?'),
+        content: Text('Gia đình giữ mức $level dù Bác sĩ đánh giá khác. Hành chính sẽ hoàn thiện và gửi duyệt.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Quay lại')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Tiếp tục')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await widget.api.post(
+        '/residency-change-requests/$id/continue-after-assessment',
+        const {},
+        headers: {'Idempotency-Key': newIdempotencyKey()},
+      );
+      messenger?.showSnackBar(const SnackBar(content: Text('Đã báo viện tiếp tục với mức đề nghị')));
+    } on ApiUnreachable {
+      messenger?.showSnackBar(const SnackBar(content: Text('Cần có mạng để gửi quyết định. Thử lại sau.')));
+    } on Exception catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text(backendMessage(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    await _load();
+  }
+
   static String _date(Object? iso) {
     final d = iso is String ? DateTime.tryParse(iso) : null;
     if (d == null) return '—';
@@ -195,11 +257,27 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     final addendum = r['addendum'] as Map<String, dynamic>?;
     switch (r['status']) {
       case 'DRAFT':
+        // Q-564: đổi mức chờ Bác sĩ đánh giá lại; khác mức đề nghị thì chờ gia đình quyết định
+        switch (r['careLevelReview']) {
+          case 'AWAITING_ASSESSMENT':
+            return 'Chờ Bác sĩ đánh giá lại mức chăm sóc';
+          case 'AWAITING_FAMILY_DECISION':
+            final assessed = _careLevels[(r['assessedCareLevel'] as Map<String, dynamic>?)?['careLevel']];
+            return assessed == null
+                ? 'Bác sĩ đánh giá khác mức gia đình đề nghị'
+                : 'Bác sĩ đánh giá mức $assessed, khác mức gia đình đề nghị';
+        }
         return 'Hành chính đang hoàn thiện';
       case 'PENDING_APPROVAL':
         return 'Chờ Quản lý viện duyệt';
       case 'APPROVED':
-        if (addendum?['status'] == 'PENDING_SIGNATURE') return 'Đã duyệt, chờ ký phụ lục với viện';
+        if (addendum?['status'] == 'PENDING_SIGNATURE') {
+          // Q-559: Hành chính hẹn ngày ký thì báo ngày hẹn
+          final appointment = addendum?['signingAppointmentDate'];
+          return appointment == null
+              ? 'Đã duyệt, chờ ký phụ lục với viện'
+              : 'Đã duyệt, hẹn ký phụ lục tại viện ngày ${_date(appointment)}';
+        }
         return 'Đã duyệt, hiệu lực từ ${_date(addendum?['effectiveDate'] ?? r['requestedEffectiveDate'])}';
       case 'APPLIED':
         return 'Đã áp dụng từ ${_date(addendum?['effectiveDate'] ?? r['requestedEffectiveDate'])}';
@@ -252,7 +330,7 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
 
   static const stepLabels = [
     'Gửi đề nghị',
-    'Hành chính hoàn thiện, xác nhận với gia đình',
+    'Hành chính hoàn thiện',
     'Quản lý viện duyệt',
     'Ký phụ lục hợp đồng tại viện',
     'Có hiệu lực',
@@ -296,9 +374,15 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                 Expanded(
                   child: Text(
                     [
-                      stepLabels[i],
+                      // Q-562: Hành chính lập khi người nhà đến viện làm trực tiếp
+                      i == 0 && r['requestedAtFacility'] == true ? 'Lập yêu cầu tại viện' : stepLabels[i],
                       // Ngày hiệu lực thực tế có khi phụ lục đã tạo (ngày muộn nhất của mong muốn, duyệt, ký)
                       if (i == 4 && addendum?['effectiveDate'] != null) 'từ ${_date(addendum!['effectiveDate'])}',
+                      // Q-559: ngày hẹn ký khi phụ lục còn chờ ký
+                      if (i == 3 &&
+                          addendum?['status'] == 'PENDING_SIGNATURE' &&
+                          addendum?['signingAppointmentDate'] != null)
+                        'ngày ${_date(addendum!['signingAppointmentDate'])}',
                     ].join(' '),
                     style: phases[i] == StepPhase.current || phases[i] == StepPhase.failed
                         ? theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)
@@ -405,6 +489,32 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                   const SizedBox(height: 8),
                   Text('Ngày hiệu lực mong muốn ${_date(r['requestedEffectiveDate'])}', style: text.bodySmall),
                   if (r['reason'] is String) Text('Lý do: ${r['reason']}', style: text.bodySmall),
+                  // Q-562: chỉ khi đã ký mới xem được phụ lục
+                  if ((r['addendum'] as Map<String, dynamic>?)?['signedFileId'] is int) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _opening != null ? null : () => _openSigned(r),
+                        icon: const Icon(Icons.description_outlined),
+                        label: const Text('Xem phụ lục đã ký'),
+                      ),
+                    ),
+                  ],
+                  if (r['careLevelReview'] == 'AWAITING_FAMILY_DECISION' &&
+                      _cancellable.containsKey(r['approvalRequestId'])) ...[
+                    const SizedBox(height: 8),
+                    Text('Gia đình chọn tiếp tục với mức đã đề nghị hoặc hủy đề nghị.', style: text.bodySmall),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton.icon(
+                        onPressed: _busy ? null : () => _continueAfterAssessment(r),
+                        icon: const Icon(Icons.check),
+                        label: const Text('Tiếp tục với mức đề nghị'),
+                      ),
+                    ),
+                  ],
                   if (_cancellable.containsKey(r['approvalRequestId'])) ...[
                     const SizedBox(height: 8),
                     Align(

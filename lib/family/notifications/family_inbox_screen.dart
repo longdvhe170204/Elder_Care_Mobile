@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/notifications/notification_inbox.dart';
 import '../../common/notifications/push_coordinator.dart';
+import '../../common/widgets/header_app_bar.dart';
 import '../admissions/change_request_history_screen.dart';
 import '../admissions/contract_screen.dart';
 import '../admissions/ending_request_screen.dart';
 import '../belongings/recipient_confirmation_screen.dart';
 import '../charges/costs_from_notice_screen.dart';
+import '../portal/family_selection.dart';
+import '../portal/family_tabs.dart' show FamilyIncidentsTab;
 import 'sos_outside_screen.dart';
 
 /// Tab Thông báo của người thân (009 T031): hộp thông báo chung, kèm nút mở màn nguồn mà app người thân có. Thông báo
@@ -19,16 +22,25 @@ import 'sos_outside_screen.dart';
 /// mở màn Hợp đồng; bảng chi phí đã chốt (`M11.COST_STATEMENT`) mở màn Chi phí của người cao tuổi đó. Hai loại này
 /// cũng không dựa vào `canOpen`.
 class FamilyInboxScreen extends StatelessWidget {
-  const FamilyInboxScreen({super.key, required this.api, this.push});
+  const FamilyInboxScreen({super.key, required this.api, this.push, this.resident});
 
   final ApiClient api;
   final PushCoordinator? push;
+
+  /// Người cao tuổi đang chọn ở Trang chủ, để nút Xem sự cố mở đúng màn Sự cố của cụ.
+  final FamilyResident? resident;
 
   Widget? _sourceAction(BuildContext context, Map<String, dynamic> n) {
     final source = n['sourceRecord'] as Map<String, dynamic>?;
     if (source == null) return null;
     const contractNotices = {'M02.CONTRACT_EXPIRING', 'M02.SHORT_TERM_CONTRACT', 'M02.CONTRACT_OVERDUE'};
-    const alwaysOpen = {'M02.RESIDENCY_CHANGE', 'M02.ENDING_REQUEST', 'M11.COST_STATEMENT', ...contractNotices};
+    const alwaysOpen = {
+      'M02.RESIDENCY_CHANGE',
+      'M02.ENDING_REQUEST',
+      'M05.INCIDENT',
+      'M11.COST_STATEMENT',
+      ...contractNotices,
+    };
     if (source['canOpen'] == false && !alwaysOpen.contains(source['type'])) return null;
     final id = int.tryParse(source['id'] as String? ?? '');
     if (id == null) return null;
@@ -42,11 +54,23 @@ class FamilyInboxScreen extends StatelessWidget {
         screen = ChangeRequestHistoryFromNotice(api: api);
         label = 'Xem đề nghị đã gửi';
       case 'M02.CONTRACT_EXPIRING' || 'M02.SHORT_TERM_CONTRACT' || 'M02.CONTRACT_OVERDUE':
-        screen = ContractScreen(api: api);
+        // ContractScreen là thân màn (menu bọc Scaffold); mở từ thông báo phải tự bọc, không thì nền đen, không thanh tiêu đề
+        screen = Scaffold(
+          appBar: headerAppBar(context, title: 'Hợp đồng'),
+          body: ContractScreen(api: api),
+        );
         label = 'Xem hợp đồng';
       case 'M02.ENDING_REQUEST':
         screen = EndingRequestFromNotice(api: api, requestId: id);
         label = 'Xem yêu cầu kết thúc lưu trú';
+      case 'M05.INCIDENT':
+        final r = resident;
+        if (r == null) return null;
+        screen = Scaffold(
+          appBar: AppBar(title: const Text('Sự cố')),
+          body: FamilyIncidentsTab(api: api, resident: r),
+        );
+        label = 'Xem sự cố';
       case 'M05.SOS_OUTSIDE':
         screen = SosOutsideScreen(api: api, pressId: id);
         label = 'Xem vị trí lúc bấm SOS';

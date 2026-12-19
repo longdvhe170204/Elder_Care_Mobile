@@ -143,18 +143,11 @@ void main() {
     expect(backend.requests.last.url.queryParameters['level'], 'MEDIUM');
   });
 
-  testWidgets('FR_033_moreFilters_eventType', (tester) async {
+  testWidgets('FR_033_noMoreFiltersButton', (tester) async {
     await pumpScreen(tester, backend.client());
 
-    await tester.tap(find.text('Lọc thêm'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Loại sự kiện'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('COST_FINALIZED').last);
-    await tester.pumpAndSettle();
-
-    expect(backend.requests.last.url.queryParameters['eventType'], 'COST_FINALIZED');
-    expect(find.text('Lọc thêm (1)'), findsOneWidget);
+    expect(find.text('Lọc thêm'), findsNothing);
+    expect(find.text('Chưa xem'), findsWidgets);
   });
 
   testWidgets('SC_008_urgentDetail_acknowledgeOnSameScreen', (tester) async {
