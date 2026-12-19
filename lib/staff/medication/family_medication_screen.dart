@@ -189,7 +189,7 @@ class _FamilyMedicationScreenState extends State<FamilyMedicationScreen> {
     ),
     if (_batches == null && _error == null) const LinearProgressIndicator(),
     if (_batches != null && _batches!.isEmpty)
-      const Padding(padding: EdgeInsets.all(16), child: Text('Chưa có lô thuốc gia đình gửi.')),
+      const Padding(padding: EdgeInsets.all(16), child: Text('Chưa có thuốc gia đình gửi.')),
     for (final b in _batches ?? const <Map<String, dynamic>>[])
       Card(
         margin: const EdgeInsets.only(top: 12),

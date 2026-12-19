@@ -63,6 +63,9 @@ void main() {
       await tester.tap(button('Xem hợp đồng'));
       await tester.pumpAndSettle();
       expect(find.byType(ContractScreen), findsOneWidget);
+      // Mở từ thông báo cũng có thanh tiêu đề, không nền đen (kiểm thử 2026-12-18)
+      expect(find.ancestor(of: find.byType(ContractScreen), matching: find.byType(Scaffold)), findsWidgets);
+      expect(find.widgetWithText(AppBar, 'Hợp đồng'), findsOneWidget);
     });
   }
 }

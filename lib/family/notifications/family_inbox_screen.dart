@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/notifications/notification_inbox.dart';
 import '../../common/notifications/push_coordinator.dart';
+import '../../common/widgets/header_app_bar.dart';
 import '../admissions/change_request_history_screen.dart';
 import '../admissions/contract_screen.dart';
 import '../admissions/ending_request_screen.dart';
@@ -53,7 +54,11 @@ class FamilyInboxScreen extends StatelessWidget {
         screen = ChangeRequestHistoryFromNotice(api: api);
         label = 'Xem đề nghị đã gửi';
       case 'M02.CONTRACT_EXPIRING' || 'M02.SHORT_TERM_CONTRACT' || 'M02.CONTRACT_OVERDUE':
-        screen = ContractScreen(api: api);
+        // ContractScreen là thân màn (menu bọc Scaffold); mở từ thông báo phải tự bọc, không thì nền đen, không thanh tiêu đề
+        screen = Scaffold(
+          appBar: headerAppBar(context, title: 'Hợp đồng'),
+          body: ContractScreen(api: api),
+        );
         label = 'Xem hợp đồng';
       case 'M02.ENDING_REQUEST':
         screen = EndingRequestFromNotice(api: api, requestId: id);

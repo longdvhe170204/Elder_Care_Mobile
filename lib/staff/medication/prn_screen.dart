@@ -476,7 +476,7 @@ class _PrnSheetState extends State<PrnSheet> {
                     color: theme.colorScheme.errorContainer,
                     ink: theme.colorScheme.onErrorContainer,
                     text:
-                        'Hết thuốc dùng được: không còn lô thuốc gia đình gửi Được sử dụng, còn hạn. Tiếp nhận thêm thuốc ở mục Thuốc gia đình gửi.',
+                        'Hết thuốc dùng được: không còn thuốc gia đình gửi Được sử dụng, còn hạn. Tiếp nhận thêm thuốc ở mục Thuốc gia đình gửi.',
                   ),
                 if (available && !canNow)
                   _Band(
