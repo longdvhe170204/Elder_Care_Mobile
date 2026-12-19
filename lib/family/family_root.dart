@@ -101,7 +101,7 @@ class _FamilyRootState extends State<FamilyRoot> {
         key: ValueKey(_tab),
         child: switch (_tab) {
           StaffTab.home => _home(context),
-          StaffTab.inbox => FamilyInboxScreen(api: widget.session.api, push: widget.push),
+          StaffTab.inbox => FamilyInboxScreen(api: widget.session.api, push: widget.push, resident: _selection.current),
           StaffTab.account => StaffAccountScreen(session: widget.session, name: _name, role: 'Người thân'),
         },
       ),
@@ -201,6 +201,13 @@ class _FamilyRootState extends State<FamilyRoot> {
         StaffShortcutTone.blue,
         () => FamilyTodayTab(api: api, resident: resident),
         subtitle: 'Lịch, bữa ăn, sức khỏe',
+      ),
+      tile(
+        'Sự cố',
+        const Icon(LucideIcons.triangleAlert),
+        StaffShortcutTone.gold,
+        () => FamilyIncidentsTab(api: api, resident: resident),
+        subtitle: 'Đang diễn ra, thống kê',
       ),
       tile(
         'Lịch thăm',

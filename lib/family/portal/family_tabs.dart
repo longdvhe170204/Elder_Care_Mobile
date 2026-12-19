@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/care/daily_care_schedule_screen.dart';
 import '../../common/format/date_time.dart';
+import '../../common/theme/app_theme.dart' show Tones;
 import '../../common/widgets/status_pill.dart';
 import '../balance/family_balance_screen.dart';
 import '../charges/family_costs_screen.dart';
@@ -175,15 +177,6 @@ class FamilyTodayTab extends StatelessWidget {
                   subtitle: Text([for (final m in meals) '${m['mealName']}: ${m['dishName']}'].join('\n')),
                 ),
             ]),
-          const SizedBox(height: 4),
-          Text('Sự cố, phần chung', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(
-            unavailable.contains('incidents')
-                ? 'Chưa có dữ liệu sự cố.'
-                : '${(g['incidents'] as List? ?? const []).length} sự cố trong 30 ngày qua',
-            style: theme.textTheme.bodyMedium,
-          ),
           const SizedBox(height: 16),
           Text('Sức khỏe', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
@@ -304,4 +297,248 @@ class FamilyCostsTab extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Màn "Sự cố" riêng của người thân (tách khỏi Hôm nay): sự cố đang diễn ra, thống kê 30 ngày, sự cố đã xử lý.
+class FamilyIncidentsTab extends StatelessWidget {
+  const FamilyIncidentsTab({super.key, required this.api, required this.resident});
+
+  final ApiClient api;
+  final FamilyResident resident;
+
+  @override
+  Widget build(BuildContext context) => _General(
+    api: api,
+    resident: resident,
+    builder: (context, g) {
+      final theme = Theme.of(context);
+      final unavailable = (g['unavailable'] as List? ?? const []).cast<String>();
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(resident.fullName, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 12),
+          if (unavailable.contains('incidents'))
+            Text('Chưa có dữ liệu sự cố.', style: theme.textTheme.bodyMedium)
+          else
+            _IncidentSummary(
+              incidents: (g['incidents'] as List? ?? const []).cast<Map<String, dynamic>>(),
+              hospitalized: g['status'] == 'HOSPITALIZED',
+              facilityPhone: g['facilityPhone'] as String?,
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// Nội dung màn Sự cố cho người thân: một dòng kết luận ("có hay không sự cố chưa xong"), rồi hai nhóm Chưa xong và
+/// Đã xử lý theo đúng kiểu danh sách của các màn khác. Không dùng bốn con số tổng hợp vì người thân cần biết "cụ có ổn
+/// không" hơn là số lượng.
+class _IncidentSummary extends StatelessWidget {
+  const _IncidentSummary({required this.incidents, this.hospitalized = false, this.facilityPhone});
+
+  final List<Map<String, dynamic>> incidents;
+
+  /// Cụ đang điều trị tại bệnh viện: chữ "viện đang chăm sóc" sẽ gây hiểu lầm nên đổi câu cho đúng.
+  final bool hospitalized;
+
+  /// Số điện thoại viện (backend trả trong phần thông tin chung); null thì không hiện nút Gọi viện.
+  final String? facilityPhone;
+
+  static (String, StatusTone) _status(Object? v) => switch (v) {
+    'RESOLVED' => ('Viện đã chăm sóc xong', StatusTone.settled),
+    'MONITORING' => ('Viện đang theo dõi thêm', StatusTone.attention),
+    _ => ('Viện đang chăm sóc', StatusTone.urgent),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tones = theme.extension<Tones>()!;
+    int byTime(Map<String, dynamic> a, Map<String, dynamic> b) => '${b['occurredAt']}'.compareTo('${a['occurredAt']}');
+    final active = [...incidents.where((i) => i['processingStatus'] != 'RESOLVED')]..sort(byTime);
+    final done = [...incidents.where((i) => i['processingStatus'] == 'RESOLVED')]..sort(byTime);
+    // Đã xong: chỉ hiện 3 sự cố mới nhất, phần còn lại thu gọn để màn không dài.
+    final recent = done.take(3).toList();
+    final older = done.skip(3).toList();
+    final latest = ([...incidents]..sort(byTime)).firstOrNull;
+    final latestAt = latest == null ? null : DateTime.tryParse('${latest['occurredAt']}');
+    final daysSince = latestAt == null ? null : DateTime.now().difference(latestAt).inDays;
+
+    final String headline;
+    final String detail;
+    if (hospitalized) {
+      headline = 'Cụ đang điều trị tại bệnh viện';
+      detail = 'Viện đang phối hợp theo dõi. Liên hệ viện để biết thêm.';
+    } else if (incidents.isEmpty) {
+      headline = 'Không có sự cố';
+      detail = '30 ngày qua không có sự cố.';
+    } else if (active.isEmpty) {
+      headline = 'Hiện không có sự cố cần theo dõi';
+      detail = daysSince == null || daysSince < 1
+          ? 'Sự cố gần nhất đã được xử lý xong.'
+          : 'Sự cố gần nhất cách đây $daysSince ngày.';
+    } else {
+      headline = 'Viện đang chăm sóc ${active.length} sự cố';
+      detail = 'Nhân viên đang theo sát. Bấm vào từng mục để xem.';
+    }
+    final calm = active.isEmpty && !hospitalized;
+
+    Widget row(Map<String, dynamic> i) {
+      var (label, tone) = _status(i['processingStatus']);
+      // Cụ đang ở bệnh viện: "viện đang chăm sóc" sẽ gây hiểu lầm, đổi sang "đang phối hợp"
+      if (hospitalized && i['processingStatus'] != 'RESOLVED') label = 'Viện đang phối hợp';
+      final at = DateTime.tryParse('${i['occurredAt']}');
+      return ListTile(
+        onTap: () => _showIncidentDetail(context, i, facilityPhone),
+        title: Text('${i['type'] ?? 'Sự cố khác'}'),
+        subtitle: Text(at == null ? '' : formatDateTime(at)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StatusPill(label: label, tone: tone),
+            const SizedBox(width: 4),
+            const Icon(LucideIcons.chevronRight, size: 18),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          child: Column(
+            children: [
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                leading: Icon(
+                  calm ? LucideIcons.circleCheck : LucideIcons.triangleAlert,
+                  color: calm ? tones.settledInk : tones.attentionInk,
+                  size: 28,
+                ),
+                title: Text(headline, style: theme.textTheme.titleSmall),
+                subtitle: Text(detail),
+              ),
+              if (facilityPhone != null && (active.isNotEmpty || hospitalized))
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8, bottom: 4),
+                    child: TextButton.icon(
+                      onPressed: () => launchUrl(Uri(scheme: 'tel', path: facilityPhone)),
+                      icon: const Icon(LucideIcons.phone, size: 18),
+                      label: const Text('Gọi viện'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (active.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('Đang chăm sóc', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          _Group([for (final i in active) row(i)]),
+        ],
+        if (done.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('Đã xong (${done.length})', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          _Group([for (final i in recent) row(i)]),
+          if (older.isNotEmpty) _OlderIncidents(count: older.length, rows: [for (final i in older) row(i)]),
+        ],
+      ],
+    );
+  }
+}
+
+/// Các sự cố đã xong còn lại: thu gọn sẵn để màn chính không bị ngập, bấm để xem hết.
+class _OlderIncidents extends StatefulWidget {
+  const _OlderIncidents({required this.count, required this.rows});
+
+  final int count;
+  final List<Widget> rows;
+
+  @override
+  State<_OlderIncidents> createState() => _OlderIncidentsState();
+}
+
+class _OlderIncidentsState extends State<_OlderIncidents> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (_open) _Group(widget.rows),
+      TextButton.icon(
+        onPressed: () => setState(() => _open = !_open),
+        icon: Icon(_open ? LucideIcons.chevronUp : LucideIcons.chevronDown, size: 18),
+        label: Text(_open ? 'Thu gọn' : 'Xem thêm (${widget.count})'),
+      ),
+    ],
+  );
+}
+
+const _incidentLevelLabels = {'CRITICAL': 'Khẩn cấp', 'MEDIUM': 'Trung bình', 'LOW': 'Nhẹ'};
+
+/// Chi tiết sự cố phần chung cho người thân: chỉ loại, giờ, mức, trạng thái (không có thông tin sức khỏe), kèm một câu
+/// giải thích trạng thái và giờ viện đã liên hệ người thân nếu backend có trả.
+void _showIncidentDetail(BuildContext context, Map<String, dynamic> i, [String? facilityPhone]) {
+  final (label, _) = _IncidentSummary._status(i['processingStatus']);
+  final at = DateTime.tryParse('${i['occurredAt']}');
+  final level = _incidentLevelLabels[i['level']];
+  final informedAt = DateTime.tryParse('${i['familyInformedAt']}');
+  final meaning = switch (i['processingStatus']) {
+    'RESOLVED' => 'Viện đã xử lý xong và đóng hồ sơ sự cố này.',
+    'MONITORING' => 'Tình huống đã được xử lý ban đầu, viện vẫn theo dõi thêm.',
+    _ => 'Nhân viên đang trực tiếp chăm sóc.',
+  };
+  final theme = Theme.of(context);
+  Widget line(String k, String v) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 110, child: Text(k, style: theme.textTheme.bodySmall)),
+        Expanded(child: Text(v, style: theme.textTheme.bodyMedium)),
+      ],
+    ),
+  );
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (_) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${i['type'] ?? 'Sự cố khác'}', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (at != null) line('Thời điểm', formatDateTime(at)),
+            if (level != null) line('Mức', level),
+            line('Trạng thái', label),
+            if (informedAt != null) line('Viện đã liên hệ', 'Lúc ${formatDateTime(informedAt.toLocal())}'),
+            const SizedBox(height: 8),
+            Text(meaning, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 4),
+            Text('Để biết thêm thông tin, vui lòng liên hệ viện.', style: theme.textTheme.bodySmall),
+            if (facilityPhone != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(Uri(scheme: 'tel', path: facilityPhone)),
+                icon: const Icon(LucideIcons.phone, size: 18),
+                label: const Text('Gọi viện'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
