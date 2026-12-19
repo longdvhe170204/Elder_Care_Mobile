@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile/common/theme/app_theme.dart';
 import 'package:mobile/family/admissions/contract_screen.dart';
 
@@ -32,7 +35,59 @@ FakeBackend withResident({List<dynamic> contracts = const []}) => FakeBackend()
   ])
   ..on('GET', '/family-portal/residents/9/contract', 200, {'contracts': contracts});
 
+final _pdf = Uint8List.fromList('%PDF-1.4 hop dong'.codeUnits);
+
 void main() {
+  // Q-558 (D chốt 2026-12-18): người đại diện mở bản PDF hợp đồng đã ký qua bảng chia sẻ
+  testWidgets('Q558_hopDongDaKy_xemBanPdf_moBangChiaSe', (tester) async {
+    final backend = withResident(contracts: [contract()])
+      ..onResponse(
+        'GET',
+        '/contracts/31/document',
+        (_) => http.Response.bytes(_pdf, 200, headers: {'content-type': 'application/pdf'}),
+      );
+    final shared = <(Uint8List, String, String)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: ContractScreen(
+            api: backend.client(),
+            share: (bytes, name, mime) async => shared.add((bytes, name, mime)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Xem bản hợp đồng (PDF)'));
+    await tester.pumpAndSettle();
+    expect(backend.calls('GET', '/contracts/31/document'), hasLength(1));
+    expect(shared.single.$1, _pdf);
+    expect(shared.single.$2, 'hop-dong-HD-031.pdf');
+    expect(shared.single.$3, 'application/pdf');
+  });
+
+  testWidgets('Q558_hopDongNhapHoacDaHuy_khongCoNutPdf', (tester) async {
+    final backend = withResident(
+      contracts: [
+        contract(status: 'DRAFT'),
+        contract(id: 32, status: 'CANCELLED'),
+      ],
+    );
+    await pumpScreen(tester, backend);
+    expect(find.text('Xem bản hợp đồng (PDF)'), findsNothing);
+  });
+
+  testWidgets('Q558_taiPdfLoi_baoLoi', (tester) async {
+    final backend = withResident(contracts: [contract()])
+      ..on('GET', '/contracts/31/document', 403, {'detail': 'Không có quyền'});
+    await pumpScreen(tester, backend);
+    await tester.tap(find.text('Xem bản hợp đồng (PDF)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Không có quyền'), findsOneWidget);
+  });
+
   testWidgets('FR_028_hienHopDong_trangThai_vaKhongCoNutSua', (tester) async {
     final backend = withResident(contracts: [contract()]);
     await pumpScreen(tester, backend);

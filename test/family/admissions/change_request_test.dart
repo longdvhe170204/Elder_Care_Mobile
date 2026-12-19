@@ -115,8 +115,8 @@ void main() {
     expect(find.textContaining('Hiện tại: Nội trú dài hạn, mức Thường xuyên'), findsNothing);
     await tester.tap(find.text('Nội dung thay đổi'));
     await tester.pumpAndSettle();
-    // FR-043j: người đại diện không chọn mức chăm sóc
-    expect(find.text('Mức chăm sóc'), findsNothing);
+    // Q-561: người đại diện đề nghị đổi mức chăm sóc
+    expect(find.text('Mức chăm sóc'), findsOneWidget);
     await tester.tap(find.text('Loại lưu trú').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Giá trị mới'));
@@ -241,12 +241,15 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'Thứ Hai'), findsNothing);
   });
 
-  testWidgets('BF08_banTruSangNoiTru_khongGuiGiuongVaKyTinhPhi_baoHanhChinhChonGiuong', (tester) async {
+  testWidgets('Q462_banTruSangDaiHan_khongGuiGiuong_tuGuiKyThang', (tester) async {
     final backend = backendWithDayCareContract();
     await pumpScreen(tester, backend);
     await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Nội trú dài hạn');
     expect(find.textContaining('Hành chính sẽ chọn giường'), findsOneWidget);
+    // dài hạn chỉ có giá tháng: không hỏi, báo và gửi kèm MONTH
+    expect(find.text('Sau khi đổi, phí lưu trú tính theo tháng.'), findsOneWidget);
+    expect(find.text('Tính phí sau khi đổi'), findsNothing);
     await tester.enterText(dateField(), '25/11/2026');
     await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình muốn ở lại qua đêm');
 
@@ -255,9 +258,34 @@ void main() {
     expect(jsonDecode(backend.calls('POST', '/residency-change-requests').single.body), {
       'contractId': 32,
       'changeTypes': ['RESIDENCE_TYPE'],
-      'newValue': {'residenceType': 'LONG_TERM_RESIDENTIAL'},
+      'newValue': {'residenceType': 'LONG_TERM_RESIDENTIAL', 'residencyFeeBillingPeriod': 'MONTH'},
       'requestedEffectiveDate': '2026-11-25',
       'reason': 'Gia đình muốn ở lại qua đêm',
+    });
+  });
+
+  testWidgets('Q462_banTruSangNganNgay_batChonCachTinhPhi_guiKyDaChon', (tester) async {
+    final backend = backendWithDayCareContract();
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Giá trị mới', 'Nội trú ngắn ngày');
+    await tester.enterText(endDateField(), '25/12/2026');
+    await tester.enterText(dateField(), '25/11/2026');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình đổi lịch sinh hoạt');
+
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn cách tính phí sau khi đổi'), findsOneWidget);
+    expect(backend.calls('POST', '/residency-change-requests'), isEmpty);
+
+    await choose(tester, 'Tính phí sau khi đổi', 'Theo ngày');
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    final body = jsonDecode(backend.calls('POST', '/residency-change-requests').single.body) as Map<String, dynamic>;
+    expect(body['newValue'], {
+      'residenceType': 'SHORT_TERM_RESIDENTIAL',
+      'residencyFeeBillingPeriod': 'DAY',
+      'endDate': '2026-12-25',
     });
   });
 
@@ -353,6 +381,35 @@ void main() {
       'requestedEffectiveDate': '2026-11-25',
       'reason': 'Gia đình muốn tập đi thêm',
     });
+  });
+
+  testWidgets('Q564_tangMuc_choBacSiDanhGiaLai_guiMucMongMuon', (tester) async {
+    final backend = backendWithContract()..on('POST', '/residency-change-requests', 201, {'id': 15, 'status': 'DRAFT'});
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Nội dung thay đổi', 'Mức chăm sóc');
+
+    expect(find.text('Hiện tại: Thường xuyên'), findsOneWidget);
+    await choose(tester, 'Mức chăm sóc mong muốn', 'Đặc biệt');
+    expect(find.textContaining('Bác sĩ sẽ đánh giá lại'), findsOneWidget);
+    await tester.enterText(dateField(), '25/11/2026');
+    await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Người thân yếu hơn, cần chăm sóc nhiều hơn');
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(backend.calls('POST', '/residency-change-requests').single.body), {
+      'contractId': 31,
+      'changeTypes': ['CARE_LEVEL'],
+      'newValue': {'careLevel': 'SPECIAL'},
+      'requestedEffectiveDate': '2026-11-25',
+      'reason': 'Người thân yếu hơn, cần chăm sóc nhiều hơn',
+    });
+  });
+
+  testWidgets('Q564_haMuc_cungChoBacSiDanhGiaLai', (tester) async {
+    await pumpScreen(tester, backendWithContract());
+    await choose(tester, 'Nội dung thay đổi', 'Mức chăm sóc');
+    await choose(tester, 'Mức chăm sóc mong muốn', 'Cơ bản');
+    expect(find.textContaining('Bác sĩ sẽ đánh giá lại'), findsOneWidget);
   });
 
   testWidgets('Q548_banTru_khongCoLoaiPhong', (tester) async {

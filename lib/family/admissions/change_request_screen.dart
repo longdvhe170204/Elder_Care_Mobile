@@ -12,6 +12,9 @@ const _residenceTypes = {
   'DAY_CARE': 'Bán trú',
 };
 
+// Q-564: tăng hay hạ mức đều chờ Bác sĩ đánh giá lại
+const _careLevels = {'BASIC': 'Cơ bản', 'REGULAR': 'Thường xuyên', 'SPECIAL': 'Đặc biệt'};
+
 // Gợi ý lý do theo nội dung thay đổi; người đại diện chạm để điền rồi sửa tiếp
 const _reasonSuggestions = {
   'RESIDENCE_TYPE': ['Gia đình đổi lịch sinh hoạt', 'Gia đình muốn người thân ở lại viện qua đêm'],
@@ -19,9 +22,20 @@ const _reasonSuggestions = {
   'DURATION': ['Gia đình muốn gia hạn thời gian lưu trú', 'Gia đình muốn kết thúc lưu trú sớm hơn'],
   'BED': ['Gia đình muốn người thân ở phòng ít người hơn', 'Gia đình muốn giảm chi phí phòng'],
   'SERVICE': ['Gia đình muốn người thân tập phục hồi thêm', 'Gia đình muốn viện đưa người thân đi khám'],
+  'CARE_LEVEL': ['Người thân yếu hơn, cần chăm sóc nhiều hơn', 'Người thân đã hồi phục, tự sinh hoạt được nhiều hơn'],
 };
 
 const _periods = {'MONTH': 'tháng', 'DAY': 'ngày', 'SESSION': 'buổi'};
+
+// Kỳ tính phí hợp loại lưu trú mới khi đổi loại lưu trú (Q-462, FR-037); cổng không trả kỳ hiện hành nên:
+// sang dài hạn chỉ có giá tháng, gửi luôn; từ dài hạn kỳ tháng vẫn hợp, không gửi; giữa bán trú và ngắn ngày kỳ cũ
+// (ngày, buổi) có thể không hợp, người đại diện chọn kỳ mới.
+List<String> _periodChoices(String? from, String? to) {
+  if (to == null || from == null || from == to) return const [];
+  if (to == 'LONG_TERM_RESIDENTIAL') return const ['MONTH'];
+  if (from == 'LONG_TERM_RESIDENTIAL') return const [];
+  return to == 'SHORT_TERM_RESIDENTIAL' ? const ['MONTH', 'DAY'] : const ['MONTH', 'SESSION'];
+}
 
 // Tên loại phòng kèm phí lưu trú theo kỳ của hợp đồng (Q-548), ví dụ "Phòng đôi – 9.000.000 đ/tháng"
 String _roomTypeLabel(Map<String, dynamic> option) {
@@ -50,12 +64,12 @@ int _minutes(TimeOfDay t) => t.hour * 60 + t.minute;
 String _hhmm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// Người đại diện gửi yêu cầu thay đổi lưu trú (004 T047; US5, FR-037, FR-039; BF-08 bước 1): đổi loại lưu trú, đổi
-/// lịch đến của hợp đồng bán trú, hoặc gia hạn, rút ngắn thời hạn của hợp đồng có ngày kết thúc (`DURATION`). Mức chăm sóc theo đánh giá của Bác sĩ (FR-043j), người đại diện không chọn mức. Yêu cầu
+/// lịch đến của hợp đồng bán trú, hoặc gia hạn, rút ngắn thời hạn của hợp đồng có ngày kết thúc (`DURATION`). Mức chăm sóc (Q-564): tăng hay hạ đều chờ Bác sĩ đánh giá lại. Yêu cầu
 /// được tạo ở Nháp, Hành chính được báo để hoàn thiện và gửi Quản lý viện duyệt; người đại diện không trực tiếp thay đổi.
 ///
 /// Kèm theo loại lưu trú mới (FR-041): sang bán trú gửi lịch đến (`ARRIVAL_SCHEDULE`), sang nội trú ngắn ngày gửi ngày kết
-/// thúc (`DURATION`). Bán trú sang nội trú cần giường trống mà người đại diện không xem được, kỳ tính phí cũng do Hành
-/// chính chọn (Q-462): hai phần này Hành chính bổ sung khi hoàn thiện. Dịch vụ không lập qua cổng (Q-492). Hợp đồng lấy qua
+/// thúc (`DURATION`). Bán trú sang nội trú cần giường trống mà người đại diện không xem được: Hành chính chọn giường
+/// khi hoàn thiện. Kỳ tính phí mới gửi kèm theo `_periodChoices` (Q-462, FR-037). Dịch vụ không lập qua cổng (Q-492). Hợp đồng lấy qua
 /// cổng người thân (api-012 `GET /family-portal/residents/{residentId}/contract`, chỉ người đại diện). Chỉ trực tuyến.
 class ChangeRequestScreen extends StatefulWidget {
   const ChangeRequestScreen({super.key, required this.api, required this.residentId, this.today});
@@ -82,6 +96,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   int? _contractId;
   String? _type;
   String? _value;
+  // Kỳ tính phí mới khi đổi loại lưu trú cần chọn (Q-462)
+  String? _period;
   // Loại phòng chọn được khi đề nghị đổi loại phòng (Q-548); null là chưa tải
   List<Map<String, dynamic>>? _roomTypes;
   // Dịch vụ thêm được (Q-550) và các dịch vụ đã chọn; null là chưa tải
@@ -173,6 +189,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
 
   String? get _currentValue => _contract?['residenceType'] as String?;
 
+  String? get _currentCareLevel => _contract?['careLevel'] as String?;
+
   // Lịch đến gửi kèm khi sang bán trú, hoặc khi đổi riêng lịch đến của hợp đồng bán trú
   bool get _needsSchedule => _type == 'ARRIVAL_SCHEDULE' || (_type == 'RESIDENCE_TYPE' && _value == 'DAY_CARE');
 
@@ -183,9 +201,17 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   static DateTime? _endOf(Map<String, dynamic>? contract) =>
       _parseIso(contract?['currentEndDate'] ?? contract?['endDate']);
 
+  List<String> get _periodOptions => _type == 'RESIDENCE_TYPE' ? _periodChoices(_currentValue, _value) : const [];
+
+  // Kỳ gửi đi: chỉ một kỳ hợp lệ thì gửi kỳ đó, nhiều kỳ thì kỳ người đại diện chọn
+  String? get _billingPeriod => _periodOptions.length == 1 ? _periodOptions.single : _period;
+
+  String? get _periodError => _periodOptions.length > 1 && _period == null ? 'Chọn cách tính phí sau khi đổi' : null;
+
   String? get _valueError {
     if (_type == 'BED') return _value == null ? 'Chọn loại phòng mong muốn' : null;
     if (_type == 'SERVICE') return _services.isEmpty ? 'Chọn ít nhất một dịch vụ' : null;
+    if (_type == 'CARE_LEVEL') return _value == null ? 'Chọn mức chăm sóc mong muốn' : null;
     if (_type != 'RESIDENCE_TYPE') return null;
     if (_value == null) return 'Chọn giá trị mới';
     if (_value == _currentValue) return 'Giá trị mới trùng giá trị hiện tại';
@@ -252,6 +278,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     if (_type == 'ARRIVAL_SCHEDULE') return {'arrivalSchedule': schedule};
     if (_type == 'DURATION') return {'endDate': _iso(_parse(_endDate.text)!)};
     if (_type == 'BED') return {'preferredRoomTypeId': int.parse(_value!)};
+    if (_type == 'CARE_LEVEL') return {'careLevel': _value};
     if (_type == 'SERVICE') {
       return {
         'services': [
@@ -261,6 +288,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     }
     return {
       'residenceType': _value,
+      if (_billingPeriod != null) 'residencyFeeBillingPeriod': _billingPeriod,
       if (_needsSchedule) 'arrivalSchedule': schedule,
       if (_needsEndDate) 'endDate': _iso(_parse(_endDate.text)!),
     };
@@ -320,6 +348,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     if (_contractId == null ||
         _type == null ||
         _valueError != null ||
+        _periodError != null ||
         _scheduleError != null ||
         _endDateError != null ||
         _dateError != null ||
@@ -474,6 +503,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             if (_type == 'SERVICE') _loadServices();
             _services.clear();
             _value = null;
+            _period = null;
             _schedule.clear();
             _endDate.clear();
           }),
@@ -498,10 +528,14 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
               const DropdownMenuItem(value: 'BED', child: Text('Loại phòng')),
             // Q-550: người đại diện chỉ đề nghị thêm dịch vụ; bớt dịch vụ liên hệ Hành chính
             const DropdownMenuItem(value: 'SERVICE', child: Text('Thêm dịch vụ')),
+            // Q-564: người đại diện đề nghị đổi mức chăm sóc
+            if (contract?['careLevel'] != null)
+              const DropdownMenuItem(value: 'CARE_LEVEL', child: Text('Mức chăm sóc')),
           ],
           onChanged: (v) => setState(() {
             _type = v;
             _value = null;
+            _period = null;
             if (v == 'BED') _loadRoomTypes();
             if (v == 'SERVICE') _loadServices();
             _services.clear();
@@ -513,6 +547,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
         Text('Muốn bớt dịch vụ, vui lòng liên hệ Hành chính của viện.', style: text.bodySmall),
         if (_type == 'BED') ..._roomTypeEditor(),
         if (_type == 'SERVICE') ..._serviceEditor(),
+        if (_type == 'CARE_LEVEL') ..._careLevelEditor(),
         if (_type == 'RESIDENCE_TYPE') ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
@@ -529,17 +564,33 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             ],
             onChanged: (v) => setState(() {
               _value = v;
+              _period = null;
               if (!_needsSchedule) _schedule.clear();
               if (!_needsEndDate) _endDate.clear();
             }),
           ),
-          if (_value != null && _value != 'DAY_CARE' && _value != 'SHORT_TERM_RESIDENTIAL') ...[
+          if (_currentValue == 'DAY_CARE' && _value != null && _value != 'DAY_CARE') ...[
             const SizedBox(height: 4),
             Text(
-              _currentValue == 'DAY_CARE'
-                  ? 'Đổi từ bán trú sang nội trú cần giường: Hành chính sẽ chọn giường phù hợp và liên hệ gia đình.'
-                  : 'Kỳ tính phí do Hành chính chọn khi hoàn thiện yêu cầu.',
+              'Đổi từ bán trú sang nội trú cần giường: Hành chính sẽ chọn giường phù hợp và liên hệ gia đình.',
               style: text.bodySmall,
+            ),
+          ],
+          if (_periodOptions.length == 1) ...[
+            const SizedBox(height: 4),
+            Text('Sau khi đổi, phí lưu trú tính theo ${_periods[_periodOptions.single]}.', style: text.bodySmall),
+          ],
+          if (_periodOptions.length > 1) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('period-$_contractId-$_value'),
+              initialValue: _period,
+              decoration: InputDecoration(
+                labelText: 'Tính phí sau khi đổi',
+                errorText: _submitted ? _periodError : null,
+              ),
+              items: [for (final p in _periodOptions) DropdownMenuItem(value: p, child: Text('Theo ${_periods[p]}'))],
+              onChanged: (v) => setState(() => _period = v),
             ),
           ],
         ],
@@ -631,6 +682,37 @@ extension on _ChangeRequestScreenState {
           }),
         ),
       if (error != null) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+    ];
+  }
+
+  List<Widget> _careLevelEditor() {
+    final text = Theme.of(context).textTheme;
+    final current = _currentCareLevel;
+    return [
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        key: ValueKey('$_contractId-$_type'),
+        initialValue: _value,
+        decoration: InputDecoration(
+          labelText: 'Mức chăm sóc mong muốn',
+          helperText: current != null ? 'Hiện tại: ${_careLevels[current]}' : null,
+          errorText: _submitted ? _valueError : null,
+        ),
+        items: [
+          for (final e in _careLevels.entries)
+            if (e.key != current) DropdownMenuItem(value: e.key, child: Text(e.value)),
+        ],
+        // ignore: invalid_use_of_protected_member
+        onChanged: (v) => setState(() => _value = v),
+      ),
+      if (_value != null) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Bác sĩ sẽ đánh giá lại tình trạng của người thân và báo kết quả cho gia đình; '
+          'nếu khác mức đề nghị, gia đình chọn tiếp tục hoặc hủy đề nghị.',
+          style: text.bodySmall,
+        ),
+      ],
     ];
   }
 
