@@ -98,6 +98,9 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
   String? _value;
   // Kỳ tính phí mới khi đổi loại lưu trú cần chọn (Q-462)
   String? _period;
+
+  /// Loại phòng mong muốn khi đổi từ bán trú sang nội trú.
+  String? _wishRoom;
   // Loại phòng chọn được khi đề nghị đổi loại phòng (Q-548); null là chưa tải
   List<Map<String, dynamic>>? _roomTypes;
   // Dịch vụ thêm được (Q-550) và các dịch vụ đã chọn; null là chưa tải
@@ -191,8 +194,14 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
 
   String? get _currentCareLevel => _contract?['careLevel'] as String?;
 
-  // Lịch đến gửi kèm khi sang bán trú, hoặc khi đổi riêng lịch đến của hợp đồng bán trú
-  bool get _needsSchedule => _type == 'ARRIVAL_SCHEDULE' || (_type == 'RESIDENCE_TYPE' && _value == 'DAY_CARE');
+  // Lịch đến gửi kèm khi sang bán trú
+  bool get _needsSchedule => _type == 'RESIDENCE_TYPE' && _value == 'DAY_CARE';
+
+  // Bán trú sang nội trú: gia đình chọn loại phòng mong muốn, Hành chính chọn giường (như Q-548; D 2026-12-19)
+  bool get _needsRoom =>
+      _type == 'RESIDENCE_TYPE' && _currentValue == 'DAY_CARE' && _value != null && _value != 'DAY_CARE';
+
+  String? get _roomError => _needsRoom && _wishRoom == null ? 'Chọn loại phòng mong muốn' : null;
 
   // Nội trú ngắn ngày bắt buộc có ngày kết thúc (backend: END_DATE_REQUIRED); loại Thời hạn thì đổi riêng ngày kết thúc
   bool get _needsEndDate => _type == 'DURATION' || (_type == 'RESIDENCE_TYPE' && _value == 'SHORT_TERM_RESIDENTIAL');
@@ -275,7 +284,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
       for (final day in _schedule.toList()..sort())
         {'dayOfWeek': day, 'arrivalTime': _hhmm(_slot.arrive), 'departureTime': _hhmm(_slot.depart)},
     ];
-    if (_type == 'ARRIVAL_SCHEDULE') return {'arrivalSchedule': schedule};
     if (_type == 'DURATION') return {'endDate': _iso(_parse(_endDate.text)!)};
     if (_type == 'BED') return {'preferredRoomTypeId': int.parse(_value!)};
     if (_type == 'CARE_LEVEL') return {'careLevel': _value};
@@ -291,6 +299,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
       if (_billingPeriod != null) 'residencyFeeBillingPeriod': _billingPeriod,
       if (_needsSchedule) 'arrivalSchedule': schedule,
       if (_needsEndDate) 'endDate': _iso(_parse(_endDate.text)!),
+      if (_needsRoom) 'preferredRoomTypeId': int.parse(_wishRoom!),
     };
   }
 
@@ -299,6 +308,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     _type!,
     if (_type == 'RESIDENCE_TYPE' && _needsSchedule) 'ARRIVAL_SCHEDULE',
     if (_type == 'RESIDENCE_TYPE' && _needsEndDate) 'DURATION',
+    if (_needsRoom) 'BED',
   ];
 
   String? get _reasonError {
@@ -308,11 +318,14 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     return null;
   }
 
-  Future<void> _loadRoomTypes() async {
+  Future<void> _loadRoomTypes({String? period}) async {
     final contractId = _contractId;
     setState(() => _roomTypes = null);
     try {
-      final items = await widget.api.getList('/residency-change-requests/room-type-options?contractId=$contractId');
+      final items = await widget.api.getList(
+        '/residency-change-requests/room-type-options?contractId=$contractId'
+        '${period == null ? '' : '&residencyFeeBillingPeriod=$period'}',
+      );
       if (mounted && contractId == _contractId) setState(() => _roomTypes = items.cast<Map<String, dynamic>>());
     } on Exception catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -349,6 +362,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
         _type == null ||
         _valueError != null ||
         _periodError != null ||
+        _roomError != null ||
         _scheduleError != null ||
         _endDateError != null ||
         _dateError != null ||
@@ -480,8 +494,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         Text('Đề nghị điều chỉnh hợp đồng', style: text.titleMedium),
-        const SizedBox(height: 4),
-        Text('Yêu cầu được lập ở Nháp, Hành chính hoàn thiện và gửi Quản lý viện duyệt.', style: text.bodySmall),
         const SizedBox(height: 16),
         DropdownButtonFormField<int>(
           initialValue: _contractId,
@@ -495,8 +507,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
           ],
           onChanged: (v) => setState(() {
             _contractId = v;
-            // Lịch đến chỉ có ở hợp đồng bán trú; loại này không còn thì bỏ chọn
-            if (_contract?['residenceType'] != 'DAY_CARE' && _type == 'ARRIVAL_SCHEDULE') _type = null;
             if (_endOf(_contract) == null && _type == 'DURATION') _type = null;
             if (_contract?['residenceType'] == 'DAY_CARE' && _type == 'BED') _type = null;
             if (_type == 'BED') _loadRoomTypes();
@@ -504,6 +514,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             _services.clear();
             _value = null;
             _period = null;
+            _wishRoom = null;
             _schedule.clear();
             _endDate.clear();
           }),
@@ -517,9 +528,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
           ),
           items: [
             const DropdownMenuItem(value: 'RESIDENCE_TYPE', child: Text('Loại lưu trú')),
-            // Chỉ hợp đồng bán trú có lịch đến (BR-M02-16)
-            if (contract?['residenceType'] == 'DAY_CARE')
-              const DropdownMenuItem(value: 'ARRIVAL_SCHEDULE', child: Text('Lịch đến (bán trú)')),
+            // D 2026-12-19: gia đình không đề nghị đổi riêng lịch đến bán trú trên app (liên hệ Hành chính); lịch đến chỉ
+            // gửi kèm khi đổi sang bán trú
             // Gia hạn hoặc rút ngắn: chỉ hợp đồng có ngày kết thúc
             if (_endOf(contract) != null)
               const DropdownMenuItem(value: 'DURATION', child: Text('Ngày kết thúc hợp đồng')),
@@ -536,6 +546,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             _type = v;
             _value = null;
             _period = null;
+            _wishRoom = null;
             if (v == 'BED') _loadRoomTypes();
             if (v == 'SERVICE') _loadServices();
             _services.clear();
@@ -543,8 +554,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             if (!_needsSchedule) _schedule.clear();
           }),
         ),
-        const SizedBox(height: 4),
-        Text('Muốn bớt dịch vụ, vui lòng liên hệ Hành chính của viện.', style: text.bodySmall),
         if (_type == 'BED') ..._roomTypeEditor(),
         if (_type == 'SERVICE') ..._serviceEditor(),
         if (_type == 'CARE_LEVEL') ..._careLevelEditor(),
@@ -565,17 +574,12 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             onChanged: (v) => setState(() {
               _value = v;
               _period = null;
+              _wishRoom = null;
               if (!_needsSchedule) _schedule.clear();
               if (!_needsEndDate) _endDate.clear();
+              if (_needsRoom && _billingPeriod != null) _loadRoomTypes(period: _billingPeriod);
             }),
           ),
-          if (_currentValue == 'DAY_CARE' && _value != null && _value != 'DAY_CARE') ...[
-            const SizedBox(height: 4),
-            Text(
-              'Đổi từ bán trú sang nội trú cần giường: Hành chính sẽ chọn giường phù hợp và liên hệ gia đình.',
-              style: text.bodySmall,
-            ),
-          ],
           if (_periodOptions.length == 1) ...[
             const SizedBox(height: 4),
             Text('Sau khi đổi, phí lưu trú tính theo ${_periods[_periodOptions.single]}.', style: text.bodySmall),
@@ -590,9 +594,14 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
                 errorText: _submitted ? _periodError : null,
               ),
               items: [for (final p in _periodOptions) DropdownMenuItem(value: p, child: Text('Theo ${_periods[p]}'))],
-              onChanged: (v) => setState(() => _period = v),
+              onChanged: (v) => setState(() {
+                _period = v;
+                _wishRoom = null;
+                if (_needsRoom && v != null) _loadRoomTypes(period: v);
+              }),
             ),
           ],
+          if (_needsRoom && _billingPeriod != null) ..._wishRoomEditor(),
         ],
         if (_needsEndDate) ...[
           const SizedBox(height: 12),
@@ -623,7 +632,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
           keyboardType: TextInputType.datetime,
           decoration: InputDecoration(
             labelText: 'Ngày hiệu lực mong muốn (dd/MM/yyyy)',
-            helperText: 'Duyệt sau ngày này thì tính từ ngày duyệt.',
             errorText: _submitted ? _dateError : null,
             suffixIcon: IconButton(
               tooltip: 'Chọn ngày trên lịch',
@@ -686,7 +694,6 @@ extension on _ChangeRequestScreenState {
   }
 
   List<Widget> _careLevelEditor() {
-    final text = Theme.of(context).textTheme;
     final current = _currentCareLevel;
     return [
       const SizedBox(height: 12),
@@ -705,14 +712,27 @@ extension on _ChangeRequestScreenState {
         // ignore: invalid_use_of_protected_member
         onChanged: (v) => setState(() => _value = v),
       ),
-      if (_value != null) ...[
-        const SizedBox(height: 4),
-        Text(
-          'Bác sĩ sẽ đánh giá lại tình trạng của người thân và báo kết quả cho gia đình; '
-          'nếu khác mức đề nghị, gia đình chọn tiếp tục hoặc hủy đề nghị.',
-          style: text.bodySmall,
+    ];
+  }
+
+  // Bán trú sang nội trú: chọn loại phòng mong muốn, giá theo kỳ tính phí sau khi đổi; Hành chính chọn giường
+  List<Widget> _wishRoomEditor() {
+    final options = _roomTypes;
+    if (options == null) return const [SizedBox(height: 12), LinearProgressIndicator()];
+    return [
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        key: ValueKey('wish-room-$_contractId-$_value-$_billingPeriod'),
+        initialValue: _wishRoom,
+        decoration: InputDecoration(
+          labelText: 'Loại phòng mong muốn',
+          helperText: options.isEmpty ? 'Viện chưa có loại phòng' : null,
+          errorText: _submitted ? _roomError : null,
         ),
-      ],
+        items: [for (final o in options) DropdownMenuItem(value: '${o['roomTypeId']}', child: Text(_roomTypeLabel(o)))],
+        // ignore: invalid_use_of_protected_member
+        onChanged: (v) => setState(() => _wishRoom = v),
+      ),
     ];
   }
 
