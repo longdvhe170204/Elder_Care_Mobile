@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../api/api_client.dart';
 import '../api/problem_message.dart';
@@ -15,8 +14,8 @@ import 'push_coordinator.dart';
 const _levels = [(null, 'Tất cả mức'), ('URGENT', 'Khẩn cấp'), ('MEDIUM', 'Trung bình'), ('LOW', 'Nhẹ')];
 
 /// Hộp thông báo của phần nhân viên và người thân (009 T022, T031; FR-033 → FR-036), cùng công thức `notification-inbox`
-/// với web (Q-305): khối "Khẩn cấp chưa xác nhận" trên cùng có nút xác nhận, dưới là danh sách dòng; chip chưa xem, mức;
-/// loại sự kiện, người cao tuổi ở "Lọc thêm". Kéo xuống để tải lại; có đẩy thì tải lại ngay.
+/// với web (Q-305): khối "Khẩn cấp chưa xác nhận" trên cùng có nút xác nhận, dưới là danh sách dòng; chip chưa xem, mức.
+/// Kéo xuống để tải lại; có đẩy thì tải lại ngay.
 class NotificationInbox extends StatefulWidget {
   const NotificationInbox({
     super.key,
@@ -52,22 +51,17 @@ class NotificationInbox extends StatefulWidget {
 class _NotificationInboxState extends State<NotificationInbox> {
   late final _notifications = NotificationApi(widget.api);
   List<Map<String, dynamic>>? _items;
-  List<Map<String, dynamic>>? _residents;
-  final _eventTypes = <String>{};
   int _unread = 0;
   int _urgent = 0;
   String? _nextCursor;
   Object? _loadError;
   String? _level;
   bool _unreadOnly = false;
-  String? _eventType;
-  int? _residentId;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _loadResidents();
     widget.push?.addListener(_onPush);
     WidgetsBinding.instance.addPostFrameCallback((_) => _openPending());
   }
@@ -88,8 +82,7 @@ class _NotificationInboxState extends State<NotificationInbox> {
     if (id != null && mounted) _openById(id);
   }
 
-  NotificationFilter get _filter =>
-      NotificationFilter(level: _level, unread: _unreadOnly, eventType: _eventType, residentId: _residentId);
+  NotificationFilter get _filter => NotificationFilter(level: _level, unread: _unreadOnly);
 
   Future<void> _load([String? cursor]) async {
     if (cursor == null) await widget.onRefresh?.call();
@@ -103,21 +96,9 @@ class _NotificationInboxState extends State<NotificationInbox> {
         _urgent = page.urgentCount;
         _nextCursor = page.nextCursor;
         _loadError = null;
-        _eventTypes.addAll(page.items.map((n) => n['eventType'] as String?).whereType<String>());
       });
     } on Exception catch (e) {
       if (mounted) setState(() => _loadError = e);
-    }
-  }
-
-  /// Danh sách người cao tuổi trong phạm vi; không có quyền thì không có ô lọc (như web).
-  Future<void> _loadResidents() async {
-    try {
-      final page = await widget.api.get('/residents');
-      final items = (page?['items'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
-      if (mounted) setState(() => _residents = items);
-    } on Exception {
-      if (mounted) setState(() => _residents = null);
     }
   }
 
@@ -125,40 +106,6 @@ class _NotificationInboxState extends State<NotificationInbox> {
     setState(change);
     _load();
   }
-
-  int get _moreFilterCount => (_eventType == null ? 0 : 1) + (_residentId == null ? 0 : 1);
-
-  Future<void> _moreFilters() => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (sheet) => Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(sheet).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Lọc thêm', style: Theme.of(sheet).textTheme.titleMedium),
-          const SizedBox(height: 16),
-          _Filter<String>(
-            label: 'Loại sự kiện',
-            options: {for (final type in _eventTypes.toList()..sort()) type: type},
-            value: _eventType,
-            onChanged: (value) => _reload(() => _eventType = value),
-          ),
-          if (_residents != null) ...[
-            const SizedBox(height: 12),
-            _Filter<int>(
-              label: 'Người cao tuổi',
-              options: {for (final r in _residents!) r['id'] as int: _residentName(r)},
-              value: _residentId,
-              onChanged: (value) => _reload(() => _residentId = value),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
 
   Future<void> _open(Map<String, dynamic> notification) => _openById(notification['id'] as int);
 
@@ -193,14 +140,6 @@ class _NotificationInboxState extends State<NotificationInbox> {
                   label: const Text('Chưa xem'),
                   selected: _unreadOnly,
                   onSelected: (selected) => _reload(() => _unreadOnly = selected),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterChip(
-                  label: Text(_moreFilterCount == 0 ? 'Lọc thêm' : 'Lọc thêm ($_moreFilterCount)'),
-                  selected: _moreFilterCount > 0,
-                  onSelected: (_) => _moreFilters(),
                 ),
               ),
               for (final (value, label) in _levels)
@@ -286,9 +225,6 @@ class _NotificationInboxState extends State<NotificationInbox> {
   }
 }
 
-String _residentName(Map<String, dynamic> r) =>
-    (r['personalInfo'] as Map<String, dynamic>?)?['fullName'] as String? ?? 'Người cao tuổi ${r['id']}';
-
 /// Dòng tóm tắt nội dung (câu đầu của phần nội dung được xem), để phân biệt các thông báo cùng tiêu đề.
 String? _summaryLine(Map<String, dynamic> n) {
   final parts = n['content'];
@@ -302,33 +238,6 @@ String _sentLine(Map<String, dynamic> n) {
   final sentAt = n['sentAt'] as String?;
   final level = levelLabels[n['level']] ?? '';
   return sentAt == null ? level : '$level, ${formatDateTime(DateTime.parse(sentAt))}';
-}
-
-/// Ô chọn một bộ lọc, mục đầu "Tất cả" là không lọc.
-class _Filter<T> extends StatelessWidget {
-  const _Filter({super.key, required this.label, required this.options, required this.value, required this.onChanged});
-
-  final String label;
-  final Map<T, String> options;
-  final T? value;
-  final ValueChanged<T?> onChanged;
-
-  @override
-  Widget build(BuildContext context) => DropdownButtonFormField<T?>(
-    initialValue: value,
-    isExpanded: true,
-    icon: const Icon(LucideIcons.chevronDown),
-    decoration: InputDecoration(labelText: label),
-    items: [
-      const DropdownMenuItem(child: Text('Tất cả')),
-      for (final e in options.entries)
-        DropdownMenuItem(
-          value: e.key,
-          child: Text(e.value, overflow: TextOverflow.ellipsis),
-        ),
-    ],
-    onChanged: onChanged,
-  );
 }
 
 /// Một thông báo Khẩn cấp chưa xác nhận (viền đỏ, `notification-inbox`): mở thông báo không phải xác nhận (FR-026).
