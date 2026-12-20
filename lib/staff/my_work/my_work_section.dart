@@ -195,14 +195,15 @@ class MyWorkRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final inApp = opensInApp(item);
-    final steps = ((item['steps'] as List?) ?? const []).map((s) => _stepLabels[s] ?? '$s').join(', ');
+    final stepCodes = item['steps'] as List<Object?>? ?? const [];
+    final steps = stepCodes.map((s) => _stepLabels[s] ?? '$s').join(', ');
     final since = DateTime.tryParse('${item['since']}');
     final priority = _priorities[item['priority']];
     final alert = item['flow'] == 'ALERT';
     final caption = [
       if (alert) item['alertTypeName'] ?? alertTypeName(item['alertType'] as String?),
       if (alert && since != null) formatDateTime(since),
-      if (alert && item['steps']?.length == 1 && item['steps'].first == 'RECEIVE_ALERT') 'Tiếp nhận' else steps,
+      if (alert && stepCodes.length == 1 && stepCodes.first == 'RECEIVE_ALERT') 'Tiếp nhận' else steps,
       if (!alert && since != null) 'chờ từ ${formatDateTime(since).substring(0, 10)}',
       if (!inApp) 'Làm trên web',
     ].join(' · ');
