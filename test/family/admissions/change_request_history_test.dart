@@ -57,8 +57,8 @@ void main() {
 
     expect(b.calls('GET', '/residency-change-requests').single.url.queryParameters['contractId'], '31');
     expect(find.text('Loại lưu trú: Nội trú ngắn ngày'), findsOneWidget);
-    expect(find.text('Đã duyệt, chờ ký phụ lục với viện'), findsOneWidget);
-    expect(find.text('Chờ Quản lý viện duyệt'), findsOneWidget);
+    expect(find.text('Chờ bạn đến ký'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsOneWidget);
     final newer = tester.getTopLeft(find.text('Loại lưu trú: Nội trú ngắn ngày')).dy;
     final older = tester.getTopLeft(find.text('Loại lưu trú: Bán trú')).dy;
     expect(newer, lessThan(older));
@@ -132,20 +132,17 @@ void main() {
     'addendum': ?addendum,
   };
 
-  Future<List<String>> phases(WidgetTester tester) async => [
-    for (final e in tester.widgetList<Icon>(find.byType(Icon))) e.semanticLabel ?? '',
-  ];
-
-  // BF-08: người đại diện theo dõi từng bước: gửi → Hành chính hoàn thiện → duyệt → ký phụ lục → có hiệu lực
-  testWidgets('BF08_theoDoiTungBuoc_chuKyPhuLuc_laBuocHienTai', (tester) async {
+  // D chốt 2026-12-20: không hiện các bước, chỉ một trạng thái kèm dòng chi tiết
+  testWidgets('BF08_choKy_hienChoBanDenKy_khongHienCacBuoc', (tester) async {
     await pump(
       tester,
       backend([
         row('APPROVED', addendum: {'status': 'PENDING_SIGNATURE'}),
       ]),
     );
-    expect(find.text('Ký phụ lục hợp đồng tại viện'), findsOneWidget);
-    expect(await phases(tester), ['Đã xong', 'Đã xong', 'Đã xong', 'Đang ở bước này', 'Chưa tới']);
+    expect(find.text('Chờ bạn đến ký'), findsOneWidget);
+    expect(find.text('Viện sẽ hẹn ngày ký phụ lục'), findsOneWidget);
+    expect(find.text('Gửi đề nghị'), findsNothing);
   });
 
   // Q-559 (D chốt 2026-12-18): Hành chính hẹn ngày ký thì lịch sử hiện ngày hẹn
@@ -156,33 +153,31 @@ void main() {
         row('APPROVED', addendum: {'status': 'PENDING_SIGNATURE', 'signingAppointmentDate': '2026-12-22'}),
       ]),
     );
-    expect(find.text('Ký phụ lục hợp đồng tại viện ngày 22/12/2026'), findsOneWidget);
-    expect(find.textContaining('hẹn ký phụ lục tại viện ngày 22/12/2026'), findsOneWidget);
+    expect(find.text('Hẹn ký phụ lục tại viện ngày 22/12/2026'), findsOneWidget);
   });
 
-  testWidgets('BF08_theoDoiTungBuoc_choHieuLuc_hienNgayHieuLuc', (tester) async {
+  testWidgets('BF08_choHieuLuc_hienNgayHieuLuc', (tester) async {
     await pump(
       tester,
       backend([
         row('APPROVED', addendum: {'status': 'PENDING_EFFECTIVE', 'effectiveDate': '2026-12-10'}),
       ]),
     );
-    expect(find.text('Có hiệu lực từ 10/12/2026'), findsOneWidget);
-    expect(await phases(tester), ['Đã xong', 'Đã xong', 'Đã xong', 'Đã xong', 'Đang ở bước này']);
+    expect(find.text('Chờ áp dụng'), findsOneWidget);
+    expect(find.text('Hiệu lực từ 10/12/2026'), findsOneWidget);
   });
 
-  testWidgets('BF08_theoDoiTungBuoc_tuChoi_dungOBuocDuyet', (tester) async {
-    await pump(tester, backend([row('REJECTED')]));
+  testWidgets('BF08_tuChoi_khongThanhCong_hienLyDo', (tester) async {
+    await pump(
+      tester,
+      backend([
+        {...row('REJECTED'), 'returnReason': 'Chưa còn phòng'},
+      ]),
+    );
     await tester.tap(find.text('Đã xong (1)'));
     await tester.pumpAndSettle();
-    expect(await phases(tester), ['Đã xong', 'Đã xong', 'Dừng ở bước này', 'Chưa tới', 'Chưa tới']);
-  });
-
-  testWidgets('BF08_daApDung_moiBuocDaXong', (tester) async {
-    await pump(tester, backend([row('APPLIED')]));
-    await tester.tap(find.text('Đã xong (1)'));
-    await tester.pumpAndSettle();
-    expect(await phases(tester), List.filled(5, 'Đã xong'));
+    expect(find.text('Không thành công'), findsOneWidget);
+    expect(find.text('Viện từ chối: Chưa còn phòng'), findsOneWidget);
   });
 
   testWidgets('BF08_daHuy_khongHienBuoc', (tester) async {
@@ -203,13 +198,13 @@ void main() {
       ]),
     );
     expect(find.text('Đang xử lý (1)'), findsOneWidget);
-    expect(find.text('Chờ Quản lý viện duyệt'), findsOneWidget);
-    expect(find.textContaining('Đã áp dụng'), findsNothing);
+    expect(find.text('Đang xử lý'), findsOneWidget);
+    expect(find.text('Thành công'), findsNothing);
 
     await tester.tap(find.text('Đã xong (1)'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Đã áp dụng'), findsOneWidget);
-    expect(find.text('Chờ Quản lý viện duyệt'), findsNothing);
+    expect(find.text('Thành công'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsNothing);
   });
 
   // BF-08 bước 7: người đại diện hủy đề nghị của mình khi Nháp, Chờ duyệt; bắt buộc lý do, gửi kèm If-Match
@@ -245,7 +240,7 @@ void main() {
     expect(find.text('Đã hủy đề nghị'), findsOneWidget);
   });
 
-  // Q-564: đổi mức chờ Bác sĩ đánh giá lại; Bác sĩ đánh giá khác thì gia đình tiếp tục hoặc hủy
+  // Q-564: đổi mức chờ Bác sĩ đánh giá lại; Q-565: Bác sĩ đánh giá khác thì Bác sĩ ghi quyết định của gia đình
   Map<String, dynamic> careLevelRow(String review) => {
     ...row('DRAFT'),
     'changeTypes': ['CARE_LEVEL'],
@@ -267,12 +262,12 @@ void main() {
         {'etag': '"2"'},
       );
     await pump(tester, b);
-    expect(find.text('Chờ Bác sĩ đánh giá lại mức chăm sóc'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsOneWidget);
     expect(find.text('Tiếp tục với mức đề nghị'), findsNothing);
     expect(find.text('Hủy đề nghị'), findsOneWidget);
   });
 
-  testWidgets('Q564_bacSiDanhGiaKhac_giaDinhTiepTuc', (tester) async {
+  testWidgets('Q565_bacSiDanhGiaKhac_giaDinhKhongTuBamTiepTuc', (tester) async {
     final b = backend([careLevelRow('AWAITING_FAMILY_DECISION')])
       ..on(
         'GET',
@@ -283,20 +278,12 @@ void main() {
           'allowedCommands': ['cancel'],
         },
         {'etag': '"2"'},
-      )
-      ..on('POST', '/residency-change-requests/7/continue-after-assessment', 200, {...careLevelRow('CONTINUED')});
+      );
     await pump(tester, b);
-    expect(find.text('Bác sĩ đánh giá mức Thường xuyên, khác mức gia đình đề nghị'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsOneWidget);
+    expect(find.text('Bác sĩ sẽ trao đổi với người đại diện về mức chăm sóc.'), findsOneWidget);
+    expect(find.text('Tiếp tục với mức đề nghị'), findsNothing);
     expect(find.text('Hủy đề nghị'), findsOneWidget);
-
-    await tester.tap(find.text('Tiếp tục với mức đề nghị'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Tiếp tục'));
-    await tester.pumpAndSettle();
-
-    final call = b.calls('POST', '/residency-change-requests/7/continue-after-assessment').single;
-    expect(call.headers['Idempotency-Key'], isNotEmpty);
-    expect(find.text('Đã báo viện tiếp tục với mức đề nghị'), findsOneWidget);
   });
 
   testWidgets('BF08_khongCoQuyenHuy_khongHienNut_daDuyet_nhacLienHeHanhChinh', (tester) async {
@@ -348,7 +335,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Lập yêu cầu tại viện'), findsOneWidget);
+    expect(find.text('Chờ áp dụng'), findsOneWidget);
     expect(find.text('Xem phụ lục đã ký'), findsOneWidget);
     final button = find.widgetWithText(OutlinedButton, 'Xem phụ lục đã ký');
     await tester.ensureVisible(button);

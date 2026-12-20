@@ -174,4 +174,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hợp đồng HD-031'), findsOneWidget);
   });
+  // D yêu cầu 2026-12-20: màn Hợp đồng liệt kê phụ lục (bỏ phụ lục đã hủy), xếp theo số, đã ký thì xem được bản scan
+  testWidgets('BF08_phuLuc_hienTheoSo_boDaHuy_xemBanDaKy', (tester) async {
+    final backend = withResident(contracts: [contract()])
+      ..on('GET', '/residency-change-requests', 200, [
+        {
+          'changeTypes': ['DURATION'],
+          'addendum': {'addendumNo': 4, 'status': 'APPLIED', 'effectiveDate': '2026-12-20', 'signedFileId': 7},
+        },
+        {
+          'changeTypes': ['CARE_LEVEL', 'BED'],
+          'addendum': {'addendumNo': 3, 'status': 'PENDING_SIGNATURE', 'effectiveDate': '2026-12-26'},
+        },
+        {
+          'changeTypes': ['SERVICE'],
+          'addendum': {'addendumNo': 2, 'status': 'CANCELLED', 'effectiveDate': '2026-12-20'},
+        },
+      ]);
+    await pumpScreen(tester, backend);
+    expect(find.text('Phụ lục 03 · hiệu lực 26/12/2026'), findsOneWidget);
+    expect(find.text('Mức chăm sóc, Loại phòng'), findsOneWidget);
+    expect(find.text('Chờ ký'), findsOneWidget);
+    expect(find.text('Phụ lục 04 · hiệu lực 20/12/2026'), findsOneWidget);
+    expect(find.text('Đã áp dụng'), findsOneWidget);
+    expect(find.textContaining('Phụ lục 02'), findsNothing);
+    expect(find.text('Xem phụ lục đã ký'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.textContaining('Phụ lục 03')).dy,
+      lessThan(tester.getTopLeft(find.textContaining('Phụ lục 04')).dy),
+    );
+  });
 }

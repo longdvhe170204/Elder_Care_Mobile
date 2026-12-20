@@ -16,6 +16,24 @@ const _contractStatus = {
   'CANCELLED': ('Đã hủy', StatusTone.neutral),
 };
 
+const _careLevels = {'BASIC': 'Cơ bản', 'REGULAR': 'Thường xuyên', 'SPECIAL': 'Đặc biệt'};
+
+const _changeTypes = {
+  'RESIDENCE_TYPE': 'Loại lưu trú',
+  'CARE_LEVEL': 'Mức chăm sóc',
+  'SERVICE': 'Dịch vụ',
+  'DURATION': 'Ngày kết thúc',
+  'BED': 'Loại phòng',
+  'ARRIVAL_SCHEDULE': 'Lịch đến',
+};
+
+const _addendumStatus = {
+  'PENDING_SIGNATURE': ('Chờ ký', StatusTone.attention),
+  'SIGNED': ('Đã ký', StatusTone.attention),
+  'APPLIED': ('Đã áp dụng', StatusTone.settled),
+  'APPLY_FAILED': ('Áp dụng không thành', StatusTone.neutral),
+};
+
 const _residenceTypes = {
   'LONG_TERM_RESIDENTIAL': 'Nội trú dài hạn',
   'SHORT_TERM_RESIDENTIAL': 'Nội trú ngắn ngày',
@@ -24,8 +42,8 @@ const _residenceTypes = {
 
 /// Hợp đồng của những người cao tuổi mà người đại diện đại diện (004 T038; FR-028). Lấy từ cổng người thân
 /// (`GET /family-portal/residents`, rồi `GET /family-portal/residents/{id}/contract`) vì endpoint `/contracts` là của
-/// nhân viên và trả 403 với người thân. Chỉ xem. Phụ lục và đặt cọc của người thân chưa có endpoint trên cổng người
-/// thân (xem danh sách việc còn lại, mục B), nên màn chưa hiện phần đó.
+/// nhân viên và trả 403 với người thân. Chỉ xem. Phụ lục lấy từ các yêu cầu điều chỉnh có phụ lục
+/// (`GET /residency-change-requests?contractId=`, D yêu cầu 2026-12-20); đặt cọc chưa hiện.
 ///
 /// Q-558 (D chốt 2026-12-18): hợp đồng đã ký có nút "Xem bản hợp đồng (PDF)", tải cùng bản PDF Hành chính in
 /// (`GET /contracts/{id}/document`, chỉ người đại diện) rồi mở bằng bảng chia sẻ như chứng từ 017.
@@ -41,6 +59,11 @@ class ContractScreen extends StatefulWidget {
 
 class _ContractScreenState extends State<ContractScreen> {
   List<Map<String, dynamic>>? _contracts;
+  // Dòng chi phí đang áp dụng theo hợp đồng (cổng trả `details[].services`), khóa là mã hợp đồng
+  final Map<int, List<Map<String, dynamic>>> _services = {};
+  // Phụ lục của hợp đồng (D yêu cầu 2026-12-20): lấy từ yêu cầu điều chỉnh có phụ lục, bỏ phụ lục đã hủy
+  final Map<int, List<Map<String, dynamic>>> _addenda = {};
+  int? _openingFile;
   Object? _error;
   int? _opening;
 
@@ -71,6 +94,25 @@ class _ContractScreenState extends State<ContractScreen> {
       for (final resident in residents.where((r) => r['representative'] == true)) {
         final body = await widget.api.get('/family-portal/residents/${resident['residentId']}/contract') ?? {};
         all.addAll((body['contracts'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>());
+        for (final d in (body['details'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>()) {
+          _services[d['contractId'] as int] = (d['services'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+        }
+      }
+      for (final c in all) {
+        try {
+          final rows = (await widget.api.getList('/residency-change-requests?contractId=${c['id']}'))
+              .cast<Map<String, dynamic>>()
+              .where((r) => r['addendum'] is Map && (r['addendum'] as Map)['status'] != 'CANCELLED')
+              .toList()
+            ..sort(
+              (a, b) => ((a['addendum'] as Map)['addendumNo'] as int? ?? 0).compareTo(
+                (b['addendum'] as Map)['addendumNo'] as int? ?? 0,
+              ),
+            );
+          _addenda[c['id'] as int] = rows;
+        } on Exception {
+          // không tải được phụ lục thì vẫn hiện hợp đồng
+        }
       }
       if (!mounted) return;
       setState(() {
@@ -79,6 +121,24 @@ class _ContractScreenState extends State<ContractScreen> {
       });
     } on Exception catch (e) {
       if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _openAddendum(Map<String, dynamic> addendum) async {
+    final fileId = addendum['signedFileId'] as int;
+    setState(() => _openingFile = fileId);
+    try {
+      final bytes = await widget.api.getBytes('/files/$fileId');
+      final (ext, mime) = bytes.length > 3 && bytes[0] == 0x89 && bytes[1] == 0x50
+          ? ('png', 'image/png')
+          : bytes.length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8
+          ? ('jpg', 'image/jpeg')
+          : ('pdf', 'application/pdf');
+      await widget.share(bytes, 'phu-luc-${addendum['addendumNo'] ?? fileId}.$ext', mime);
+    } on Exception catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(backendMessage(e))));
+    } finally {
+      if (mounted) setState(() => _openingFile = null);
     }
   }
 
@@ -113,6 +173,10 @@ class _ContractScreenState extends State<ContractScreen> {
       itemBuilder: (_, i) => i < contracts.length
           ? _ContractCard(
               contract: contracts[i],
+              services: _services[contracts[i]['id']] ?? const [],
+              addenda: _addenda[contracts[i]['id']] ?? const [],
+              openingFile: _openingFile,
+              onOpenAddendum: _openAddendum,
               opening: _opening == contracts[i]['id'],
               onOpenPdf: _opening == null ? () => _openPdf(contracts[i]) : null,
             )
@@ -164,13 +228,71 @@ class _CareIncludesCard extends StatelessWidget {
   }
 }
 
+Widget _addendumRowOf(
+  ThemeData theme,
+  Map<String, dynamic> r,
+  int? openingFile,
+  void Function(Map<String, dynamic>) onOpen,
+) {
+  final a = r['addendum'] as Map<String, dynamic>;
+  final no = a['addendumNo'] as int?;
+  final (label, tone) = _addendumStatus[a['status']] ?? ('${a['status']}', StatusTone.neutral);
+  final types = ((r['changeTypes'] as List<dynamic>?) ?? []).map((t) => _changeTypes[t] ?? '$t').join(', ');
+  return Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Phụ lục ${no == null ? '' : no.toString().padLeft(2, '0')}'
+                '${a['effectiveDate'] is String ? ' · hiệu lực ${formatDate(a['effectiveDate'] as String)}' : ''}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+            StatusPill(label: label, tone: tone),
+          ],
+        ),
+        if (types.isNotEmpty) Text(types, style: theme.textTheme.bodySmall),
+        // Q-562: chỉ khi đã ký mới xem được phụ lục
+        if (a['signedFileId'] is int)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: openingFile != null ? null : () => onOpen(a),
+              icon: const Icon(LucideIcons.fileText),
+              label: Text(openingFile == a['signedFileId'] ? 'Đang tải…' : 'Xem phụ lục đã ký'),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+// Số tiền có dấu chấm ngăn hàng nghìn, ví dụ 5.000.000
+String _money(num v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+
 // Hợp đồng chưa ký (Nháp) hoặc Đã hủy thì không có bản để xem (backend 404, 409)
 const _signedStatuses = {'ACTIVE', 'ENDED', 'TERMINATED'};
 
 class _ContractCard extends StatelessWidget {
-  const _ContractCard({required this.contract, required this.opening, required this.onOpenPdf});
+  const _ContractCard({
+    required this.contract,
+    required this.services,
+    required this.addenda,
+    required this.openingFile,
+    required this.onOpenAddendum,
+    required this.opening,
+    required this.onOpenPdf,
+  });
 
   final Map<String, dynamic> contract;
+  final List<Map<String, dynamic>> services;
+  final List<Map<String, dynamic>> addenda;
+  final int? openingFile;
+  final void Function(Map<String, dynamic> addendum) onOpenAddendum;
   final bool opening;
   final VoidCallback? onOpenPdf;
 
@@ -201,6 +323,34 @@ class _ContractCard extends StatelessWidget {
               'từ ${formatDate(contract['startDate'] as String)}${end == null ? '' : ' đến ${formatDate(end)}'}',
               style: theme.textTheme.bodyMedium,
             ),
+            if (contract['careLevel'] != null)
+              Text(
+                'Mức chăm sóc: ${_careLevels[contract['careLevel']] ?? contract['careLevel']}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            // Kiểm thử BF-08 2026-12-20: người đại diện thấy chi phí đang áp dụng trước và sau khi điều chỉnh
+            if (services.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final s in services)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: Text('${s['name']}', style: theme.textTheme.bodySmall)),
+                      Text(
+                        '${_money(s['unitPrice'] as num)} đ/${s['unit']}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+            if (addenda.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('Phụ lục', style: theme.textTheme.titleSmall),
+              for (final r in addenda) _addendumRowOf(theme, r, openingFile, onOpenAddendum),
+            ],
             if (_signedStatuses.contains(contract['status'])) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(
