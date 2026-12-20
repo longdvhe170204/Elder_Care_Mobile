@@ -398,10 +398,9 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
         setState(
           // Đổi mức: Bác sĩ đánh giá lại trước (Q-564); tên mục theo màn Điều chỉnh hợp đồng
           () => _done = _type == 'CARE_LEVEL'
-              ? 'Đã gửi yêu cầu. Bác sĩ sẽ đánh giá lại mức chăm sóc và trao đổi với bạn, '
-                    'sau đó Hành chính hoàn thiện và gửi Quản lý viện duyệt. Theo dõi ở mục "Đề nghị đã gửi".'
-              : 'Đã gửi yêu cầu, Hành chính sẽ hoàn thiện và gửi Quản lý viện duyệt. '
-                    'Theo dõi ở mục "Đề nghị đã gửi".',
+              ? 'Đã gửi yêu cầu. Bác sĩ sẽ đánh giá lại mức chăm sóc và trao đổi với bạn. '
+                    'Theo dõi ở mục "Đề nghị đã gửi".'
+              : 'Đã gửi yêu cầu. Theo dõi ở mục "Đề nghị đã gửi".',
         );
       }
     } on Exception catch (e) {

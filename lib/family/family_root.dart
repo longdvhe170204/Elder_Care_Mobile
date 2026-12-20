@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -39,6 +41,7 @@ class FamilyRoot extends StatefulWidget {
 class _FamilyRootState extends State<FamilyRoot> {
   StaffTab _tab = StaffTab.home;
   bool _hasUnread = false;
+  Timer? _unreadTimer;
   late final FamilySelection _selection = FamilySelection(widget.session.api)..addListener(_changed);
 
   @override
@@ -47,10 +50,13 @@ class _FamilyRootState extends State<FamilyRoot> {
     widget.push?.addListener(_onPush);
     _selection.load();
     _loadUnread();
+    // Không phải lúc nào cũng có thông báo đẩy (bản web), nên hỏi lại định kỳ
+    _unreadTimer = Timer.periodic(const Duration(seconds: 15), (_) => _loadUnread());
   }
 
   @override
   void dispose() {
+    _unreadTimer?.cancel();
     widget.push?.removeListener(_onPush);
     _selection.dispose();
     super.dispose();
