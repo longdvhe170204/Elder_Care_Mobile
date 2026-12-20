@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/auth/session_controller.dart';
+import '../common/notifications/notification_api.dart';
 import '../common/notifications/push_coordinator.dart';
 import '../common/theme/app_theme.dart';
 import '../common/widgets/header_app_bar.dart';
@@ -37,6 +38,7 @@ class FamilyRoot extends StatefulWidget {
 
 class _FamilyRootState extends State<FamilyRoot> {
   StaffTab _tab = StaffTab.home;
+  bool _hasUnread = false;
   late final FamilySelection _selection = FamilySelection(widget.session.api)..addListener(_changed);
 
   @override
@@ -44,6 +46,7 @@ class _FamilyRootState extends State<FamilyRoot> {
     super.initState();
     widget.push?.addListener(_onPush);
     _selection.load();
+    _loadUnread();
   }
 
   @override
@@ -53,12 +56,21 @@ class _FamilyRootState extends State<FamilyRoot> {
     super.dispose();
   }
 
+  /// Chấm đỏ ở tab Thông báo khi còn thông báo chưa xem; lỗi mạng thì giữ trạng thái cũ.
+  Future<void> _loadUnread() async {
+    try {
+      final page = await NotificationApi(widget.session.api).page(filter: const NotificationFilter(unread: true));
+      if (mounted) setState(() => _hasUnread = page.unreadCount > 0);
+    } catch (_) {}
+  }
+
   void _changed() {
     if (mounted) setState(() {});
   }
 
   /// Chạm vào thông báo đẩy khi đang ở tab khác thì mở hộp thông báo.
   void _onPush() {
+    _loadUnread();
     if (_tab != StaffTab.inbox && widget.push!.hasOpened) setState(() => _tab = StaffTab.inbox);
   }
 
@@ -116,11 +128,21 @@ class _FamilyRootState extends State<FamilyRoot> {
           child: NavigationBar(
             height: 68,
             selectedIndex: _tab.index,
-            onDestinationSelected: (index) => setState(() => _tab = StaffTab.values[index]),
+            onDestinationSelected: (index) {
+              setState(() => _tab = StaffTab.values[index]);
+              _loadUnread();
+            },
             destinations: [
               for (final tab in StaffTab.values)
                 NavigationDestination(
-                  icon: StaffDashboardIcon(tab.icon, color: tones.headerInk),
+                  icon: tab == StaffTab.inbox
+                      ? Badge(
+                          isLabelVisible: _hasUnread,
+                          backgroundColor: scheme.error,
+                          smallSize: 10,
+                          child: StaffDashboardIcon(tab.icon, color: tones.headerInk),
+                        )
+                      : StaffDashboardIcon(tab.icon, color: tones.headerInk),
                   label: tab.label,
                 ),
             ],
