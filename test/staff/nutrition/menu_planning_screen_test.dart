@@ -242,7 +242,7 @@ void main() {
   testWidgets('Chờ duyệt: chỉ xem, có Rút lại để sửa', (tester) async {
     final b = backend()..on('POST', '/menus/7/withdraw', 200);
     await openWeek(tester, b, detail(7, 'PENDING_PUBLICATION', rows: [breakfast], submittedAt: '2026-11-25T04:35:00Z'));
-    expect(find.text('Đang chờ Quản lý viện duyệt'), findsOneWidget);
+    expect(find.text('Đang chờ Bác sĩ duyệt'), findsOneWidget);
     expect(find.text('Gửi lúc 11:35 25/11/2026 · Đỗ Thị Bích'), findsOneWidget);
     expect(find.text('Gửi duyệt'), findsNothing);
     expect(find.text('Công bố thực đơn'), findsNothing);
@@ -251,10 +251,10 @@ void main() {
     expect(b.calls('POST', '/menus/7/withdraw'), hasLength(1));
   });
 
-  testWidgets('Nháp bị trả lại thì hiện lý do của Quản lý viện', (tester) async {
+  testWidgets('Nháp bị trả lại thì hiện lý do của Bác sĩ', (tester) async {
     final b = backend();
     await openWeek(tester, b, detail(7, 'DRAFT', returnReason: 'Thiếu món chay'));
-    expect(find.text('Quản lý viện trả lại'), findsOneWidget);
+    expect(find.text('Bác sĩ trả lại'), findsOneWidget);
     expect(find.text('Thiếu món chay'), findsOneWidget);
   });
 

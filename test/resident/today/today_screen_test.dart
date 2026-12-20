@@ -101,6 +101,22 @@ void main() {
     expect(find.text('Chăm sóc hôm nay'), findsNothing); // đã gộp vào Lịch hôm nay
   });
 
+  testWidgets('FR_083_residentCanChangeMenuWeek', (tester) async {
+    final b = channel();
+    await pumpToday(tester, b.client());
+    await openCard(tester, 'Bữa ăn');
+    const path = '/resident-channel/menu';
+    DateTime selected() => DateTime.parse(b.calls('GET', path).last.url.queryParameters['week']!);
+    final monday = selected();
+    expect(monday.weekday, DateTime.monday);
+    await tester.tap(find.text('Tuần sau'));
+    await tester.pumpAndSettle();
+    expect(selected(), monday.add(const Duration(days: 7)));
+    await tester.tap(find.text('Tuần này'));
+    await tester.pumpAndSettle();
+    expect(selected(), monday);
+  });
+
   testWidgets('FR_083_cardsOpenSections', (tester) async {
     await pumpToday(tester, channel().client());
 

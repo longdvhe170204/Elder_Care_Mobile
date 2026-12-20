@@ -10,7 +10,7 @@ import 'package:mobile/staff/notifications/call_reminder_screen.dart';
 import '../../support/fake_backend.dart';
 
 // Việc của tôi trên Trang chủ app nhân viên (000 FR-073 → FR-076, T122; chủ dự án duyệt 2026-11-29): khối đầu Trang chủ,
-// tối đa 5 dòng và nút Xem tất cả; yêu cầu chờ duyệt mở màn duyệt của app; việc chỉ làm trên web ghi "Làm trên web".
+// tối đa 2 dòng và nút Xem tất cả; yêu cầu chờ duyệt mở màn duyệt của app; việc chỉ làm trên web ghi "Làm trên web".
 
 Map<String, dynamic> _item(String flow, String type, int id, List<String> steps, {String? title}) => {
   'flow': flow,
@@ -96,6 +96,27 @@ void main() {
   });
 
   // Kiểm thử 2026-12-15: app có sẵn màn Cảnh báo, Sự cố nên mở thẳng, không ghi "Làm trên web"
+  testWidgets('loại cảnh báo và giờ phát sinh theo giờ Việt Nam trên cả hai màn', (tester) async {
+    backend.on('GET', '/me/work-items', 200, {
+      'total': 3,
+      'items': [
+        for (var i = 1; i <= 3; i++)
+          {
+            ..._item('ALERT', 'ALERT', i, ['RECEIVE_ALERT']),
+            'alertType': i == 1 ? 'CHI_SO' : 'FALL',
+            if (i != 1) 'alertTypeName': 'Té ngã',
+            'since': '2026-12-20T19:05:00Z',
+          },
+      ],
+    });
+    await pump(tester);
+    expect(find.textContaining('Chỉ số vượt ngưỡng · 21/12/2026 02:05'), findsOneWidget);
+    expect(find.textContaining('Té ngã · 21/12/2026 02:05'), findsOneWidget);
+    await tester.tap(find.text('Xem tất cả'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Té ngã · 21/12/2026 02:05'), findsNWidgets(2));
+  });
+
   testWidgets('canhBaoSuCo_moManChiTietTrenApp', (tester) async {
     backend.on('GET', '/me/work-items', 200, {
       'total': 3,
@@ -108,6 +129,9 @@ void main() {
     await pump(tester);
     expect(find.textContaining('Làm trên web'), findsNothing);
 
+    expect(find.text('Trần Văn B · mức Khẩn cấp'), findsNothing);
+    await tester.tap(find.text('Xem tất cả'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Trần Văn A · mức Khẩn cấp'));
     await tester.pumpAndSettle();
     expect(tester.widget<AlertDetailPage>(find.byType(AlertDetailPage)).alertId, 2);
@@ -125,19 +149,61 @@ void main() {
     expect(tester.widget<CallReminderScreen>(find.byType(CallReminderScreen)).id, 7);
   });
 
-  testWidgets('quaNamViec_hienNamDong_vaXemTatCa', (tester) async {
+  testWidgets('màn hình hẹp, chữ lớn vẫn mở được danh sách và lọc đúng việc', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    backend.on('GET', '/me/work-items', 200, {
+      'total': 3,
+      'items': [
+        for (var i = 1; i <= 3; i++)
+          {
+            ..._item('ALERT', 'ALERT', i, [
+              'RECEIVE_ALERT',
+            ], title: 'Nguyễn Văn A · NCT-2026-00000$i · mức ${i == 1 ? "Khẩn cấp" : "Trung bình"}'),
+            'priority': i == 1 ? 'CRITICAL' : 'MEDIUM',
+          },
+      ],
+    });
+    await pump(tester);
+    expect(find.textContaining('000003'), findsNothing);
+    await tester.tap(find.text('Xem tất cả'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tất cả mức ưu tiên'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Trung bình').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('000001'), findsNothing);
+    expect(find.textContaining('000003'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('quaHaiViec_hienHaiDong_vaXemTatCa', (tester) async {
     backend.on('GET', '/me/work-items', 200, {
       'total': 6,
       'items': [
-        for (var i = 1; i <= 6; i++) _item('SHIFT_SWAP', 'SHIFT_SWAP', i, ['ACCEPT_SWAP']),
+        for (var i = 1; i <= 6; i++)
+          {
+            ..._item('SHIFT_SWAP', 'SHIFT_SWAP', i, ['ACCEPT_SWAP']),
+            'priority': 'NORMAL',
+          },
       ],
     });
     await pump(tester);
 
-    expect(find.textContaining('SHIFT_SWAP '), findsNWidgets(5));
-    await tester.tap(find.text('Xem tất cả (6)'));
+    expect(find.textContaining('SHIFT_SWAP '), findsNWidgets(2));
+    await tester.tap(find.text('Xem tất cả'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('SHIFT_SWAP '), findsNWidgets(6));
+    expect(find.text('SHIFT_SWAP 6'), findsOneWidget);
+    await tester.tap(find.text('Tất cả mức ưu tiên'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cao').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SHIFT_SWAP '), findsNothing);
+    expect(find.text('Không có việc ở mức này.'), findsOneWidget);
   });
 
   testWidgets('khongCoViecHoacLoi_khongHienKhoi', (tester) async {
