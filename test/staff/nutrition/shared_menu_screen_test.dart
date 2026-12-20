@@ -39,6 +39,20 @@ FakeBackend staff(List<Map<String, dynamic>> days) => FakeBackend()
   ]);
 
 void main() {
+  testWidgets('FR_028_familyCanReadNextWeek', (tester) async {
+    const path = '/family-portal/residents/5/general';
+    final b = FakeBackend()..on('GET', path, 200, {'menu': []});
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: SharedMenuScreen.family(api: b.client(), residentId: 5, now: DateTime.utc(2026, 11, 25)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tuần sau'));
+    await tester.pumpAndSettle();
+    expect(b.calls('GET', path).last.url.query, 'week=2026-11-30');
+  });
   testWidgets('đọc cả tuần một lần, mặc định hôm nay: bữa, giờ, món, mô tả', (tester) async {
     final b = staff([day('2026-11-25')]);
     await open(tester, b);
@@ -150,6 +164,6 @@ void main() {
         {'function': 'DISH_MENU', 'operation': 'CREATE'},
       ]);
     await open(tester, b);
-    expect(find.text('Chờ Quản lý viện duyệt · gửi 11:35 25/11'), findsOneWidget);
+    expect(find.text('Chờ Bác sĩ duyệt · gửi 11:35 25/11'), findsOneWidget);
   });
 }

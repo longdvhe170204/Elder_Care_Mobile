@@ -34,7 +34,7 @@ class SharedMenuScreen extends StatefulWidget {
 class _SharedMenuScreenState extends State<SharedMenuScreen> {
   late final DateTime _now = widget.now ?? vietnamNow();
   bool get _family => widget.residentId != null;
-  late DateTime _today = dateOnly(_now);
+  late final DateTime _today = dateOnly(_now);
   late DateTime _day = _today;
   Map<String, List<Map<String, dynamic>>>? _meals;
   String? _error;
@@ -62,10 +62,11 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
     final from = _monday;
     try {
       if (_family) {
-        final today = dateOnly(widget.now ?? vietnamNow());
-        final data = await widget.api.get('/family-portal/residents/${widget.residentId}/general');
-        if (!mounted) return;
-        // Cổng người thân trả từng món trong 7 ngày kể từ hôm nay, không có giờ phục vụ.
+        final data = await widget.api.get(
+          '/family-portal/residents/${widget.residentId}/general?week=${isoDate(from)}',
+        );
+        if (!mounted || from != _monday) return;
+        // Cổng người thân trả từng món trong tuần đã chọn, không có giờ phục vụ.
         final days = <String, Map<String, List<Map<String, dynamic>>>>{};
         for (final item in (data?['menu'] as List? ?? const []).cast<Map<String, dynamic>>()) {
           final meals = days.putIfAbsent(item['date'] as String, () => {});
@@ -73,8 +74,6 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
           dishes.add({...item, 'name': item['dishName']});
         }
         setState(() {
-          _today = today;
-          if (!weekOf(today).contains(_day)) _day = today;
           _meals = {
             for (final day in days.entries)
               day.key: [
@@ -87,7 +86,7 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
       final rows = await widget.api.getList(
         '/menus/shared?from=${isoDate(from)}&to=${isoDate(from.add(const Duration(days: 6)))}',
       );
-      if (!mounted) return;
+      if (!mounted || from != _monday) return;
       setState(
         () => _meals = {
           for (final d in rows.cast<Map<String, dynamic>>())
@@ -95,7 +94,7 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
         },
       );
     } on Exception catch (e) {
-      if (mounted) setState(() => _error = backendMessage(e));
+      if (mounted && from == _monday) setState(() => _error = backendMessage(e));
     }
   }
 
@@ -156,7 +155,7 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
   void _select(DateTime day) {
     final sameWeek = mondayOf(day) == _monday;
     setState(() => _day = day);
-    if (!_family && !sameWeek) unawaited(_load());
+    if (!sameWeek) unawaited(_load());
   }
 
   bool _hasDishes(DateTime day) =>
@@ -175,7 +174,7 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final meals = _meals?[isoDate(_day)];
-    final week = weekOf(_family ? _today : _monday);
+    final week = weekOf(_monday);
     final nowMinutes = _now.hour * 60 + _now.minute;
     final isToday = !_family && _day == _today;
     int? upcoming;
@@ -201,9 +200,9 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
               ? 'Cả viện · ${dm(week.first)} → ${dm(week.last)}'
               : 'Cả viện · Tuần ${dm(week.first)} → ${dm(week.last)}',
           // Xem thực đơn đã công bố của tuần trước, tuần sau; đang ở tuần khác thì có nút về tuần này.
-          onPreviousWeek: _family ? null : () => _select(_day.subtract(const Duration(days: 7))),
-          onNextWeek: _family ? null : () => _select(_day.add(const Duration(days: 7))),
-          onThisWeek: _family || _monday == mondayOf(_today) ? null : () => _select(_today),
+          onPreviousWeek: () => _select(_day.subtract(const Duration(days: 7))),
+          onNextWeek: () => _select(_day.add(const Duration(days: 7))),
+          onThisWeek: _monday == mondayOf(_today) ? null : () => _select(_today),
         ),
       ),
       body: RefreshIndicator(
@@ -303,7 +302,7 @@ class _KitchenCard extends StatelessWidget {
       'DRAFT' when m!['returnReason'] != null => ('Bị trả lại · sửa và gửi lại', tones.attentionInk),
       'DRAFT' => ('Nháp · đang xếp món', null),
       'PENDING_PUBLICATION' => (
-        'Chờ Quản lý viện duyệt${m!['submittedAt'] == null ? '' : ' · gửi ${vnDateTime(m['submittedAt'] as String).substring(0, 11)}'}',
+        'Chờ Bác sĩ duyệt${m!['submittedAt'] == null ? '' : ' · gửi ${vnDateTime(m['submittedAt'] as String).substring(0, 11)}'}',
         tones.attentionInk,
       ),
       final s => (menuStatusName(s), tones.settledInk),

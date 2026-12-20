@@ -14,7 +14,7 @@ import 'menu_widgets.dart';
 
 /// Nhân viên bếp lập thực đơn tuần chung trên app (011 T062a; US3, FR-023 → FR-025a, FR-029; Q-454; thiết kế lại
 /// 2026-11-29 theo Figma "03 · App nhân viên"): tạo Nháp (sao chép tuần trước hoặc bắt đầu trống), xếp món theo ngày, bữa,
-/// xem số suất dự kiến và số người theo dị ứng, gửi duyệt, rút lại, hủy. Công bố, trả lại của Quản lý viện và đổi món sau
+/// xem số suất dự kiến và số người theo dị ứng, gửi duyệt, rút lại, hủy. Công bố, trả lại của Bác sĩ và đổi món sau
 /// công bố vẫn ở web. Chỉ trực tuyến: sửa nội dung cần `If-Match` theo phiên bản nên không đưa vào hàng đợi ngoại tuyến.
 /// Như web, không kiểm độ phủ, lặp món, dị ứng.
 
@@ -179,7 +179,7 @@ class _MenuPlanningScreenState extends State<MenuPlanningScreen> {
             ] else if (menus == null)
               const Center(child: CircularProgressIndicator())
             else if (menus.isEmpty)
-              Text('Tuần này chưa có thực đơn. Tạo thực đơn tuần rồi gửi Quản lý viện duyệt.', style: text.bodyMedium)
+              Text('Tuần này chưa có thực đơn. Tạo thực đơn tuần rồi gửi Bác sĩ duyệt.', style: text.bodyMedium)
             else
               MenuCard(
                 padding: EdgeInsets.zero,
@@ -315,7 +315,7 @@ class _CreateMenuSheetState extends State<_CreateMenuSheet> {
             children: [
               Text('Tạo thực đơn tuần', style: text.titleLarge),
               const SizedBox(height: 2),
-              Text('Thực đơn mới ở Nháp, chỉ bếp thấy cho tới khi Quản lý viện công bố.', style: text.bodySmall),
+              Text('Thực đơn mới ở Nháp, chỉ bếp thấy cho tới khi Bác sĩ công bố.', style: text.bodySmall),
               const SizedBox(height: 16),
               Text('Tuần', style: text.titleSmall),
               const SizedBox(height: 6),
@@ -575,7 +575,7 @@ class _MenuWeekScreenState extends State<MenuWeekScreen> {
 
   Future<void> _submit() async {
     if (_dirty && !await _save()) return;
-    await _command('submit', 'Đã gửi Quản lý viện duyệt.');
+    await _command('submit', 'Đã gửi Bác sĩ duyệt.');
   }
 
   Future<void> _cancel() async {
@@ -750,7 +750,7 @@ class _MenuWeekScreenState extends State<MenuWeekScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Đang chờ Quản lý viện duyệt', style: text.titleSmall?.copyWith(color: tones.attentionInk)),
+                  Text('Đang chờ Bác sĩ duyệt', style: text.titleSmall?.copyWith(color: tones.attentionInk)),
                   if (menu['submittedAt'] != null)
                     Text(
                       'Gửi lúc ${vnDateTime(menu['submittedAt'] as String)}'
@@ -802,7 +802,7 @@ class _MenuWeekScreenState extends State<MenuWeekScreen> {
           icon: LucideIcons.messageCircle,
           attention: true,
           children: [
-            Text('Quản lý viện trả lại', style: text.titleSmall?.copyWith(color: tones.attentionInk)),
+            Text('Bác sĩ trả lại', style: text.titleSmall?.copyWith(color: tones.attentionInk)),
             Text('${menu['returnReason']}', style: text.bodyMedium),
             Text('Sửa theo góp ý rồi gửi duyệt lại.', style: text.bodySmall),
           ],

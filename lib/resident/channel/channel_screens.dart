@@ -106,7 +106,7 @@ class _Line extends StatelessWidget {
 
 /// Tải một phần rồi dựng; lỗi kết nối thì câu ngắn.
 class _Loaded extends StatefulWidget {
-  const _Loaded({required this.load, required this.title, required this.build});
+  const _Loaded({super.key, required this.load, required this.title, required this.build});
 
   final Future<Object?> Function() load;
   final String title;
@@ -228,20 +228,57 @@ String? nextTodayLine(List<TodayEntry> entries, DateTime now) {
 }
 
 /// "Bữa ăn": thực đơn tuần và suất ăn dự kiến (012 FR-083 (b)); không có tên chế độ ăn. 011 chưa có nguồn thì báo chưa có.
-class MenuScreen extends StatelessWidget {
+class MenuScreen extends StatefulWidget {
   const MenuScreen({super.key, required this.api});
 
   final ApiClient api;
 
   @override
+  State<MenuScreen> createState() => _MenuScreenState();
+}
+
+class _MenuScreenState extends State<MenuScreen> {
+  late final DateTime _today = DateTime.now().toUtc().add(const Duration(hours: 7));
+  late final DateTime _current = DateTime.utc(_today.year, _today.month, _today.day - (_today.weekday - 1));
+  late DateTime _week = _current;
+  String _iso(DateTime d) => d.toIso8601String().substring(0, 10);
+  @override
   Widget build(BuildContext context) => _Loaded(
+    key: ValueKey(_week),
     title: 'Bữa ăn',
-    load: () => api.get('/resident-channel/menu'),
+    load: () => widget.api.get('/resident-channel/menu?week=${_iso(_week)}'),
     build: (context, data) {
       final section = ChannelSection(data as Map<String, dynamic>);
       final text = Theme.of(context).textTheme;
-      if (!section.available || section.items.isEmpty) return [Text('Chưa có thực đơn.', style: text.bodyLarge)];
-      return [for (final item in section.items) _Line(title: '${item['name'] ?? ''}')];
+      return [
+        Text(
+          '${formatDate(_iso(_week))} – ${formatDate(_iso(_week.add(const Duration(days: 6))))}',
+          style: text.titleLarge,
+        ),
+        Wrap(
+          spacing: 12,
+          children: [
+            OutlinedButton(
+              onPressed: () => setState(() => _week = _week.subtract(const Duration(days: 7))),
+              child: const Text('Tuần trước'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() => _week = _week.add(const Duration(days: 7))),
+              child: const Text('Tuần sau'),
+            ),
+            if (_week != _current)
+              TextButton(onPressed: () => setState(() => _week = _current), child: const Text('Tuần này')),
+          ],
+        ),
+        if (!section.available || section.items.isEmpty)
+          Text('Chưa có thực đơn.', style: text.bodyLarge)
+        else
+          for (final item in section.items)
+            _Line(
+              title: "${item['name'] ?? ''}",
+              subtitle: "${formatDate(item['date'] as String)} · ${item['mealName']}",
+            ),
+      ];
     },
   );
 }

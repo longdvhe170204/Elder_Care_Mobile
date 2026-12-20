@@ -139,6 +139,10 @@ void main() {
     expect(find.text('Gà luộc'), findsNothing);
     expect(find.text('Thực đơn'), findsOneWidget);
     expect(find.textContaining('Khi phục vụ'), findsNothing);
+    if (tomorrow.weekday == DateTime.monday) {
+      await tester.tap(find.byTooltip('Tuần sau'));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text(tomorrow.day.toString().padLeft(2, '0')));
     await tester.pumpAndSettle();
     expect(find.text('Gà luộc'), findsOneWidget);

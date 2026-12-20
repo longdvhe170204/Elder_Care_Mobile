@@ -22,8 +22,8 @@ Widget noRightNotice(BuildContext context, String what, String residentName) => 
   ),
 );
 
-void _push(BuildContext context, String title, Widget body, {bool scaffold = true}) {
-  Navigator.of(context).push(
+Future<void> _push(BuildContext context, String title, Widget body, {bool scaffold = true}) async {
+  await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => scaffold
           ? Scaffold(
@@ -66,7 +66,7 @@ class _General extends StatefulWidget {
 
   final ApiClient api;
   final FamilyResident resident;
-  final Widget Function(BuildContext, Map<String, dynamic>) builder;
+  final Widget Function(BuildContext, Map<String, dynamic>, Future<void> Function()) builder;
 
   @override
   State<_General> createState() => _GeneralState();
@@ -85,7 +85,12 @@ class _GeneralState extends State<_General> {
   Future<void> _load() async {
     try {
       final general = await widget.api.get('/family-portal/residents/${widget.resident.id}/general');
-      if (mounted) setState(() => _general = general);
+      if (mounted) {
+        setState(() {
+          _general = general;
+          _error = null;
+        });
+      }
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }
@@ -96,7 +101,7 @@ class _GeneralState extends State<_General> {
     if (_error != null) return Padding(padding: const EdgeInsets.all(16), child: Text(_error!));
     final general = _general;
     if (general == null) return const Center(child: CircularProgressIndicator());
-    return RefreshIndicator(onRefresh: _load, child: widget.builder(context, general));
+    return RefreshIndicator(onRefresh: _load, child: widget.builder(context, general, _load));
   }
 }
 
@@ -113,18 +118,21 @@ class FamilyVisitsTab extends StatelessWidget {
     return _General(
       api: api,
       resident: resident,
-      builder: (context, g) {
+      builder: (context, g, reload) {
         final theme = Theme.of(context);
         final visits = (g['visits'] as List? ?? const []).cast<Map<String, dynamic>>();
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
             FilledButton(
-              onPressed: () => _push(
-                context,
-                'Đăng ký thăm',
-                VisitRegistrationScreen(api: api, residentId: resident.id, residentName: resident.fullName),
-              ),
+              onPressed: () async {
+                await _push(
+                  context,
+                  'Đăng ký thăm',
+                  VisitRegistrationScreen(api: api, residentId: resident.id, residentName: resident.fullName),
+                );
+                if (context.mounted) await reload();
+              },
               child: const Text('Đăng ký thăm'),
             ),
             const SizedBox(height: 16),
@@ -212,7 +220,7 @@ class FamilyIncidentsTab extends StatelessWidget {
   Widget build(BuildContext context) => _General(
     api: api,
     resident: resident,
-    builder: (context, g) {
+    builder: (context, g, reload) {
       final theme = Theme.of(context);
       final unavailable = (g['unavailable'] as List? ?? const []).cast<String>();
       return ListView(

@@ -95,12 +95,15 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
   Future<void> _pickDate(DateTime date) async {
     setState(() {
       _date = date;
+      _error = null;
+      _reasons = const [];
+      _submitted = false;
       _slot = null;
       _slots = null;
     });
     try {
       final slots = (await widget.api.getList('/visit-slots?date=${_iso(date)}')).cast<Map<String, dynamic>>();
-      if (mounted) setState(() => _slots = slots);
+      if (mounted && _date == date) setState(() => _slots = slots);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = backendMessage(e));
     }
@@ -172,7 +175,13 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
     }
   }
 
+  bool _expired(Map<String, dynamic> s) {
+    final now = widget.today ?? DateTime.now().toUtc().add(const Duration(hours: 7));
+    return _date == _today && s['startTime'].toString().compareTo('${_two(now.hour)}:${_two(now.minute)}') < 0;
+  }
+
   String _slotText(Map<String, dynamic> s) {
+    if (_expired(s)) return "${s['startTime']}–${s['endTime']}, đã qua giờ";
     final left = s['seatsLeft'] as int;
     return '${s['startTime']}–${s['endTime']}, ${left > 0 ? 'còn $left chỗ' : 'hết chỗ'}';
   }
@@ -231,7 +240,7 @@ class _VisitRegistrationScreenState extends State<VisitRegistrationScreen> {
                       RadioListTile<String>(
                         value: '${s['startTime']}',
                         title: Text(_slotText(s)),
-                        enabled: !_busy && (s['seatsLeft'] as int) > 0,
+                        enabled: !_busy && !_expired(s) && (s['seatsLeft'] as int) > 0,
                       ),
                   ],
                 ),
