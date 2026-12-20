@@ -14,13 +14,20 @@ import '../alerts/alert_labels.dart';
 import '../medication/dose_sheet.dart';
 import '../medication/medication_labels.dart';
 import '../medication/medication_round_repository.dart';
-import '../medication/medication_round_screen.dart' show medicationCommandKey;
+import '../medication/medication_round_screen.dart' show medicationCommandKey, MedicationRoundScreen;
 import '../vital_signs/vital_signs_dialog.dart';
 import 'care_checklist_links.dart';
 import 'care_checklist_repository.dart';
 import 'care_result_form.dart';
 import 'care_task_context.dart';
 import 'care_task_title.dart';
+
+Future<void> openChecklistRound(BuildContext context, MedicationRoundRepository medication, int accountId) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MedicationRoundScreen(repository: medication, accountId: accountId),
+      ),
+    );
 
 String careCommandKey() {
   final random = Random.secure();
@@ -448,10 +455,17 @@ class _CareChecklistScreenState extends State<CareChecklistScreen> {
                             title:
                                 (dose['medication'] as Map?)?['description'] as String? ??
                                 'Liều thuốc ${dose['doseKey']}',
-                            subtitle: dose['plannedAt'] == null
+                            subtitle: dose['previousShift'] == true
+                                ? "Ca trước · ${doseStatusLabel(dose['status'] as String?).$1} · "
+                                      "Người cao tuổi #${dose['residentId']} · ${formatTime(DateTime.parse(dose['plannedAt'] as String))} · Chỉ xem"
+                                : dose['plannedAt'] == null
                                 ? null
                                 : 'Dự kiến ${formatTime(DateTime.parse(dose['plannedAt'] as String))}',
-                            onTap: widget.medication == null ? null : () => openDose(dose['doseKey'] as String),
+                            onTap: widget.medication == null
+                                ? null
+                                : dose['previousShift'] == true
+                                ? () => openChecklistRound(context, widget.medication!, widget.accountId)
+                                : () => openDose(dose['doseKey'] as String),
                           ),
                       ],
                     ),

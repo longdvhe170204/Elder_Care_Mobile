@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Gọi backend; quét mã QR đăng nhập; mở khóa vân tay, khuôn mặt (002 FR-069, FR-074) -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.CAMERA"/>
@@ -32,6 +33,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Thay dịch vụ nhận đẩy của firebase_messaging: thông báo xếp nhóm theo kênh để banner Khẩn cấp luôn hiện -->
+        <service
+            android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".GroupedMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
         <!-- Kênh của thông báo đẩy không ghi kênh; kênh "general", "urgent" tạo ở FirebasePushMessaging.start() -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

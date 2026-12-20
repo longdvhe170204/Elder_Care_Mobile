@@ -69,7 +69,48 @@ class ApiMedicationRoundGateway implements MedicationRoundGateway {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> rounds() async => _maps(await api.getList('/medication-doses/rounds'));
+  Future<List<Map<String, dynamic>>> rounds() async {
+    const path = '/medication-doses/rounds';
+    // /me/shifts mặc định tính từ hôm nay theo giờ máy chủ, gồm cả ca đêm đang diễn ra.
+    Map<String, dynamic>? shift;
+    try {
+      final shifts = _maps(await api.getList('/me/shifts'));
+      shift = shifts.where((s) => s['status'] == 'IN_PROGRESS').firstOrNull;
+    } on ApiProblem catch (e) {
+      if (e.status != 403 && e.status != 404) rethrow;
+    }
+    if (shift == null) return _maps(await api.getList(path));
+
+    final start = DateTime.parse(shift['startsAt'] as String).toUtc();
+    final end = DateTime.parse(shift['endsAt'] as String).toUtc();
+    var from = start;
+    final previous = <String>{};
+    try {
+      final checklist = await api.get('/checklist?shiftId=${shift['id']}');
+      for (final item in _maps(checklist?['medicationDoses'] as List? ?? const [])) {
+        if (item['previousShift'] != true || !const {'LATE', 'MISSED'}.contains(item['status'])) continue;
+        final planned = DateTime.parse(item['plannedAt'] as String);
+        previous.add(item['doseKey'] as String);
+        if (planned.isBefore(from)) from = planned.toUtc();
+      }
+    } on ApiProblem catch (e) {
+      // Quyền xem checklist độc lập với quyền xem vòng thuốc.
+      if (e.status != 403 && e.status != 404) rethrow;
+    }
+
+    final query = Uri(queryParameters: {'from': from.toIso8601String(), 'to': end.toIso8601String()}).query;
+    final rows = _maps(await api.getList('$path?$query'));
+    final result = <Map<String, dynamic>>[];
+    for (final dose in rows) {
+      final at = DateTime.parse(dose['scheduledTime'] as String);
+      final status = dose['currentStatus'] ?? dose['status'];
+      final earlier = at.isBefore(start);
+      if (!at.isBefore(end) || at.isBefore(from)) continue;
+      if (earlier && (!previous.contains(dose['doseKey']) || !const {'LATE', 'MISSED'}.contains(status))) continue;
+      result.add({...dose, 'previousShift': earlier, 'status': status});
+    }
+    return result;
+  }
 
   @override
   Future<Map<String, dynamic>> prescription(int id) => _object('/prescriptions/$id');

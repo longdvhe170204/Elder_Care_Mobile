@@ -182,4 +182,14 @@ void main() {
     expect(backend.calls('GET', '/me/notifications/1'), hasLength(1));
     expect(find.text('Xem lần đầu'), findsOneWidget);
   });
+
+  // App đã tắt hẳn: thông báo được bấm có trước khi màn dựng xong, nên không có sự kiện nào báo cho màn.
+  testWidgets('T022_tappedPushLaunchesApp_opensThatNotification', (tester) async {
+    fake.initial = 1;
+    backend.on('GET', '/me/notifications/1', 200, notification());
+    await pumpRoot(tester);
+
+    expect(backend.calls('GET', '/me/notifications/1'), hasLength(1));
+    expect(find.text('Xem lần đầu'), findsOneWidget);
+  });
 }

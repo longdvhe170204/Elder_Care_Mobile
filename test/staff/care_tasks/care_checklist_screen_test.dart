@@ -433,6 +433,10 @@ void main() {
       {
         'doseKey': 'dose-1',
         'medication': {'description': 'Liều thuốc kiểm thử'},
+        'previousShift': true,
+        'status': 'LATE',
+        'residentId': 77,
+        'plannedAt': '2026-12-19T22:00:00Z',
       },
     ];
     gateway.body['openAlerts'] = [
@@ -441,6 +445,7 @@ void main() {
     gateway.body['handoverTasks'] = {'receiveAtStart': true, 'prepareAtEnd': true};
     await view(tester);
     expect(find.text('Liều thuốc kiểm thử'), findsOneWidget);
+    expect(find.textContaining('Ca trước · Trễ'), findsOneWidget);
     expect(find.text('Cảnh báo #22'), findsOneWidget);
     expect(find.text('Nhận bàn giao đầu ca'), findsNothing);
     expect(find.text('Lập bàn giao cuối ca'), findsNothing);

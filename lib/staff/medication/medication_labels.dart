@@ -3,7 +3,7 @@ import '../../common/widgets/status_pill.dart';
 
 /// Trạng thái liều (api-006 `DoseStatus`) → chữ và tông theo DESIGN.md 3.5, cùng chữ với web.
 (String, StatusTone) doseStatusLabel(String? status) => switch (status) {
-  'UPCOMING' => ('Chưa đến giờ', StatusTone.neutral),
+  'UPCOMING' || 'SCHEDULED' => ('Chưa đến giờ', StatusTone.neutral),
   'DUE' => ('Đến giờ', StatusTone.attention),
   'LATE' => ('Trễ', StatusTone.urgent),
   'MISSED' => ('Bỏ lỡ', StatusTone.urgent),

@@ -190,6 +190,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     return null;
   }
 
+  bool get _canChooseDayCare => _contract?['careLevel'] == 'BASIC';
+
   String? get _currentValue => _contract?['residenceType'] as String?;
 
   String? get _currentCareLevel => _contract?['careLevel'] as String?;
@@ -223,6 +225,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     if (_type == 'CARE_LEVEL') return _value == null ? 'Chọn mức chăm sóc mong muốn' : null;
     if (_type != 'RESIDENCE_TYPE') return null;
     if (_value == null) return 'Chọn giá trị mới';
+    if (_value == 'DAY_CARE' && !_canChooseDayCare) return 'Bán trú chỉ áp dụng mức chăm sóc cơ bản.';
     if (_value == _currentValue) return 'Giá trị mới trùng giá trị hiện tại';
     return null;
   }
@@ -569,7 +572,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             ),
             items: [
               for (final e in values.entries)
-                if (e.key != current) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                if (e.key != current && (e.key != 'DAY_CARE' || _canChooseDayCare))
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
             ],
             onChanged: (v) => setState(() {
               _value = v;
@@ -580,6 +584,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
               if (_needsRoom && _billingPeriod != null) _loadRoomTypes(period: _billingPeriod);
             }),
           ),
+          if (current != 'DAY_CARE' && !_canChooseDayCare)
+            Text('Bán trú chỉ áp dụng mức chăm sóc cơ bản.', style: text.bodySmall),
           if (_periodOptions.length == 1) ...[
             const SizedBox(height: 4),
             Text('Sau khi đổi, phí lưu trú tính theo ${_periods[_periodOptions.single]}.', style: text.bodySmall),

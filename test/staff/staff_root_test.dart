@@ -133,6 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu hiện tại'), 'hienTai123');
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu mới'), 'matKhauMoi123');
+    await tester.enterText(find.widgetWithText(TextField, 'Nhập lại mật khẩu mới'), 'matKhauMoi123');
     await tester.tap(find.text('Lưu mật khẩu mới'));
     await tester.pumpAndSettle();
     expect(backend.calls('POST', '/auth/change-password'), hasLength(1));

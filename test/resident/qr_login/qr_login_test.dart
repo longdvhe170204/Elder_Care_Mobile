@@ -152,6 +152,7 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu nhân viên đưa'), 'Tam-123456');
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu mới'), 'Moi-12345678');
+    await tester.enterText(find.widgetWithText(TextField, 'Nhập lại mật khẩu mới'), 'Moi-12345678');
     await tester.tap(find.text('Lưu mật khẩu mới'));
     await tester.pumpAndSettle();
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/common/api/api_client.dart';
 import 'package:mobile/common/theme/app_theme.dart';
+import 'package:mobile/staff/medication/medication_labels.dart';
 import 'package:mobile/staff/medication/medication_round_gateway.dart';
 import 'package:mobile/staff/medication/medication_round_repository.dart';
 import 'package:mobile/staff/medication/medication_round_screen.dart';
@@ -31,6 +32,39 @@ void main() {
 
   Map<String, dynamic> itemOf(MedicationRoundLoad load, String key) =>
       load.round.items.firstWhere((i) => (i['dose'] as Map)['doseKey'] == key);
+
+  test('Q494_nhanChuaDenGioGiongNhauTrenChecklistVaVongThuoc', () {
+    expect(doseStatusLabel('SCHEDULED'), doseStatusLabel('UPCOMING'));
+    expect(doseStatusLabel('SCHEDULED').$1, 'Chưa đến giờ');
+  });
+
+  test('Q494_vongThuoc_layCaHienTaiVaDungLieuTonChecklist', () async {
+    f.backend.on('GET', '/me/shifts', 200, [
+      {'id': 4, 'status': 'IN_PROGRESS', 'startsAt': '2026-11-05T00:00:00Z', 'endsAt': '2026-11-05T11:00:00Z'},
+    ]);
+    f.backend.on('GET', '/checklist', 200, {
+      'medicationDoses': [
+        {'doseKey': 'night', 'previousShift': true, 'status': 'MISSED', 'plannedAt': '2026-11-04T15:00:00Z'},
+        {'doseKey': 'early', 'previousShift': true, 'status': 'LATE', 'plannedAt': '2026-11-04T22:00:00Z'},
+      ],
+    });
+    f.backend.on('GET', '/medication-doses/rounds', 200, [
+      dose('night', prescriptionId: 10, status: 'MISSED', scheduled: '2026-11-04T15:00:00Z'),
+      dose('early', prescriptionId: 10, status: 'LATE', scheduled: '2026-11-04T22:00:00Z'),
+      dose('outside', prescriptionId: 10, status: 'LATE', scheduled: '2026-11-04T23:00:00Z'),
+      dose('today', prescriptionId: 10, status: 'UPCOMING', scheduled: '2026-11-05T01:00:00Z'),
+      dose('next', prescriptionId: 10, status: 'UPCOMING', scheduled: '2026-11-05T11:00:00Z'),
+    ]);
+    final load = await f.repository.load(7);
+    expect(load.round.items.map((i) => (i['dose'] as Map)['doseKey']), ['night', 'early', 'today']);
+    expect((itemOf(load, 'night')['dose'] as Map)['previousShift'], true);
+    expect((itemOf(load, 'early')['dose'] as Map)['previousShift'], true);
+    expect((itemOf(load, 'today')['dose'] as Map)['previousShift'], false);
+    final query = f.backend.calls('GET', '/medication-doses/rounds').single.url.queryParameters;
+    expect(DateTime.parse(query['from']!), DateTime.utc(2026, 11, 4, 15));
+    expect(DateTime.parse(query['to']!), DateTime.utc(2026, 11, 5, 11));
+    expect(f.backend.calls('GET', '/checklist').single.url.queryParameters['shiftId'], '4');
+  });
 
   test('FR_020_taiVong_ghepTenThuocLieuDuongDungHoTenDiUng', () async {
     final load = await f.repository.load(7);
@@ -167,6 +201,39 @@ void main() {
     );
     await settle(tester);
   }
+
+  testWidgets('Q494_caTruoc_hienNgayVaKhongGopVoiLieuCaHienTai', (tester) async {
+    f.backend.on('GET', '/me/shifts', 200, [
+      {'id': 4, 'status': 'IN_PROGRESS', 'startsAt': '2026-11-05T00:00:00Z', 'endsAt': '2026-11-05T11:00:00Z'},
+    ]);
+    f.backend.on('GET', '/checklist', 200, {
+      'medicationDoses': [
+        {'doseKey': 'night', 'previousShift': true, 'status': 'MISSED', 'plannedAt': '2026-11-04T15:00:00Z'},
+        {'doseKey': 'early', 'previousShift': true, 'status': 'LATE', 'plannedAt': '2026-11-04T22:00:00Z'},
+      ],
+    });
+    f.backend.on('GET', '/medication-doses/rounds', 200, [
+      dose('night', prescriptionId: 10, status: 'MISSED', scheduled: '2026-11-04T15:00:00Z'),
+      dose('early', prescriptionId: 10, status: 'LATE', scheduled: '2026-11-04T22:00:00Z'),
+      dose('today', prescriptionId: 10, status: 'DUE', scheduled: '2026-11-05T01:00:00Z'),
+    ]);
+    await pumpRound(tester);
+    expect(find.textContaining('Ca trước · 04/11 · 22:00'), findsOneWidget);
+    expect(find.textContaining('Ca trước · 05/11 · 05:00'), findsOneWidget);
+    expect(find.text('Cần làm ngay (2)'), findsOneWidget);
+    expect(find.text('Cần xem lại (1)'), findsOneWidget);
+  });
+
+  test('Q494_checklistBiTuChoi_khongMoRongPhamViThuoc', () async {
+    f.backend.on('GET', '/me/shifts', 200, [
+      {'id': 4, 'status': 'IN_PROGRESS', 'startsAt': '2026-11-05T00:00:00Z', 'endsAt': '2026-11-05T11:00:00Z'},
+    ]);
+    f.backend.on('GET', '/checklist', 403, {'detail': 'Không có quyền'});
+    final load = await f.repository.load(7);
+    expect(load.round.items, hasLength(3));
+    final query = f.backend.calls('GET', '/medication-doses/rounds').single.url.queryParameters;
+    expect(DateTime.parse(query['from']!), DateTime.utc(2026, 11, 5));
+  });
 
   testWidgets('T028_vongPhatThuoc_nhomCanLamNgay_diUng_ksdb', (tester) async {
     await pumpRound(tester);

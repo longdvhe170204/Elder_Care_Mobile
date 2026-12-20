@@ -424,8 +424,22 @@ class _HandoverItem extends StatelessWidget {
 
   final Map<String, dynamic> item;
 
-  static const _types = {'CARE_TASK': 'Chăm sóc', 'INCIDENT': 'Sự cố', 'ALERT': 'Cảnh báo'};
+  static const _types = {
+    'MEDICATION_DOSE': 'Liều thuốc',
+    'CARE_TASK': 'Chăm sóc',
+    'INCIDENT': 'Sự cố',
+    'ALERT': 'Cảnh báo',
+  };
   static const _statuses = {
+    'SCHEDULED': 'Chưa đến giờ',
+    'LATE': 'Trễ',
+    'MISSED': 'Bỏ lỡ',
+    'ADMINISTERED': 'Đã dùng',
+    'REFUSED': 'Từ chối',
+    'NOT_ADMINISTERED': 'Không thực hiện',
+    'SUSPENDED': 'Tạm dừng',
+    'DISPENSED_FOR_TRIP': 'Mang theo',
+    'UNAVAILABLE': 'Không còn trong lịch',
     'NOT_YET_DUE': 'Chưa đến hạn',
     'DUE': 'Đến hạn',
     'OVERDUE': 'Quá hạn',

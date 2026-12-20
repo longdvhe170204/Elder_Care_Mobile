@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/common/api/api_client.dart';
+import 'package:mobile/common/auth/secure_store.dart';
+import 'package:mobile/common/auth/session_controller.dart';
 import 'package:mobile/common/notifications/notification_inbox.dart';
 import 'package:mobile/common/notifications/push_coordinator.dart';
 import 'package:mobile/common/theme/app_theme.dart';
+import 'package:mobile/family/family_root.dart';
 
 import '../../support/fake_backend.dart';
 import '../../support/fake_push.dart';
@@ -222,6 +225,31 @@ void main() {
     });
     await tester.pumpAndSettle();
 
+    expect(find.text('Xem lần đầu'), findsOneWidget);
+  });
+
+  // App đã tắt hẳn: thông báo được bấm có trước khi màn dựng xong, nên không có sự kiện nào báo cho màn.
+  testWidgets('T031_tappedPushLaunchesApp_opensThatNotification', (tester) async {
+    backend.on('GET', '/family-portal/residents', 200, <Map<String, dynamic>>[]);
+    backend.on('GET', '/me/notifications/1', 200, notification());
+    late PushCoordinator push;
+    late SessionController s;
+    await tester.runAsync(() async {
+      push = await startedPush(backend, FakePush(initial: 1), 'FAMILY_MEMBER');
+      final store = MemoryStore();
+      await store.write(SessionController.tokenKey, 'session-1');
+      s = session(backend, store, FakeBiometric(available: false));
+      await s.start();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: FamilyRoot(session: s, push: push),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(backend.calls('GET', '/me/notifications/1'), hasLength(1));
     expect(find.text('Xem lần đầu'), findsOneWidget);
   });
 
