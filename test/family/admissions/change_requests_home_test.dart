@@ -33,7 +33,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Gửi đề nghị mới'), findsOneWidget);
-    expect(find.text('Chờ Quản lý viện duyệt'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsOneWidget);
 
     await tester.tap(find.text('Gửi đề nghị mới'));
     await tester.pumpAndSettle();

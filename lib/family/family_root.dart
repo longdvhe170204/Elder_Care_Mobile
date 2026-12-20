@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/auth/session_controller.dart';
 import '../common/care/daily_care_schedule_screen.dart';
+import '../common/notifications/notification_api.dart';
 import '../common/notifications/push_coordinator.dart';
 import '../common/theme/app_theme.dart';
 import '../common/widgets/header_app_bar.dart';
@@ -42,6 +45,8 @@ class FamilyRoot extends StatefulWidget {
 
 class _FamilyRootState extends State<FamilyRoot> {
   StaffTab _tab = StaffTab.home;
+  bool _hasUnread = false;
+  Timer? _unreadTimer;
   late final FamilySelection _selection = FamilySelection(widget.session.api)..addListener(_changed);
 
   @override
@@ -51,13 +56,25 @@ class _FamilyRootState extends State<FamilyRoot> {
     // Bấm thông báo mở app từ trạng thái tắt: thông báo có trước khi màn này nghe, nên xét ngay lúc dựng.
     if (widget.push?.hasOpened ?? false) _tab = StaffTab.inbox;
     _selection.load();
+    _loadUnread();
+    // Không phải lúc nào cũng có thông báo đẩy (bản web), nên hỏi lại định kỳ
+    _unreadTimer = Timer.periodic(const Duration(seconds: 15), (_) => _loadUnread());
   }
 
   @override
   void dispose() {
+    _unreadTimer?.cancel();
     widget.push?.removeListener(_onPush);
     _selection.dispose();
     super.dispose();
+  }
+
+  /// Chấm đỏ ở tab Thông báo khi còn thông báo chưa xem; lỗi mạng thì giữ trạng thái cũ.
+  Future<void> _loadUnread() async {
+    try {
+      final page = await NotificationApi(widget.session.api).page(filter: const NotificationFilter(unread: true));
+      if (mounted) setState(() => _hasUnread = page.unreadCount > 0);
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>?>? _general;
@@ -74,6 +91,7 @@ class _FamilyRootState extends State<FamilyRoot> {
 
   /// Chạm vào thông báo đẩy khi đang ở tab khác thì mở hộp thông báo.
   void _onPush() {
+    _loadUnread();
     if (_tab != StaffTab.inbox && widget.push!.hasOpened) setState(() => _tab = StaffTab.inbox);
   }
 
@@ -131,11 +149,21 @@ class _FamilyRootState extends State<FamilyRoot> {
           child: NavigationBar(
             height: 68,
             selectedIndex: _tab.index,
-            onDestinationSelected: (index) => setState(() => _tab = StaffTab.values[index]),
+            onDestinationSelected: (index) {
+              setState(() => _tab = StaffTab.values[index]);
+              _loadUnread();
+            },
             destinations: [
               for (final tab in StaffTab.values)
                 NavigationDestination(
-                  icon: StaffDashboardIcon(tab.icon, color: tones.headerInk),
+                  icon: tab == StaffTab.inbox
+                      ? Badge(
+                          isLabelVisible: _hasUnread,
+                          backgroundColor: scheme.error,
+                          smallSize: 10,
+                          child: StaffDashboardIcon(tab.icon, color: tones.headerInk),
+                        )
+                      : StaffDashboardIcon(tab.icon, color: tones.headerInk),
                   label: tab.label,
                 ),
             ],

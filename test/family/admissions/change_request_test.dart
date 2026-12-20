@@ -173,7 +173,7 @@ void main() {
       'reason': 'Sau đợt đánh giá mới',
     });
     expect(call.headers['Idempotency-Key'], matches(RegExp(r'^[0-9a-f-]{36}$')));
-    expect(find.textContaining('Đã gửi yêu cầu, Hành chính sẽ hoàn thiện và gửi Quản lý viện duyệt.'), findsOneWidget);
+    expect(find.textContaining('Đã gửi yêu cầu. Theo dõi ở mục'), findsOneWidget);
   });
 
   testWidgets('BF08_nganNgay_thieuHoacSaiNgayKetThuc_baoTaiO_vaChuaGui', (tester) async {
