@@ -245,7 +245,7 @@ void main() {
     expect(find.text('Đã hủy đề nghị'), findsOneWidget);
   });
 
-  // Q-564: đổi mức chờ Bác sĩ đánh giá lại; Bác sĩ đánh giá khác thì gia đình tiếp tục hoặc hủy
+  // Q-564: đổi mức chờ Bác sĩ đánh giá lại; Q-565: Bác sĩ đánh giá khác thì Bác sĩ ghi quyết định của gia đình
   Map<String, dynamic> careLevelRow(String review) => {
     ...row('DRAFT'),
     'changeTypes': ['CARE_LEVEL'],
@@ -272,7 +272,7 @@ void main() {
     expect(find.text('Hủy đề nghị'), findsOneWidget);
   });
 
-  testWidgets('Q564_bacSiDanhGiaKhac_giaDinhTiepTuc', (tester) async {
+  testWidgets('Q565_bacSiDanhGiaKhac_giaDinhKhongTuBamTiepTuc', (tester) async {
     final b = backend([careLevelRow('AWAITING_FAMILY_DECISION')])
       ..on(
         'GET',
@@ -283,20 +283,12 @@ void main() {
           'allowedCommands': ['cancel'],
         },
         {'etag': '"2"'},
-      )
-      ..on('POST', '/residency-change-requests/7/continue-after-assessment', 200, {...careLevelRow('CONTINUED')});
+      );
     await pump(tester, b);
-    expect(find.text('Bác sĩ đánh giá mức Thường xuyên, khác mức gia đình đề nghị'), findsOneWidget);
+    expect(find.text('Bác sĩ đánh giá mức Thường xuyên, khác mức người đại diện đề nghị'), findsOneWidget);
+    expect(find.text('Bác sĩ sẽ trao đổi với người đại diện về mức chăm sóc.'), findsOneWidget);
+    expect(find.text('Tiếp tục với mức đề nghị'), findsNothing);
     expect(find.text('Hủy đề nghị'), findsOneWidget);
-
-    await tester.tap(find.text('Tiếp tục với mức đề nghị'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Tiếp tục'));
-    await tester.pumpAndSettle();
-
-    final call = b.calls('POST', '/residency-change-requests/7/continue-after-assessment').single;
-    expect(call.headers['Idempotency-Key'], isNotEmpty);
-    expect(find.text('Đã báo viện tiếp tục với mức đề nghị'), findsOneWidget);
   });
 
   testWidgets('BF08_khongCoQuyenHuy_khongHienNut_daDuyet_nhacLienHeHanhChinh', (tester) async {
