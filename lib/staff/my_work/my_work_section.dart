@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/format/date_time.dart';
+import '../alerts/alert_labels.dart' show alertTypeName;
 import '../alerts/alerts_screen.dart';
 import '../beds/bed_readiness_screen.dart';
 import '../belongings/photo_picker.dart';
@@ -77,7 +78,7 @@ class MyWorkSection extends StatefulWidget {
     super.key,
     required this.api,
     required this.onOpenApproval,
-    this.limit = 5,
+    this.limit = 2,
     this.pickPhoto = cameraPhoto,
     this.pickFromGallery = galleryPhoto,
   });
@@ -158,21 +159,23 @@ class MyWorkSectionState extends State<MyWorkSection> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(header: true, child: Text('Việc của tôi (${_items.length})', style: text.titleMedium)),
-            const SizedBox(height: 4),
-            for (final item in shown) MyWorkRow(item: item, onOpen: _open),
-            if (_items.length > widget.limit)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => _MyWorkScreen(items: _items, onOpen: _open),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(header: true, child: Text('Việc của tôi (${_items.length})', style: text.titleMedium)),
+                if (_items.length > widget.limit)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _MyWorkScreen(items: () => _items, onOpen: _open),
+                      ),
                     ),
+                    child: const Text('Xem tất cả'),
                   ),
-                  child: Text('Xem tất cả (${_items.length})'),
-                ),
-              ),
+              ],
+            ),
+            for (final item in shown) MyWorkRow(item: item, onOpen: _open),
           ],
         ),
       ),
@@ -194,9 +197,13 @@ class MyWorkRow extends StatelessWidget {
     final inApp = opensInApp(item);
     final steps = ((item['steps'] as List?) ?? const []).map((s) => _stepLabels[s] ?? '$s').join(', ');
     final since = DateTime.tryParse('${item['since']}');
+    final priority = _priorities[item['priority']];
+    final alert = item['flow'] == 'ALERT';
     final caption = [
-      steps,
-      if (since != null) 'chờ từ ${formatDateTime(since).substring(0, 10)}',
+      if (alert) item['alertTypeName'] ?? alertTypeName(item['alertType'] as String?),
+      if (alert && since != null) formatDateTime(since),
+      if (alert && item['steps']?.length == 1 && item['steps'].first == 'RECEIVE_ALERT') 'Tiếp nhận' else steps,
+      if (!alert && since != null) 'chờ từ ${formatDateTime(since).substring(0, 10)}',
       if (!inApp) 'Làm trên web',
     ].join(' · ');
     final content = Padding(
@@ -207,6 +214,13 @@ class MyWorkRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (priority != null && !const {'ALERT', 'INCIDENT'}.contains(item['flow']))
+                  Text(
+                    priority,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: item['priority'] == 'CRITICAL' ? theme.colorScheme.error : theme.colorScheme.primary,
+                    ),
+                  ),
                 Text('${item['title']}', style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 2),
                 Text(caption, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
@@ -221,18 +235,57 @@ class MyWorkRow extends StatelessWidget {
   }
 }
 
-class _MyWorkScreen extends StatelessWidget {
+const _priorities = {'CRITICAL': 'Khẩn cấp', 'HIGH': 'Cao', 'MEDIUM': 'Trung bình', 'NORMAL': 'Thông thường'};
+
+class _MyWorkScreen extends StatefulWidget {
   const _MyWorkScreen({required this.items, required this.onOpen});
 
-  final List<Map<String, dynamic>> items;
+  final List<Map<String, dynamic>> Function() items;
   final Future<void> Function(Map<String, dynamic> item) onOpen;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Việc của tôi')),
-    body: ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      children: [for (final item in items) MyWorkRow(item: item, onOpen: onOpen)],
-    ),
-  );
+  State<_MyWorkScreen> createState() => _MyWorkScreenState();
+}
+
+class _MyWorkScreenState extends State<_MyWorkScreen> {
+  String _priority = '';
+
+  Future<void> _open(Map<String, dynamic> item) async {
+    await widget.onOpen(item);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items().where((item) => _priority.isEmpty || item['priority'] == _priority).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Việc của tôi')),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              DropdownButton<String>(
+                value: _priority,
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Tất cả mức ưu tiên')),
+                  for (final e in _priorities.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (value) => setState(() => _priority = value ?? ''),
+              ),
+              Expanded(
+                child: items.isEmpty
+                    ? const Center(child: Text('Không có việc ở mức này.'))
+                    : ListView.builder(
+                        itemCount: items.length,
+                        itemBuilder: (_, index) => MyWorkRow(item: items[index], onOpen: _open),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
