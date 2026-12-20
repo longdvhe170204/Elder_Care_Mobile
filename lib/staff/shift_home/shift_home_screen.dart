@@ -165,13 +165,13 @@ class _ShiftHomeScreenState extends State<ShiftHomeScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             _shiftCard(context),
-            if (widget.onOpenApproval != null) ...[
-              const SizedBox(height: 10),
-              MyWorkSection(key: _myWork, api: widget.api, onOpenApproval: widget.onOpenApproval!),
-            ],
             if (widget.urgentCount > 0) ...[
               const SizedBox(height: 10),
               _UrgentAlert(count: widget.urgentCount, onTap: widget.onOpenInbox),
+            ],
+            if (widget.onOpenApproval != null) ...[
+              const SizedBox(height: 10),
+              MyWorkSection(key: _myWork, api: widget.api, onOpenApproval: widget.onOpenApproval!),
             ],
             const SizedBox(height: 16),
             if (widget.work.isNotEmpty) _section(context, 'Công việc trong ca', widget.work),
