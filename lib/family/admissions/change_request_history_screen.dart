@@ -293,12 +293,26 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
   static String? decisionText(Map<String, dynamic> r) {
     final decision = r['careLevelDecision'] as Map<String, dynamic>?;
     final assessed = _careLevels[(r['assessedCareLevel'] as Map<String, dynamic>?)?['careLevel']];
+    // Q-571: yêu cầu chỉ đổi mức mà hai bên thống nhất giữ mức hiện tại thì đã hủy
+    final current = _careLevels[(r['previousValue'] as Map<String, dynamic>?)?['careLevel']];
+    if (decision == null &&
+        r['status'] == 'CANCELLED' &&
+        r['careLevelReview'] == 'AWAITING_FAMILY_DECISION' &&
+        assessed != null &&
+        assessed == current) {
+      return 'Sau khi trao đổi với Bác sĩ, bạn giữ mức chăm sóc $assessed nên đề nghị này đã hủy.';
+    }
     if (decision == null || assessed == null) return null;
     if (decision['decision'] == 'FOLLOW_ASSESSMENT') {
+      // Q-571: mức chốt trùng mức hợp đồng thì phần đổi mức đã bị gỡ khỏi đề nghị
+      final types = r['changeTypes'] as List<dynamic>?;
+      if (types != null && !types.contains('CARE_LEVEL')) {
+        return 'Bạn giữ mức chăm sóc $assessed, không đổi mức; các thay đổi khác vẫn được xử lý.';
+      }
       final first = _careLevels[decision['requestedCareLevel']];
       return first == null
-          ? 'Bạn đồng ý đổi theo mức Bác sĩ đánh giá ($assessed).'
-          : 'Bạn đồng ý đổi theo mức Bác sĩ đánh giá ($assessed) thay cho mức $first đã đề nghị.';
+          ? 'Sau khi trao đổi với Bác sĩ, bạn chốt mức chăm sóc $assessed.'
+          : 'Sau khi trao đổi với Bác sĩ, bạn chốt mức chăm sóc $assessed thay cho mức $first đã đề nghị.';
     }
     final wanted = _careLevels[(r['newValue'] as Map<String, dynamic>?)?['careLevel']] ?? '';
     return 'Bác sĩ đánh giá mức $assessed; bạn vẫn giữ mức $wanted đã đề nghị.';
@@ -414,7 +428,7 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                       _cancellable.containsKey(r['approvalRequestId'])) ...[
                     const SizedBox(height: 8),
                     // Q-565: Bác sĩ trao đổi với gia đình rồi ghi quyết định; gia đình không tự bấm tiếp tục
-                    Text('Bác sĩ sẽ trao đổi với người đại diện về mức chăm sóc.', style: text.bodySmall),
+                    Text('Bác sĩ đang ghi mức chăm sóc đã trao đổi với bạn.', style: text.bodySmall),
                   ],
                   if (_cancellable.containsKey(r['approvalRequestId'])) ...[
                     const SizedBox(height: 8),

@@ -281,7 +281,7 @@ void main() {
       );
     await pump(tester, b);
     expect(find.text('Đang xử lý'), findsOneWidget);
-    expect(find.text('Bác sĩ sẽ trao đổi với người đại diện về mức chăm sóc.'), findsOneWidget);
+    expect(find.text('Bác sĩ đang ghi mức chăm sóc đã trao đổi với bạn.'), findsOneWidget);
     expect(find.text('Tiếp tục với mức đề nghị'), findsNothing);
     expect(find.text('Hủy đề nghị'), findsOneWidget);
   });
