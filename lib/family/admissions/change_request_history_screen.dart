@@ -11,7 +11,7 @@ const _changeTypes = {
   'CARE_LEVEL': 'Mức chăm sóc',
   'SERVICE': 'Dịch vụ',
   'DURATION': 'Ngày kết thúc',
-  'BED': 'Giường',
+  'BED': 'Loại phòng',
   'ARRIVAL_SCHEDULE': 'Lịch đến',
 };
 const _careLevels = {'BASIC': 'Cơ bản', 'REGULAR': 'Thường xuyên', 'SPECIAL': 'Đặc biệt'};
@@ -100,6 +100,9 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
   /// Đề nghị người xem được hủy (Nháp, Chờ duyệt, do chính mình gửi; backend trả `cancel` trong `allowedCommands`) kèm ETag
   /// để gửi `If-Match`.
   final Map<int, String> _cancellable = {};
+  // Tên dịch vụ, loại phòng để hiện giá trị đề nghị trên thẻ
+  final Map<int, String> _serviceNames = {};
+  final Map<int, String> _roomTypeNames = {};
   bool _showDone = false;
   bool _busy = false;
   String? _error;
@@ -140,6 +143,24 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
       for (final c in contracts) {
         final rows = await widget.api.getList('/residency-change-requests?contractId=${c['id']}');
         items.addAll(rows.cast<Map<String, dynamic>>());
+        final cid = c['id'];
+        final used = rows.cast<Map<String, dynamic>>().expand((r) => (r['changeTypes'] as List?) ?? const []).toSet();
+        try {
+          if (used.contains('SERVICE')) {
+            final options = await widget.api.getList('/residency-change-requests/service-options?contractId=$cid');
+            for (final o in options.cast<Map<String, dynamic>>()) {
+              _serviceNames[o['serviceId'] as int] = o['name'] as String;
+            }
+          }
+          if (used.contains('BED')) {
+            final options = await widget.api.getList('/residency-change-requests/room-type-options?contractId=$cid');
+            for (final o in options.cast<Map<String, dynamic>>()) {
+              _roomTypeNames[o['roomTypeId'] as int] = o['name'] as String;
+            }
+          }
+        } on Exception {
+          // không có tên thì chỉ hiện loại thay đổi
+        }
       }
       items.sort((a, b) => (b['approvalRequestId'] as int).compareTo(a['approvalRequestId'] as int));
       // Quyền hủy theo backend (000 allowedCommands); lỗi khi tra thì chỉ không hiện nút
@@ -193,42 +214,6 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     await _load();
   }
 
-  /// Q-564: Bác sĩ đánh giá lại khác mức gia đình đề nghị; gia đình chọn tiếp tục với mức đề nghị
-  /// (`POST /residency-change-requests/{id}/continue-after-assessment`) hoặc hủy đề nghị.
-  Future<void> _continueAfterAssessment(Map<String, dynamic> r) async {
-    final id = r['approvalRequestId'] as int;
-    final level = _careLevels[(r['newValue'] as Map<String, dynamic>?)?['careLevel']] ?? '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tiếp tục với mức đề nghị?'),
-        content: Text('Gia đình giữ mức $level dù Bác sĩ đánh giá khác. Hành chính sẽ hoàn thiện và gửi duyệt.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Quay lại')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Tiếp tục')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      await widget.api.post(
-        '/residency-change-requests/$id/continue-after-assessment',
-        const {},
-        headers: {'Idempotency-Key': newIdempotencyKey()},
-      );
-      messenger?.showSnackBar(const SnackBar(content: Text('Đã báo viện tiếp tục với mức đề nghị')));
-    } on ApiUnreachable {
-      messenger?.showSnackBar(const SnackBar(content: Text('Cần có mạng để gửi quyết định. Thử lại sau.')));
-    } on Exception catch (e) {
-      messenger?.showSnackBar(SnackBar(content: Text(backendMessage(e))));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-    await _load();
-  }
-
   static String _date(Object? iso) {
     final d = iso is String ? DateTime.tryParse(iso) : null;
     if (d == null) return '—';
@@ -236,7 +221,7 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     return '${two(d.day)}/${two(d.month)}/${d.year}';
   }
 
-  static String _newValue(String type, Map<String, dynamic>? value) {
+  String _newValue(String type, Map<String, dynamic>? value) {
     switch (type) {
       case 'CARE_LEVEL':
         return _careLevels[value?['careLevel']] ?? '';
@@ -247,6 +232,20 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
         return end is String && DateTime.tryParse(end) != null ? 'đến ${_date(end)}' : '';
       case 'ARRIVAL_SCHEDULE':
         return arrivalScheduleText(value?['arrivalSchedule']);
+      case 'SERVICE':
+        final lines = ((value?['services'] as List?) ?? const []).cast<Map<String, dynamic>>();
+        String names(String action) => lines
+            .where((s) => s['action'] == action)
+            .map((s) => _serviceNames[s['serviceId']])
+            .whereType<String>()
+            .join(', ');
+        return [
+          if (names('ADD').isNotEmpty) 'thêm ${names('ADD')}',
+          if (names('REMOVE').isNotEmpty) 'bớt ${names('REMOVE')}',
+        ].join('; ');
+      case 'BED':
+        // Hành chính chọn giường (Q-548); người đại diện không đọc được tên giường
+        return _roomTypeNames[value?['preferredRoomTypeId']] ?? (value?['newBedId'] != null ? 'đổi phòng' : '');
       default:
         return '';
     }
@@ -257,15 +256,15 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     final addendum = r['addendum'] as Map<String, dynamic>?;
     switch (r['status']) {
       case 'DRAFT':
-        // Q-564: đổi mức chờ Bác sĩ đánh giá lại; khác mức đề nghị thì chờ gia đình quyết định
+        // Q-564: đổi mức chờ Bác sĩ đánh giá lại; khác mức đề nghị thì Bác sĩ trao đổi với gia đình rồi ghi quyết định (Q-565)
         switch (r['careLevelReview']) {
           case 'AWAITING_ASSESSMENT':
             return 'Chờ Bác sĩ đánh giá lại mức chăm sóc';
           case 'AWAITING_FAMILY_DECISION':
             final assessed = _careLevels[(r['assessedCareLevel'] as Map<String, dynamic>?)?['careLevel']];
             return assessed == null
-                ? 'Bác sĩ đánh giá khác mức gia đình đề nghị'
-                : 'Bác sĩ đánh giá mức $assessed, khác mức gia đình đề nghị';
+                ? 'Bác sĩ đánh giá khác mức người đại diện đề nghị'
+                : 'Bác sĩ đánh giá mức $assessed, khác mức người đại diện đề nghị';
         }
         return 'Hành chính đang hoàn thiện';
       case 'PENDING_APPROVAL':
@@ -292,6 +291,21 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
       default:
         return '${r['status']}';
     }
+  }
+
+  /// Q-565: quyết định Bác sĩ đã ghi sau khi trao đổi với người đại diện (mức đánh giá khác mức đề nghị)
+  static String? decisionText(Map<String, dynamic> r) {
+    final decision = r['careLevelDecision'] as Map<String, dynamic>?;
+    final assessed = _careLevels[(r['assessedCareLevel'] as Map<String, dynamic>?)?['careLevel']];
+    if (decision == null || assessed == null) return null;
+    if (decision['decision'] == 'FOLLOW_ASSESSMENT') {
+      final first = _careLevels[decision['requestedCareLevel']];
+      return first == null
+          ? 'Bạn đồng ý đổi theo mức Bác sĩ đánh giá ($assessed).'
+          : 'Bạn đồng ý đổi theo mức Bác sĩ đánh giá ($assessed) thay cho mức $first đã đề nghị.';
+    }
+    final wanted = _careLevels[(r['newValue'] as Map<String, dynamic>?)?['careLevel']] ?? '';
+    return 'Bác sĩ đánh giá mức $assessed; bạn vẫn giữ mức $wanted đã đề nghị.';
   }
 
   /// Các bước của đề nghị theo BF-08 cho người thân; null khi đề nghị đã dừng mà không biết dừng ở bước nào (hủy, được
@@ -327,6 +341,11 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
             : StepPhase.pending,
     ];
   }
+
+  static const _doctorStep = {
+    'AWAITING_ASSESSMENT': 'Bác sĩ đánh giá lại mức chăm sóc',
+    'AWAITING_FAMILY_DECISION': 'Bác sĩ trao đổi với bạn về mức chăm sóc',
+  };
 
   static const stepLabels = [
     'Gửi đề nghị',
@@ -375,7 +394,12 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                   child: Text(
                     [
                       // Q-562: Hành chính lập khi người nhà đến viện làm trực tiếp
-                      i == 0 && r['requestedAtFacility'] == true ? 'Lập yêu cầu tại viện' : stepLabels[i],
+                      i == 0 && r['requestedAtFacility'] == true
+                          ? 'Lập yêu cầu tại viện'
+                          // Q-564: đổi mức thì bước đang làm là của Bác sĩ, chưa tới Hành chính
+                          : i == 1 && r['status'] == 'DRAFT' && _doctorStep[r['careLevelReview']] != null
+                          ? _doctorStep[r['careLevelReview']]!
+                          : stepLabels[i],
                       // Ngày hiệu lực thực tế có khi phụ lục đã tạo (ngày muộn nhất của mong muốn, duyệt, ký)
                       if (i == 4 && addendum?['effectiveDate'] != null) 'từ ${_date(addendum!['effectiveDate'])}',
                       // Q-559: ngày hẹn ký khi phụ lục còn chờ ký
@@ -485,6 +509,10 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                     ),
                   const SizedBox(height: 4),
                   Text(status(r), style: text.bodyMedium),
+                  if (decisionText(r) case final decided?) ...[
+                    const SizedBox(height: 4),
+                    Text(decided, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  ],
                   if (phases != null) ...[const SizedBox(height: 8), _stepList(context, r, phases)],
                   const SizedBox(height: 8),
                   Text('Ngày hiệu lực mong muốn ${_date(r['requestedEffectiveDate'])}', style: text.bodySmall),
@@ -504,16 +532,8 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                   if (r['careLevelReview'] == 'AWAITING_FAMILY_DECISION' &&
                       _cancellable.containsKey(r['approvalRequestId'])) ...[
                     const SizedBox(height: 8),
-                    Text('Gia đình chọn tiếp tục với mức đã đề nghị hoặc hủy đề nghị.', style: text.bodySmall),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: FilledButton.icon(
-                        onPressed: _busy ? null : () => _continueAfterAssessment(r),
-                        icon: const Icon(Icons.check),
-                        label: const Text('Tiếp tục với mức đề nghị'),
-                      ),
-                    ),
+                    // Q-565: Bác sĩ trao đổi với gia đình rồi ghi quyết định; gia đình không tự bấm tiếp tục
+                    Text('Bác sĩ sẽ trao đổi với người đại diện về mức chăm sóc.', style: text.bodySmall),
                   ],
                   if (_cancellable.containsKey(r['approvalRequestId'])) ...[
                     const SizedBox(height: 8),

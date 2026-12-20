@@ -150,9 +150,9 @@ void main() {
     expect(find.text('Đầu tháng sau'), findsNothing);
     expect(find.text('Duyệt sau ngày này thì tính từ ngày duyệt.'), findsNothing);
 
-    await tester.tap(find.text('Gia đình đổi lịch sinh hoạt'));
+    await tester.tap(find.text('Đổi lịch sinh hoạt'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, 'Gia đình đổi lịch sinh hoạt'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Đổi lịch sinh hoạt'), findsOneWidget);
   });
 
   testWidgets('FR_039_guiYeuCauDoiMuc_taoONhap_vaBaoHanhChinhHoanThien', (tester) async {
@@ -211,7 +211,7 @@ void main() {
     await tester.pumpAndSettle();
     // D yêu cầu 2026-12-18: một giờ đến, giờ về chung cho mọi ngày, không mỗi ngày một dòng
     expect(find.text('Giờ đến 07:30'), findsOneWidget);
-    expect(find.text('Giờ về 16:30'), findsOneWidget);
+    expect(find.text('Giờ về 17:00'), findsOneWidget);
 
     await tester.tap(find.text('Gửi yêu cầu'));
     await tester.pumpAndSettle();
@@ -221,8 +221,8 @@ void main() {
       'newValue': {
         'residenceType': 'DAY_CARE',
         'arrivalSchedule': [
-          {'dayOfWeek': 1, 'arrivalTime': '07:30', 'departureTime': '16:30'},
-          {'dayOfWeek': 3, 'arrivalTime': '07:30', 'departureTime': '16:30'},
+          {'dayOfWeek': 1, 'arrivalTime': '07:30', 'departureTime': '17:00'},
+          {'dayOfWeek': 3, 'arrivalTime': '07:30', 'departureTime': '17:00'},
         ],
       },
       'requestedEffectiveDate': '2026-11-25',
@@ -513,7 +513,7 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextField, 'Ngày kết thúc mới (dd/MM/yyyy)'), '31/12/2026');
     await tester.enterText(dateField(), '25/11/2026');
-    await tester.tap(find.text('Gia đình muốn gia hạn thời gian lưu trú'));
+    await tester.tap(find.text('Muốn gia hạn thời gian lưu trú'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Gửi yêu cầu'));
     await tester.pumpAndSettle();
@@ -523,7 +523,7 @@ void main() {
       'changeTypes': ['DURATION'],
       'newValue': {'endDate': '2026-12-31'},
       'requestedEffectiveDate': '2026-11-25',
-      'reason': 'Gia đình muốn gia hạn thời gian lưu trú',
+      'reason': 'Muốn gia hạn thời gian lưu trú',
     });
   });
 

@@ -17,12 +17,14 @@ const _careLevels = {'BASIC': 'Cơ bản', 'REGULAR': 'Thường xuyên', 'SPECI
 
 // Gợi ý lý do theo nội dung thay đổi; người đại diện chạm để điền rồi sửa tiếp
 const _reasonSuggestions = {
-  'RESIDENCE_TYPE': ['Gia đình đổi lịch sinh hoạt', 'Gia đình muốn người thân ở lại viện qua đêm'],
-  'ARRIVAL_SCHEDULE': ['Gia đình đổi ngày đưa người thân đến viện', 'Gia đình đổi giờ đón người thân'],
-  'DURATION': ['Gia đình muốn gia hạn thời gian lưu trú', 'Gia đình muốn kết thúc lưu trú sớm hơn'],
-  'BED': ['Gia đình muốn người thân ở phòng ít người hơn', 'Gia đình muốn giảm chi phí phòng'],
-  'SERVICE': ['Gia đình muốn người thân tập phục hồi thêm', 'Gia đình muốn viện đưa người thân đi khám'],
-  'CARE_LEVEL': ['Người thân yếu hơn, cần chăm sóc nhiều hơn', 'Người thân đã hồi phục, tự sinh hoạt được nhiều hơn'],
+  'RESIDENCE_TYPE': ['Đổi lịch sinh hoạt', 'Muốn người thân ở lại viện qua đêm'],
+  // Bán trú không qua đêm: không gợi ý ở lại qua đêm (kiểm thử BF-08 2026-12-20)
+  'DAY_CARE': ['Đổi lịch sinh hoạt', 'Muốn người thân về nhà buổi tối'],
+  'ARRIVAL_SCHEDULE': ['Đổi ngày đưa người thân đến viện', 'Đổi giờ đón người thân'],
+  'DURATION': ['Muốn gia hạn thời gian lưu trú', 'Muốn kết thúc lưu trú sớm hơn'],
+  'BED': ['Muốn người thân ở phòng ít người hơn', 'Muốn giảm chi phí phòng'],
+  'SERVICE': ['Muốn người thân tập phục hồi thêm', 'Muốn viện đưa người thân đi khám'],
+  'CARE_LEVEL': ['Người thân yếu hơn, cần chăm sóc nhiều hơn', 'Người thân đã hồi phục, tự sinh hoạt được'],
 };
 
 const _periods = {'MONTH': 'tháng', 'DAY': 'ngày', 'SESSION': 'buổi'};
@@ -52,7 +54,7 @@ const _reasonMax = 2000;
 const _weekdays = {1: 'Thứ Hai', 2: 'Thứ Ba', 3: 'Thứ Tư', 4: 'Thứ Năm', 5: 'Thứ Sáu', 6: 'Thứ Bảy', 7: 'Chủ nhật'};
 
 const _defaultArrival = TimeOfDay(hour: 7, minute: 30);
-const _defaultDeparture = TimeOfDay(hour: 16, minute: 30);
+const _defaultDeparture = TimeOfDay(hour: 17, minute: 0);
 
 class _Slot {
   const _Slot(this.arrive, this.depart);
@@ -231,6 +233,13 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     if (!_needsSchedule) return null;
     if (_schedule.isEmpty) return 'Chọn ít nhất một ngày đến trong tuần';
     if (_minutes(_slot.depart) <= _minutes(_slot.arrive)) return 'Giờ về phải sau giờ đến (bán trú không qua đêm)';
+    // Q-567: giờ đến 07:00–07:30, giờ về 17:00–18:00
+    if (_minutes(_slot.arrive) < 7 * 60 || _minutes(_slot.arrive) > 7 * 60 + 30) {
+      return 'Giờ đến trong khoảng 07:00 – 07:30';
+    }
+    if (_minutes(_slot.depart) < 17 * 60 || _minutes(_slot.depart) > 18 * 60) {
+      return 'Giờ về trong khoảng 17:00 – 18:00';
+    }
     return null;
   }
 
@@ -387,9 +396,12 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
       );
       if (mounted) {
         setState(
-          () => _done =
-              'Đã gửi yêu cầu, Hành chính sẽ hoàn thiện và gửi Quản lý viện duyệt. '
-              'Theo dõi ở mục "Đề nghị điều chỉnh đã gửi".',
+          // Đổi mức: Bác sĩ đánh giá lại trước (Q-564); tên mục theo màn Điều chỉnh hợp đồng
+          () => _done = _type == 'CARE_LEVEL'
+              ? 'Đã gửi yêu cầu. Bác sĩ sẽ đánh giá lại mức chăm sóc và trao đổi với bạn, '
+                    'sau đó Hành chính hoàn thiện và gửi Quản lý viện duyệt. Theo dõi ở mục "Đề nghị đã gửi".'
+              : 'Đã gửi yêu cầu, Hành chính sẽ hoàn thiện và gửi Quản lý viện duyệt. '
+                    'Theo dõi ở mục "Đề nghị đã gửi".',
         );
       }
     } on Exception catch (e) {
@@ -405,12 +417,6 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     return [
       const SizedBox(height: 16),
       Text('Lịch đến hằng tuần', style: text.titleSmall),
-      const SizedBox(height: 4),
-      Text(
-        'Chọn các thứ trong tuần người thân đến viện, rồi chỉnh giờ đến và giờ về chung. Bán trú không qua đêm. '
-        'Nghỉ hoặc đi thêm ngày lẻ thì báo vắng hoặc đăng ký buổi phát sinh, không cần đổi lịch này.',
-        style: text.bodySmall,
-      ),
       const SizedBox(height: 8),
       Wrap(
         spacing: 8,
@@ -418,6 +424,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
         children: [
           for (final d in _weekdays.entries)
             FilterChip(
+              // Không hiện dấu tích để chọn ngày không làm các nút đổi kích thước, nhảy chỗ (kiểm thử 2026-12-20)
+              showCheckmark: false,
               label: Text(d.value),
               selected: _schedule.contains(d.key),
               onSelected: (on) => setState(() => on ? _schedule.add(d.key) : _schedule.remove(d.key)),
@@ -475,7 +483,14 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
     if (_done != null) {
       return Padding(
         padding: const EdgeInsets.all(16),
-        child: Semantics(liveRegion: true, child: Text(_done!, style: text.bodyMedium)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(liveRegion: true, child: Text(_done!, style: text.bodyMedium)),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Xem đề nghị đã gửi')),
+          ],
+        ),
       );
     }
     if (_contracts!.isEmpty) {
@@ -545,6 +560,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
           onChanged: (v) => setState(() {
             _type = v;
             _value = null;
+            _error = null;
             _period = null;
             _wishRoom = null;
             if (v == 'BED') _loadRoomTypes();
@@ -573,6 +589,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             ],
             onChanged: (v) => setState(() {
               _value = v;
+              _error = null;
               _period = null;
               _wishRoom = null;
               if (!_needsSchedule) _schedule.clear();
@@ -654,12 +671,16 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             spacing: 8,
             runSpacing: 4,
             children: [
-              for (final s in _reasonSuggestions[_type]!) ActionChip(label: Text(s), onPressed: () => _reason.text = s),
+              for (final s in _reasonSuggestions[_type == 'RESIDENCE_TYPE' && _value == 'DAY_CARE' ? 'DAY_CARE' : _type]!)
+                ActionChip(label: Text(s), onPressed: () => _reason.text = s),
             ],
           ),
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Semantics(liveRegion: true, child: Text(_error!, style: text.bodySmall)),
+          Semantics(
+            liveRegion: true,
+            child: Text(_error!, style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+          ),
         ],
         const SizedBox(height: 12),
         FilledButton(onPressed: _busy ? null : _send, child: const Text('Gửi yêu cầu')),
