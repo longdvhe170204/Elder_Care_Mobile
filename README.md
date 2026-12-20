@@ -43,6 +43,8 @@ CI (`.github/workflows/verify.yml`) chạy `flutter analyze` và `flutter test` 
 
 Kho công khai nên không có cấu hình Firebase. Muốn nhận đẩy, đặt `google-services.json` vào `android/app/` và `GoogleService-Info.plist` vào `ios/Runner/` (mã app `com.eldercare.mobile`). Thiếu file thì app vẫn build và chạy, chỉ không có đẩy.
 
+Trên Android, thông báo tới khi app chạy nền do `GroupedMessagingService` (Kotlin) hiện, tới khi app đang mở do `FirebasePushMessaging` hiện. Hai nơi dùng chung nhóm `eldercare.<kênh>` và mã thông báo tóm tắt; sửa một nơi thì sửa cả nơi kia.
+
 ## Cấu trúc `lib/`
 
 | Thư mục | Nhiệm vụ |

@@ -19,6 +19,8 @@ Future<FakeBackend> _pump(WidgetTester tester, List<Map<String, dynamic>> reside
   final backend = FakeBackend()
     ..on('GET', '/me', 200, user('FAMILY_MEMBER'))
     ..on('GET', '/family-portal/residents', 200, residents)
+    ..on('GET', '/family-portal/residents/5/general', 200, {'status': 'IN_RESIDENCE', 'location': 'Phòng 101'})
+    ..on('GET', '/family-portal/residents/6/general', 200, {'status': 'TEMPORARILY_ABSENT'})
     ..on('GET', '/me/notifications', 200, {'items': <Object>[]});
   final s = session(backend, store, FakeBiometric(available: false));
   await s.start();
@@ -68,8 +70,11 @@ void main() {
       {...resident(), 'residentId': 6, 'fullName': 'Trần Văn Bình'},
     ]);
     expect(find.byType(ChoiceChip), findsNWidgets(2));
+    expect(find.text('Phòng 101'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Trần Văn Bình'));
     await tester.pumpAndSettle();
+    expect(find.text('Tạm vắng'), findsOneWidget);
+    expect(find.text('Phòng 101'), findsNothing);
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Trần Văn Bình')).selected, isTrue);
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Nguyễn Thị Lan')).selected, isFalse);
   });

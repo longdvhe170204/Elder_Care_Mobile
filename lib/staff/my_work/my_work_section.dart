@@ -4,7 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/format/date_time.dart';
+import '../alerts/alerts_screen.dart';
+import '../beds/bed_readiness_screen.dart';
 import '../belongings/photo_picker.dart';
+import '../incidents/bf06_shared.dart' show ResidentDirectory;
+import '../incidents/incidents_screen.dart';
+import '../notifications/call_reminder_api.dart';
+import '../notifications/call_reminder_screen.dart';
 import '../procurement/record_purchase_screen.dart';
 import '../staff_dashboard_style.dart';
 
@@ -39,14 +45,30 @@ const _stepLabels = {
   'CONFIRM_RECONCILIATION': 'Xác nhận phiếu đối chiếu',
   'REVISE_RECONCILIATION': 'Sửa và gửi lại phiếu',
   'REVIEW_CARE_PLAN': 'Lập hoặc sửa kế hoạch chăm sóc',
+  'ASSIGN_CARE': 'Phân người chăm sóc',
+  'PUBLISH_MENU': 'Công bố hoặc trả lại',
+  'COMPLETE_CHANGE_REQUEST': 'Hoàn thiện, xác nhận và gửi duyệt',
+  'REVISE_CHANGE_REQUEST': 'Người đại diện không đồng ý: sửa, gửi lại hoặc hủy',
+  'SIGN_ADDENDUM': 'Ghi nhận phụ lục đã ký',
+  'CREATE_CARE_LEVEL_CHANGE_REQUEST': 'Lập yêu cầu đổi mức chăm sóc',
+  'FINALIZE_STATEMENTS': 'Chốt hoặc trả lại',
+  'DECIDE_PURCHASE_ASSISTANCE': 'Đồng ý hoặc từ chối',
+  'DECIDE_PICKUP_EXCEPTION': 'Duyệt hoặc từ chối',
+  'CONFIRM_BED_READY': 'Xác nhận sẵn sàng',
+  'RECEIVE_ALERT': 'Tiếp nhận cảnh báo',
+  'ASSIGN_ALERT': 'Giao người xử lý cảnh báo',
+  'RECEIVE_INCIDENT': 'Tiếp nhận sự cố',
+  'ASSIGN_INCIDENT': 'Giao người xử lý sự cố',
+  'RECORD_CALL': 'Gọi và ghi kết quả',
 };
 
 typedef OpenApproval = Future<void> Function(int id, String displayCode);
 
-/// Việc mở được trên app: duyệt yêu cầu, hoặc ghi đã mua của yêu cầu mua sắm.
+/// Việc mở được trên app: duyệt yêu cầu, cảnh báo, sự cố, giường chờ sẵn sàng, nhắc gọi điện (kiểm thử 2026-12-15), hoặc
+/// ghi đã mua của yêu cầu mua sắm.
 bool opensInApp(Map<String, dynamic> item) {
   final type = (item['subject'] as Map<String, dynamic>)['type'];
-  if (type == 'APPROVAL_REQUEST') return true;
+  if (const {'APPROVAL_REQUEST', 'ALERT', 'INCIDENT', 'BED', 'CALL_REMINDER'}.contains(type)) return true;
   return type == 'PROCUREMENT_REQUEST' && ((item['steps'] as List?) ?? const []).contains('RECORD_PURCHASE');
 }
 
@@ -104,6 +126,18 @@ class MyWorkSectionState extends State<MyWorkSection> {
             pickPhoto: widget.pickPhoto,
             pickFromGallery: widget.pickFromGallery,
           ),
+        ),
+      );
+    } else if (const {'ALERT', 'INCIDENT', 'BED', 'CALL_REMINDER'}.contains(subject['type'])) {
+      final id = subject['id'] as int;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => switch (subject['type']) {
+            'ALERT' => AlertDetailPage(api: widget.api, alertId: id, residents: ResidentDirectory(widget.api)),
+            'INCIDENT' => IncidentDetailPage(api: widget.api, incidentId: id),
+            'CALL_REMINDER' => CallReminderScreen(reminders: CallReminderApi(widget.api), id: id),
+            _ => BedReadinessScreen(api: widget.api, bedId: id),
+          },
         ),
       );
     } else {

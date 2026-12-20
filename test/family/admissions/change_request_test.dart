@@ -62,19 +62,19 @@ Future<void> fillValid(WidgetTester tester) async {
   await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Sau đợt đánh giá mới');
 }
 
-FakeBackend backendWithContract() => FakeBackend()
-  ..on('GET', '/family-portal/residents/5/contract', 200, {
-    'contracts': [
-      {
-        'id': 31,
-        'contractNumber': 'HD-031',
-        'status': 'ACTIVE',
-        'residenceType': 'LONG_TERM_RESIDENTIAL',
-        'careLevel': 'REGULAR',
-        'startDate': '2026-01-01',
-      },
-    ],
-  });
+FakeBackend backendWithContract({String level = 'REGULAR'}) =>
+    FakeBackend()..on('GET', '/family-portal/residents/5/contract', 200, {
+      'contracts': [
+        {
+          'id': 31,
+          'contractNumber': 'HD-031',
+          'status': 'ACTIVE',
+          'residenceType': 'LONG_TERM_RESIDENTIAL',
+          'careLevel': level,
+          'startDate': '2026-01-01',
+        },
+      ],
+    });
 
 FakeBackend backendWithFixedTermContract() => FakeBackend()
   ..on('GET', '/family-portal/residents/5/contract', 200, {
@@ -192,8 +192,18 @@ void main() {
     expect(backend.calls('POST', '/residency-change-requests'), isEmpty);
   });
 
+  testWidgets('FR_043_mucThuongXuyen_khongDuocChonBanTru', (tester) async {
+    await pumpScreen(tester, backendWithContract());
+    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    expect(find.textContaining('Bán trú chỉ áp dụng mức chăm sóc cơ bản'), findsOneWidget);
+    await tester.tap(find.text('Giá trị mới'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bán trú'), findsNothing);
+  });
+
   testWidgets('BF08_sangBanTru_chonNgayDen_guiKemLichDen', (tester) async {
-    final backend = backendWithContract()..on('POST', '/residency-change-requests', 201, {'id': 14, 'status': 'DRAFT'});
+    final backend = backendWithContract(level: 'BASIC')
+      ..on('POST', '/residency-change-requests', 201, {'id': 14, 'status': 'DRAFT'});
     await pumpScreen(tester, backend);
     await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Bán trú');
@@ -231,7 +241,8 @@ void main() {
   });
 
   testWidgets('BF08_boChonNgayDen_khiDoiSangLoaiKhac_khongGuiLichDen', (tester) async {
-    final backend = backendWithContract()..on('POST', '/residency-change-requests', 201, {'id': 15, 'status': 'DRAFT'});
+    final backend = backendWithContract(level: 'BASIC')
+      ..on('POST', '/residency-change-requests', 201, {'id': 15, 'status': 'DRAFT'});
     await pumpScreen(tester, backend);
     await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Bán trú');
@@ -469,7 +480,7 @@ void main() {
             'contractNumber': 'HD-031',
             'status': 'ACTIVE',
             'residenceType': 'LONG_TERM_RESIDENTIAL',
-            'careLevel': 'REGULAR',
+            'careLevel': 'BASIC',
             'startDate': '2026-01-01',
           },
           {
@@ -477,7 +488,7 @@ void main() {
             'contractNumber': 'HD-032',
             'status': 'ACTIVE',
             'residenceType': 'DAY_CARE',
-            'careLevel': 'REGULAR',
+            'careLevel': 'BASIC',
             'startDate': '2026-11-01',
           },
         ],

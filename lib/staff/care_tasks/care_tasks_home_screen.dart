@@ -156,6 +156,7 @@ class _CareTasksHomeScreenState extends State<CareTasksHomeScreen> {
         repository: repository,
         accountId: widget.accountId,
         openTask: openTask,
+        openRound: medication == null ? null : () => openChecklistRound(context, medication, widget.accountId),
         openDose: medication == null
             ? null
             : (doseKey) =>

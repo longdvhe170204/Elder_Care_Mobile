@@ -48,6 +48,7 @@ class WeeklyChecklist extends StatefulWidget {
     required this.accountId,
     required this.openTask,
     this.openDose,
+    this.openRound,
     this.clock = DateTime.now,
     this.openFirstOverdue = false,
   });
@@ -58,6 +59,7 @@ class WeeklyChecklist extends StatefulWidget {
   final int accountId;
   final Future<void> Function(Map<String, dynamic> shift, Map<String, dynamic> task) openTask;
   final Future<bool> Function(String doseKey)? openDose;
+  final VoidCallback? openRound;
   final DateTime Function() clock;
 
   /// Mở từ trang chủ khi có việc quá hạn: vào thẳng việc quá hạn đầu tiên của ca hôm nay (chỉ một lần).
@@ -86,7 +88,32 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
     today = _day(_vn(widget.clock()));
     weekStart = today.subtract(Duration(days: today.weekday - 1));
     selectedDay = today;
-    loadWeek(keepDay: true);
+    _openRunningShiftDay();
+  }
+
+  /// Sau nửa đêm, ca đêm đang diễn ra bắt đầu từ hôm qua: mở sẵn ngày bắt đầu của ca để thấy ngay việc đang làm (cả
+  /// việc vừa nhận bàn giao), không phải lùi về hôm qua.
+  Future<void> _openRunningShiftDay() async {
+    final now = widget.clock().toUtc();
+    final yesterday = today.subtract(const Duration(days: 1));
+    try {
+      final rows = await widget.shifts(yesterday, today);
+      final running = rows.any((s) {
+        final start = DateTime.parse(s['startsAt'] as String);
+        return _day(_vn(start)) == yesterday &&
+            !start.isAfter(now) &&
+            DateTime.parse(s['endsAt'] as String).isAfter(now);
+      });
+      if (running && mounted) {
+        setState(() {
+          selectedDay = yesterday;
+          weekStart = yesterday.subtract(Duration(days: yesterday.weekday - 1));
+        });
+      }
+    } on Exception {
+      // Không tải được ca hôm qua thì giữ hôm nay; loadWeek tự báo lỗi tải lịch ca.
+    }
+    if (mounted) await loadWeek(keepDay: true);
   }
 
   List<Map<String, dynamic>> shiftsOn(DateTime day) =>
@@ -277,10 +304,12 @@ class _WeeklyChecklistState extends State<WeeklyChecklist> {
           _DoseRow(
             dose: dose,
             residentName: residentNames[dose['residentId']],
-            onTap: switch (dose['doseKey']) {
-              final String key when widget.openDose != null => () => showDose(key),
-              _ => null,
-            },
+            onTap: dose['previousShift'] == true
+                ? widget.openRound
+                : switch (dose['doseKey']) {
+                    final String key when widget.openDose != null => () => showDose(key),
+                    _ => null,
+                  },
           ),
         ),
       for (final item in common) (_commonTime(item), _CommonRow(item: item)),
@@ -658,7 +687,11 @@ class _DoseRow extends StatelessWidget {
     return _ChecklistRow(
       time: _entryTime(dose),
       title: (dose['medication'] as Map?)?['description'] as String? ?? 'Liều thuốc',
-      subtitle: resident == null ? 'Liều thuốc' : 'Liều thuốc · $resident',
+      subtitle: dose['previousShift'] == true
+          ? 'Ca trước · Chỉ xem · $resident'
+          : resident == null
+          ? 'Liều thuốc'
+          : 'Liều thuốc · $resident',
       urgent: tone == StatusTone.urgent,
       onTap: onTap,
       tags: [if (label.isNotEmpty) StatusPill(label: label, tone: tone)],

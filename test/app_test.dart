@@ -4,6 +4,7 @@ import 'package:mobile/app.dart';
 import 'package:mobile/common/auth/login_screen.dart';
 import 'package:mobile/common/auth/secure_store.dart';
 import 'package:mobile/common/auth/session_controller.dart';
+import 'package:mobile/common/auth/session_guard.dart';
 import 'package:mobile/resident/sos/sos_button.dart';
 
 import 'support/fake_backend.dart';
@@ -42,6 +43,7 @@ void main() {
   testWidgets('T006_taiKhoanNguoiThan_vaoPhanNguoiThan', (tester) async {
     await pumpSignedIn(tester, backend, store, 'FAMILY_MEMBER');
 
+    expect(find.byType(SessionGuard), findsOneWidget);
     expect(find.widgetWithText(NavigationDestination, 'Thông báo'), findsOneWidget);
   });
 

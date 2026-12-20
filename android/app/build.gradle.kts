@@ -52,4 +52,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // GroupedMessagingService; bản chạy thật do firebase_messaging chọn
+    compileOnly(platform("com.google.firebase:firebase-bom:35.1.0"))
+    compileOnly("com.google.firebase:firebase-messaging")
 }

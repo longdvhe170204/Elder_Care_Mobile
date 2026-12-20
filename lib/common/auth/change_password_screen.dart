@@ -27,16 +27,29 @@ class ChangePasswordScreen extends StatefulWidget {
 class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _current = TextEditingController();
   final _next = TextEditingController();
+  final _again = TextEditingController();
   bool _busy = false;
+  bool _showCurrent = false;
+  bool _showNext = false;
+  bool _showAgain = false;
   String? _error;
   String? _newPasswordError;
+  String? _againError;
 
   @override
   void dispose() {
     _current.dispose();
     _next.dispose();
+    _again.dispose();
     super.dispose();
   }
+
+  /// Nút con mắt để xem mật khẩu đã nhập.
+  Widget _eye(bool shown, VoidCallback toggle) => IconButton(
+    tooltip: shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+    icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+    onPressed: toggle,
+  );
 
   Future<void> _save() async {
     if (_busy) return;
@@ -58,10 +71,19 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       });
       return;
     }
+    if (_again.text != _next.text) {
+      setState(() {
+        _error = null;
+        _newPasswordError = null;
+        _againError = 'Hai lần nhập mật khẩu mới chưa giống nhau.';
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
       _newPasswordError = null;
+      _againError = null;
     });
     try {
       await widget.session.changePassword(_current.text, _next.text);
@@ -106,9 +128,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         controller: _current,
                         decoration: InputDecoration(
                           labelText: widget.requiredAtLogin ? 'Mật khẩu nhân viên đưa' : 'Mật khẩu hiện tại',
+                          suffixIcon: _eye(_showCurrent, () => setState(() => _showCurrent = !_showCurrent)),
                         ),
-                        obscureText: true,
+                        obscureText: !_showCurrent,
                         autofillHints: const [AutofillHints.password],
+                        textInputAction: TextInputAction.next,
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -117,9 +141,25 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           labelText: 'Mật khẩu mới',
                           errorText: _newPasswordError,
                           errorMaxLines: 6,
+                          suffixIcon: _eye(_showNext, () => setState(() => _showNext = !_showNext)),
                         ),
-                        obscureText: true,
+                        obscureText: !_showNext,
                         autofillHints: const [AutofillHints.newPassword],
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _again,
+                        decoration: InputDecoration(
+                          labelText: 'Nhập lại mật khẩu mới',
+                          errorText: _againError,
+                          errorMaxLines: 3,
+                          suffixIcon: _eye(_showAgain, () => setState(() => _showAgain = !_showAgain)),
+                        ),
+                        obscureText: !_showAgain,
+                        autofillHints: const [AutofillHints.newPassword],
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _save(),
                       ),
                     ],
                   ),

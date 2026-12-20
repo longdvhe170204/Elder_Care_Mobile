@@ -96,6 +96,10 @@ const _generalChannel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
+/// Mã thông báo tóm tắt của nhóm, trùng `GroupedMessagingService`; số âm để không trùng mã thông báo.
+const _urgentSummaryId = -1;
+const _generalSummaryId = -2;
+
 /// Firebase Cloud Messaging (research B-05). Cấu hình `google-services.json`, `GoogleService-Info.plist` không có trong kho
 /// mã; thiếu thì [start] trả `false` và app chạy không có đẩy. Khi app đang mở, FCM không tự hiện thông báo: lớp này hiện
 /// banner bằng thông báo cục bộ, bấm vào thì mở thông báo như bấm thông báo đẩy.
@@ -148,11 +152,27 @@ class FirebasePushMessaging implements PushMessaging {
     return true;
   }
 
+  /// Mỗi kênh một nhóm có thông báo tóm tắt, cùng nhóm và mã với `GroupedMessagingService` (Android): không có nhóm thì từ
+  /// Android 16, khay còn thông báo cũ là hệ điều hành tự gom, không hiện banner của thông báo mới.
   Future<void> _showBanner(RemoteMessage message) async {
     final notification = message.notification;
     if (notification == null) return;
     final id = _notificationId(message);
     final channel = message.data['level'] == 'URGENT' ? _urgentChannel : _generalChannel;
+    final group = 'eldercare.${channel.id}';
+    await _local.show(
+      id: channel == _urgentChannel ? _urgentSummaryId : _generalSummaryId,
+      title: channel.name,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          channel.id,
+          channel.name,
+          groupKey: group,
+          setAsGroupSummary: true,
+          groupAlertBehavior: GroupAlertBehavior.children,
+        ),
+      ),
+    );
     await _local.show(
       id: id ?? message.hashCode,
       title: notification.title,
@@ -165,6 +185,7 @@ class FirebasePushMessaging implements PushMessaging {
           importance: channel.importance,
           priority: channel == _urgentChannel ? Priority.max : Priority.high,
           category: channel == _urgentChannel ? AndroidNotificationCategory.alarm : null,
+          groupKey: group,
         ),
       ),
       payload: id?.toString(),

@@ -46,6 +46,7 @@ void main() {
     expect(find.text('Đặt mật khẩu mới'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu nhân viên đưa'), 'tam12345');
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu mới'), 'moi12345');
+    await tester.enterText(find.widgetWithText(TextField, 'Nhập lại mật khẩu mới'), 'moi12345');
     await tester.tap(find.text('Lưu mật khẩu mới'));
     await tester.pumpAndSettle();
 
@@ -74,9 +75,41 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu nhân viên đưa'), 'tam12345');
     await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu mới'), '123');
+    await tester.enterText(find.widgetWithText(TextField, 'Nhập lại mật khẩu mới'), '123');
     await tester.tap(find.text('Lưu mật khẩu mới'));
     await tester.pumpAndSettle();
 
     expect(find.text('Mật khẩu mới chưa đạt yêu cầu'), findsOneWidget);
+  });
+
+  testWidgets('FR_006_nhapLaiKhongKhop_baoTaiOVaKhongGuiLenMayChu', (tester) async {
+    backend.on('POST', '/auth/login', 200, {
+      'token': 'family-1',
+      'user': user('FAMILY_MEMBER', mustChangePassword: true),
+    });
+    final s = session(backend, store, FakeBiometric());
+    await s.start();
+    await tester.pumpWidget(ElderCareApp(session: s, queue: memoryQueue(s)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(LoginScreen.usernameKey), 'nguoi-than-1');
+    await tester.enterText(find.byKey(LoginScreen.passwordKey), 'tam12345');
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng nhập'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu nhân viên đưa'), 'tam12345');
+    await tester.enterText(find.widgetWithText(TextField, 'Mật khẩu mới'), 'moi12345');
+    await tester.enterText(find.widgetWithText(TextField, 'Nhập lại mật khẩu mới'), 'moi99999');
+    await tester.tap(find.text('Lưu mật khẩu mới'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hai lần nhập mật khẩu mới chưa giống nhau.'), findsOneWidget);
+    expect(backend.calls('POST', '/auth/change-password'), isEmpty);
+
+    // Bấm con mắt thì ô mật khẩu mới hiện chữ
+    TextField field() => tester.widget<TextField>(find.widgetWithText(TextField, 'Mật khẩu mới'));
+    expect(field().obscureText, isTrue);
+    await tester.tap(find.byTooltip('Hiện mật khẩu').at(1));
+    await tester.pump();
+    expect(field().obscureText, isFalse);
   });
 }

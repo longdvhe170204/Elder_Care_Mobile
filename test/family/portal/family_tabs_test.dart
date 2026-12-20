@@ -8,9 +8,6 @@ import 'package:mobile/family/family_root.dart';
 import '../../support/fake_backend.dart';
 import 'portal_screen_test.dart' show resident;
 
-// Lối vào trên Trang chủ người thân: Hôm nay (tình trạng, bữa ăn, sự cố phần chung, sức khỏe theo quyền có tác dụng),
-// Lịch thăm, Chi phí; màn thiếu quyền nói rõ lý do, nhóm chỉ cho người đại diện ẩn với người khác.
-
 String _today() {
   final vn = DateTime.now().toUtc().add(const Duration(hours: 7));
   return '${vn.year}-${vn.month.toString().padLeft(2, '0')}-${vn.day.toString().padLeft(2, '0')}';
@@ -35,6 +32,7 @@ Future<void> _pump(WidgetTester tester, Map<String, dynamic> r, {Map<String, dyn
   final backend = FakeBackend()
     ..on('GET', '/me', 200, user('FAMILY_MEMBER'))
     ..on('GET', '/family-portal/residents', 200, [r])
+    ..on('GET', '/family-portal/residents/5/daily-care-schedule', 200, {'items': []})
     ..on('GET', '/family-portal/residents/5/general', 200, general ?? _general());
   final s = session(backend, store, FakeBiometric(available: false));
   await s.start();
@@ -50,6 +48,7 @@ Future<void> _pump(WidgetTester tester, Map<String, dynamic> r, {Map<String, dyn
 Future<void> _openTab(WidgetTester tester, String label) async {
   final tile = find.text(label);
   await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+  await tester.pumpAndSettle();
   await tester.tap(tile);
   await tester.pumpAndSettle();
 }
@@ -110,35 +109,57 @@ void main() {
     expect(find.text('Đăng ký thăm'), findsOneWidget);
   });
 
-  testWidgets('homNay_hienThucDon', (tester) async {
+  testWidgets('FR_076_homNay_moThangLichChamSoc', (tester) async {
+    await _pump(tester, resident(representative: true));
+    expect(find.text('Đang lưu trú'), findsOneWidget);
+    expect(find.text('Phòng 201, giường A'), findsOneWidget);
+    await _openTab(tester, 'Hôm nay');
+    expect(find.widgetWithText(AppBar, 'Lịch chăm sóc hằng ngày'), findsOneWidget);
+    expect(find.text('Ngày này chưa có mục nào trong lịch.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Theo dõi người thân'), findsOneWidget);
+  });
+
+  testWidgets('FR_046_buaAn_macDinhHomNay_vaChonNgayMai', (tester) async {
+    final tomorrow = DateTime.parse(_today()).add(const Duration(days: 1));
     await _pump(
       tester,
       resident(),
       general: _general(
         menu: [
+          {'date': tomorrow.toIso8601String().split('T').first, 'mealName': 'Trưa', 'dishName': 'Gà luộc'},
           {'date': _today(), 'mealName': 'Trưa', 'dishName': 'Cá kho'},
         ],
       ),
     );
-    await _openTab(tester, 'Hôm nay');
-    await tester.scrollUntilVisible(find.textContaining('Cá kho'), 200);
-    expect(find.textContaining('Cá kho'), findsOneWidget);
+    await _openTab(tester, 'Bữa ăn hôm nay');
+    expect(find.text('Trưa'), findsOneWidget);
+    expect(find.text('Cá kho'), findsOneWidget);
+    expect(find.text('Gà luộc'), findsNothing);
+    expect(find.text('Thực đơn'), findsOneWidget);
+    expect(find.textContaining('Khi phục vụ'), findsNothing);
+    await tester.tap(find.text(tomorrow.day.toString().padLeft(2, '0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Gà luộc'), findsOneWidget);
+    expect(find.text('Cá kho'), findsNothing);
   });
 
-  testWidgets('homNay_khongQuyenSucKhoe_khongNut', (tester) async {
+  testWidgets('FR_046_buaAn_chuaCoThucDon', (tester) async {
     await _pump(tester, resident());
-    await _openTab(tester, 'Hôm nay');
-    await tester.scrollUntilVisible(
-      find.text('Thông tin sức khỏe chỉ hiện với người thân được người cao tuổi đồng ý chia sẻ.'),
-      200,
-    );
-    expect(find.text('Xem sức khỏe'), findsNothing);
+    await _openTab(tester, 'Bữa ăn hôm nay');
+    expect(find.text('Chưa có thực đơn công bố cho ngày này.'), findsOneWidget);
   });
 
-  testWidgets('homNay_coQuyenSucKhoe_coNut', (tester) async {
+  testWidgets('BR_M01_08_khongQuyenSucKhoe_baoLyDo', (tester) async {
+    await _pump(tester, resident());
+    await _openTab(tester, 'Sức khỏe');
+    expect(find.textContaining('đồng ý chia sẻ'), findsOneWidget);
+  });
+
+  testWidgets('BR_M01_08_coQuyenSucKhoe_moTrucTiep', (tester) async {
     await _pump(tester, resident(health: true));
-    await _openTab(tester, 'Hôm nay');
-    await tester.scrollUntilVisible(find.text('Xem sức khỏe'), 200);
-    expect(find.text('Xem sức khỏe'), findsOneWidget);
+    await _openTab(tester, 'Sức khỏe');
+    expect(find.textContaining('Giá trị hiện hành'), findsOneWidget);
   });
 }
