@@ -3,10 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../common/auth/session_controller.dart';
+import '../common/care/daily_care_schedule_screen.dart';
 import '../common/notifications/push_coordinator.dart';
 import '../common/theme/app_theme.dart';
 import '../common/widgets/header_app_bar.dart';
+import '../common/widgets/status_pill.dart';
 import '../staff/account/staff_account_screen.dart';
+import '../staff/nutrition/shared_menu_screen.dart';
 import '../staff/shift_home/shift_home_screen.dart';
 import '../staff/staff_dashboard_style.dart';
 import '../staff/staff_navigation.dart' show StaffTab;
@@ -17,8 +20,10 @@ import 'belongings/family_belongings_screen.dart';
 import 'feedback/feedback_screen.dart';
 import 'medication/prn_guidance_screen.dart';
 import 'notifications/family_inbox_screen.dart';
+import 'portal/family_activities_screen.dart';
 import 'portal/family_selection.dart';
 import 'portal/family_tabs.dart';
+import 'portal/portal_screen.dart' show HealthScreen, familyHealthLock, familyStatusLabels;
 import 'profile/family_profile_screen.dart';
 import 'right_change_requests/right_change_requests_screen.dart';
 
@@ -55,8 +60,16 @@ class _FamilyRootState extends State<FamilyRoot> {
     super.dispose();
   }
 
+  Future<Map<String, dynamic>?>? _general;
+
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final current = _selection.current;
+    setState(() {
+      _general = current == null || _selection.error != null
+          ? null
+          : widget.session.api.get('/family-portal/residents/${current.id}/general').onError<Exception>((_, _) => null);
+    });
   }
 
   /// Chạm vào thông báo đẩy khi đang ở tab khác thì mở hộp thông báo.
@@ -178,7 +191,7 @@ class _FamilyRootState extends State<FamilyRoot> {
                 ),
                 const SizedBox(height: 10),
               ],
-              _ResidentCard(resident: current),
+              _ResidentCard(resident: current, general: _general!),
               ..._sections(context, current),
             ],
           ),
@@ -190,19 +203,51 @@ class _FamilyRootState extends State<FamilyRoot> {
   List<Widget> _sections(BuildContext context, FamilyResident resident) {
     final api = widget.session.api;
     final secondary = Theme.of(context).colorScheme.secondary;
-    ShortcutCard tile(String title, Widget icon, StaffShortcutTone tone, Widget Function() body, {String? subtitle}) =>
-        ShortcutCard(
-          shortcut: StaffShortcut(title, icon, tone, () => _open(title, body), subtitle: subtitle),
-          subtitle: subtitle,
-          onTap: () => _open(title, body),
-        );
+    ShortcutCard tile(
+      String title,
+      Widget icon,
+      StaffShortcutTone tone,
+      Widget Function() body, {
+      String? subtitle,
+      bool standalone = false,
+    }) {
+      Future<void> open() async {
+        if (standalone) {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => body()));
+        } else {
+          await _open(title, body);
+        }
+      }
+
+      return ShortcutCard(
+        shortcut: StaffShortcut(title, icon, tone, open, subtitle: subtitle),
+        subtitle: subtitle,
+        onTap: open,
+      );
+    }
+
     final follow = [
       tile(
         'Hôm nay',
         const Icon(LucideIcons.heartHandshake),
         StaffShortcutTone.blue,
-        () => FamilyTodayTab(api: api, resident: resident),
-        subtitle: 'Lịch, bữa ăn, sức khỏe',
+        () => Scaffold(
+          appBar: AppBar(title: const Text('Lịch chăm sóc hằng ngày')),
+          body: DailyCareScheduleScreen(
+            api: api,
+            path: '/family-portal/residents/${resident.id}/daily-care-schedule',
+            residentName: resident.fullName,
+          ),
+        ),
+        subtitle: 'Lịch chăm sóc',
+        standalone: true,
+      ),
+      tile(
+        'Bữa ăn hôm nay',
+        const Icon(LucideIcons.utensils),
+        StaffShortcutTone.green,
+        () => SharedMenuScreen.family(api: api, residentId: resident.id),
+        standalone: true,
       ),
       tile(
         'Sự cố',
@@ -224,6 +269,23 @@ class _FamilyRootState extends State<FamilyRoot> {
         StaffShortcutTone.green,
         () => FamilyCostsTab(api: api, resident: resident),
         subtitle: 'Số dư, bảng chi phí',
+      ),
+      tile(
+        'Hoạt động',
+        const Icon(LucideIcons.calendarDays),
+        StaffShortcutTone.violet,
+        () => FamilyActivitiesScreen(api: api, residentId: resident.id, representative: resident.representative),
+        subtitle: 'Lịch sinh hoạt',
+        standalone: true,
+      ),
+      tile(
+        'Sức khỏe',
+        const Icon(LucideIcons.heartPulse),
+        StaffShortcutTone.paleBlue,
+        () => resident.can('VIEW_HEALTH')
+            ? HealthScreen(api: api, residentId: resident.id, residentName: resident.fullName)
+            : const Padding(padding: EdgeInsets.all(16), child: Text(familyHealthLock)),
+        standalone: resident.can('VIEW_HEALTH'),
       ),
       if (resident.belongings)
         tile(
@@ -299,7 +361,9 @@ class _FamilyRootState extends State<FamilyRoot> {
 
 /// Thẻ người cao tuổi đang chọn ở đầu Trang chủ.
 class _ResidentCard extends StatelessWidget {
-  const _ResidentCard({required this.resident});
+  const _ResidentCard({required this.resident, required this.general});
+
+  final Future<Map<String, dynamic>?> general;
 
   final FamilyResident resident;
 
@@ -321,9 +385,31 @@ class _ResidentCard extends StatelessWidget {
                   children: [
                     Text(resident.fullName, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 2),
-                    Text(
-                      'Người cao tuổi bạn đang theo dõi',
-                      style: theme.textTheme.labelMedium?.copyWith(fontSize: 13, color: scheme.onSurfaceVariant),
+                    FutureBuilder(
+                      key: ValueKey(resident.id),
+                      future: general,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const LinearProgressIndicator();
+                        }
+                        final status = familyStatusLabels[snapshot.data?['status']];
+                        final location = snapshot.data?['location'] as String?;
+                        return Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (status != null)
+                              StatusPill(label: status.$1, tone: status.$2)
+                            else
+                              Text('Chưa có thông tin lưu trú', style: theme.textTheme.labelSmall),
+                            if (location != null && location.isNotEmpty)
+                              Text(
+                                location,
+                                style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),

@@ -16,7 +16,11 @@ import 'menu_widgets.dart';
 /// người cao tuổi (BR-M08-14). Tài khoản lập được thực đơn (`DISH_MENU` CREATE, Nhân viên bếp) thấy thêm thẻ thực đơn
 /// tuần sau dẫn vào phần lập (T062a).
 class SharedMenuScreen extends StatefulWidget {
-  const SharedMenuScreen({super.key, required this.api, this.now});
+  const SharedMenuScreen({super.key, required this.api, this.now}) : residentId = null;
+
+  const SharedMenuScreen.family({super.key, required this.api, required int this.residentId, this.now});
+
+  final int? residentId;
 
   final ApiClient api;
 
@@ -29,7 +33,8 @@ class SharedMenuScreen extends StatefulWidget {
 
 class _SharedMenuScreenState extends State<SharedMenuScreen> {
   late final DateTime _now = widget.now ?? vietnamNow();
-  late final DateTime _today = dateOnly(_now);
+  bool get _family => widget.residentId != null;
+  late DateTime _today = dateOnly(_now);
   late DateTime _day = _today;
   Map<String, List<Map<String, dynamic>>>? _meals;
   String? _error;
@@ -46,7 +51,7 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
   void initState() {
     super.initState();
     unawaited(_load());
-    unawaited(_checkPlanning());
+    if (!_family) unawaited(_checkPlanning());
   }
 
   Future<void> _load() async {
@@ -56,6 +61,29 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
     });
     final from = _monday;
     try {
+      if (_family) {
+        final today = dateOnly(widget.now ?? vietnamNow());
+        final data = await widget.api.get('/family-portal/residents/${widget.residentId}/general');
+        if (!mounted) return;
+        // Cổng người thân trả từng món trong 7 ngày kể từ hôm nay, không có giờ phục vụ.
+        final days = <String, Map<String, List<Map<String, dynamic>>>>{};
+        for (final item in (data?['menu'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+          final meals = days.putIfAbsent(item['date'] as String, () => {});
+          final dishes = meals.putIfAbsent(item['mealName'] as String, () => []);
+          dishes.add({...item, 'name': item['dishName']});
+        }
+        setState(() {
+          _today = today;
+          if (!weekOf(today).contains(_day)) _day = today;
+          _meals = {
+            for (final day in days.entries)
+              day.key: [
+                for (final meal in day.value.entries) {'name': meal.key, 'dishes': meal.value},
+              ],
+          };
+        });
+        return;
+      }
       final rows = await widget.api.getList(
         '/menus/shared?from=${isoDate(from)}&to=${isoDate(from.add(const Duration(days: 6)))}',
       );
@@ -128,7 +156,7 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
   void _select(DateTime day) {
     final sameWeek = mondayOf(day) == _monday;
     setState(() => _day = day);
-    if (!sameWeek) unawaited(_load());
+    if (!_family && !sameWeek) unawaited(_load());
   }
 
   bool _hasDishes(DateTime day) =>
@@ -147,9 +175,9 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final meals = _meals?[isoDate(_day)];
-    final week = weekOf(_monday);
+    final week = weekOf(_family ? _today : _monday);
     final nowMinutes = _now.hour * 60 + _now.minute;
-    final isToday = _day == _today;
+    final isToday = !_family && _day == _today;
     int? upcoming;
     if (isToday && meals != null) {
       for (var i = 0; i < meals.length; i++) {
@@ -169,16 +197,19 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
           selected: _day,
           onSelect: _select,
           hasDishes: _meals == null ? null : _hasDishes,
-          subtitle: 'Cả viện · Tuần ${dm(week.first)} → ${dm(week.last)}',
+          subtitle: _family
+              ? 'Cả viện · ${dm(week.first)} → ${dm(week.last)}'
+              : 'Cả viện · Tuần ${dm(week.first)} → ${dm(week.last)}',
           // Xem thực đơn đã công bố của tuần trước, tuần sau; đang ở tuần khác thì có nút về tuần này.
-          onPreviousWeek: () => _select(_day.subtract(const Duration(days: 7))),
-          onNextWeek: () => _select(_day.add(const Duration(days: 7))),
-          onThisWeek: _monday == mondayOf(_today) ? null : () => _select(_today),
+          onPreviousWeek: _family ? null : () => _select(_day.subtract(const Duration(days: 7))),
+          onNextWeek: _family ? null : () => _select(_day.add(const Duration(days: 7))),
+          onThisWeek: _family || _monday == mondayOf(_today) ? null : () => _select(_today),
         ),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             if (_canPlan && _nextLoaded) ...[
@@ -188,9 +219,15 @@ class _SharedMenuScreenState extends State<SharedMenuScreen> {
                 child: TextButton(onPressed: _openAll, child: const Text('Tất cả thực đơn tuần')),
               ),
             ],
-            const NoticeBlock(
+            NoticeBlock(
               icon: LucideIcons.info,
-              children: [Text('Khi phục vụ, đối chiếu dị ứng và chế độ ăn trong hồ sơ từng người.')],
+              children: [
+                Text(
+                  _family
+                      ? 'Đây là thực đơn chung của viện. Món ăn có thể thay đổi theo chế độ ăn của từng người.'
+                      : 'Khi phục vụ, đối chiếu dị ứng và chế độ ăn trong hồ sơ từng người.',
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             if (_error != null) ...[

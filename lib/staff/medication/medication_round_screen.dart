@@ -129,11 +129,18 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
     await load();
   }
 
+  String _doseTime(Map<dynamic, dynamic> dose) {
+    final at = DateTime.parse(dose['scheduledTime'] as String);
+    if (dose['previousShift'] != true) return formatTime(at);
+    return 'Ca trước · ${formatDateTime(at).substring(0, 5)} · ${formatTime(at)}';
+  }
+
   /// Nhóm theo người cao tuổi: Cần làm ngay (có liều Trễ, Đến giờ chưa ghi), Cần xem lại (Bỏ lỡ: còn ghi được đã dùng
   /// muộn, không xếp vào Đã xong), Sau đó (Chưa đến giờ), Đã xong.
   (List<_Row>, List<_Row>, List<_Row>, List<_Row>) _groups() {
     final queued = loaded!.queued;
-    final now = <int, _Row>{}, review = <int, _Row>{}, later = <int, _Row>{}, done = <int, _Row>{};
+    final now = <(int, bool), _Row>{}, review = <(int, bool), _Row>{};
+    final later = <(int, bool), _Row>{}, done = <(int, bool), _Row>{};
     final items = [...loaded!.round.items]
       ..sort(
         (a, b) =>
@@ -150,7 +157,10 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
           ? later
           : done;
       group
-          .putIfAbsent(dose['residentId'] as int, () => _Row(dose['residentId'] as int, item['resident'] as Map))
+          .putIfAbsent((
+            dose['residentId'] as int,
+            dose['previousShift'] == true,
+          ), () => _Row(dose['residentId'] as int, item['resident'] as Map))
           .items
           .add(item);
     }
@@ -272,7 +282,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                       ),
                     for (final item in row.items) ...[
                       Text(
-                        '${formatTime(DateTime.parse((item['dose'] as Map)['scheduledTime'] as String))} '
+                        '${_doseTime(item['dose'] as Map)} '
                         '${doseLine(item)}',
                         style: theme.textTheme.bodySmall,
                       ),

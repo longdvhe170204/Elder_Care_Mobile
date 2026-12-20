@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
-import '../../common/care/daily_care_schedule_screen.dart';
 import '../../common/format/date_time.dart';
 import '../../common/theme/app_theme.dart' show Tones;
 import '../../common/widgets/status_pill.dart';
@@ -12,9 +11,7 @@ import '../balance/family_balance_screen.dart';
 import '../charges/family_costs_screen.dart';
 import '../charges/purchase_consent_screen.dart';
 import '../visits/visit_registration_screen.dart';
-import 'family_activities_screen.dart';
 import 'family_selection.dart';
-import 'portal_screen.dart' show HealthScreen, familyHealthLock, familyStatusLabels;
 
 /// Câu thiếu quyền của tab cố định (spec 2026-11-20 mục 6): nói rõ quyền nào và cách được cấp.
 Widget noRightNotice(BuildContext context, String what, String residentName) => Padding(
@@ -101,101 +98,6 @@ class _GeneralState extends State<_General> {
     if (general == null) return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(onRefresh: _load, child: widget.builder(context, general));
   }
-}
-
-/// Màn "Hôm nay": tình trạng, lịch sinh hoạt, bữa ăn (thực đơn chung 7 ngày, 012 FR-046), sự cố phần chung, sức khỏe
-/// theo quyền có tác dụng (BR-M01-08).
-class FamilyTodayTab extends StatelessWidget {
-  const FamilyTodayTab({super.key, required this.api, required this.resident});
-
-  final ApiClient api;
-  final FamilyResident resident;
-
-  @override
-  Widget build(BuildContext context) => _General(
-    api: api,
-    resident: resident,
-    builder: (context, g) {
-      final theme = Theme.of(context);
-      final status = g['status'];
-      final (statusLabel, statusTone) = familyStatusLabels[status] ?? ('$status', StatusTone.neutral);
-      final unavailable = (g['unavailable'] as List? ?? const []).cast<String>();
-      final menu = (g['menu'] as List? ?? const []).cast<Map<String, dynamic>>();
-      final days = <String, List<Map<String, dynamic>>>{};
-      for (final m in menu) {
-        (days[m['date'] as String] ??= []).add(m);
-      }
-      return ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(resident.fullName, style: theme.textTheme.titleLarge),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              StatusPill(label: statusLabel, tone: statusTone),
-              const SizedBox(width: 8),
-              if (g['location'] != null) Expanded(child: Text('${g['location']}', style: theme.textTheme.bodyMedium)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _Group([
-            // Q-416, 012 FR-076: mọi người thân có quan hệ Hiệu lực; giá trị đo chỉ khi có quyền xem sức khỏe
-            _row(
-              LucideIcons.calendarClock,
-              'Lịch chăm sóc hằng ngày',
-              () => _push(
-                context,
-                'Lịch chăm sóc hằng ngày',
-                DailyCareScheduleScreen(
-                  api: api,
-                  path: '/family-portal/residents/${resident.id}/daily-care-schedule',
-                  residentName: resident.fullName,
-                ),
-              ),
-              subtitle: 'Mốc trong ngày, công việc chăm sóc và trạng thái',
-            ),
-            _row(
-              LucideIcons.calendarDays,
-              'Lịch sinh hoạt và hoạt động',
-              () => _push(
-                context,
-                'Hoạt động',
-                FamilyActivitiesScreen(api: api, residentId: resident.id, representative: resident.representative),
-                scaffold: false,
-              ),
-            ),
-          ]),
-          Text('Bữa ăn', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (unavailable.contains('menu') || days.isEmpty)
-            Text('Chưa có thực đơn.', style: theme.textTheme.bodyMedium)
-          else
-            _Group([
-              for (final MapEntry(key: date, value: meals) in days.entries)
-                ListTile(
-                  title: Text(formatDate(date)),
-                  subtitle: Text([for (final m in meals) '${m['mealName']}: ${m['dishName']}'].join('\n')),
-                ),
-            ]),
-          const SizedBox(height: 16),
-          Text('Sức khỏe', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (resident.can('VIEW_HEALTH'))
-            OutlinedButton(
-              onPressed: () => _push(
-                context,
-                'Sức khỏe',
-                HealthScreen(api: api, residentId: resident.id, residentName: resident.fullName),
-                scaffold: false,
-              ),
-              child: const Text('Xem sức khỏe'),
-            )
-          else
-            Text(familyHealthLock, style: theme.textTheme.bodyMedium),
-        ],
-      );
-    },
-  );
 }
 
 /// Màn "Lịch thăm": lượt thăm sắp tới và đăng ký thăm khi có quyền đăng ký thăm (BR-M10-02).
