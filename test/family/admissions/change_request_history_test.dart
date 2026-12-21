@@ -156,6 +156,15 @@ void main() {
     expect(find.text('Hẹn ký phụ lục tại viện ngày 22/12/2026'), findsOneWidget);
   });
 
+  testWidgets('BF08_doiGiuong_daDuyet_hienViTriGiuongMoi', (tester) async {
+    final r = row('APPROVED', addendum: {'status': 'PENDING_SIGNATURE'})
+      ..['changeTypes'] = ['BED']
+      ..['newValue'] = {'newBedId': 5}
+      ..['newBedLocation'] = 'Tầng 2, phòng 201, giường 201-B';
+    await pump(tester, backend([r]));
+    expect(find.textContaining('Tầng 2, phòng 201, giường 201-B'), findsOneWidget);
+  });
+
   testWidgets('BF08_choHieuLuc_hienNgayHieuLuc', (tester) async {
     await pump(
       tester,
@@ -186,6 +195,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Đã hủy'), findsOneWidget);
     expect(find.text('Gửi đề nghị'), findsNothing);
+  });
+
+  testWidgets('BF08_daHuy_hienLyDoHanhChinhGhi', (tester) async {
+    final r = row('CANCELLED')..['returnReason'] = 'Phòng 2 giường này không còn';
+    await pump(tester, backend([r]));
+    await tester.tap(find.text('Đã xong (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lý do hủy: Phòng 2 giường này không còn'), findsOneWidget);
   });
 
   // Lịch sử: đề nghị đã kết thúc ở tab "Đã xong", đề nghị đang chạy ở "Đang xử lý"

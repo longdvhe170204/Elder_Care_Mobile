@@ -540,7 +540,7 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
         DropdownButtonFormField<String>(
           initialValue: _type,
           decoration: InputDecoration(
-            labelText: 'Nội dung thay đổi',
+            labelText: 'Loại điều chỉnh',
             errorText: _submitted && _type == null ? 'Chọn nội dung thay đổi' : null,
           ),
           items: [
@@ -556,7 +556,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             // Q-550: người đại diện chỉ đề nghị thêm dịch vụ; bớt dịch vụ liên hệ Hành chính
             const DropdownMenuItem(value: 'SERVICE', child: Text('Thêm dịch vụ')),
             // Q-564: người đại diện đề nghị đổi mức chăm sóc
-            if (contract?['careLevel'] != null)
+            // Bán trú chỉ có mức Cơ bản (DAY_CARE_BASIC_ONLY) nên không có gì để đổi
+            if (contract?['careLevel'] != null && contract?['residenceType'] != 'DAY_CARE')
               const DropdownMenuItem(value: 'CARE_LEVEL', child: Text('Mức chăm sóc')),
           ],
           onChanged: (v) => setState(() {
@@ -676,7 +677,8 @@ class _ChangeRequestScreenState extends State<ChangeRequestScreen> {
             spacing: 8,
             runSpacing: 4,
             children: [
-              for (final s in _reasonSuggestions[_type == 'RESIDENCE_TYPE' && _value == 'DAY_CARE' ? 'DAY_CARE' : _type]!)
+              for (final s
+                  in _reasonSuggestions[_type == 'RESIDENCE_TYPE' && _value == 'DAY_CARE' ? 'DAY_CARE' : _type]!)
                 ActionChip(label: Text(s), onPressed: () => _reason.text = s),
             ],
           ),
@@ -766,7 +768,9 @@ extension on _ChangeRequestScreenState {
     final options = _roomTypes;
     if (options == null) return const [SizedBox(height: 12), LinearProgressIndicator()];
     final current = options.where((o) => o['current'] == true).map((o) => o['name'] as String).firstOrNull;
-    final others = options.where((o) => o['current'] != true).toList();
+    // Chỉ loại phòng còn giường Trống phù hợp (tầng đúng mức chăm sóc, giới tính...) mới chọn được
+    final others = options.where((o) => o['current'] != true && o['hasFreeBed'] != false).toList();
+    final transferPending = options.any((o) => o['transferPending'] == true);
     return [
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
@@ -775,7 +779,9 @@ extension on _ChangeRequestScreenState {
         decoration: InputDecoration(
           labelText: 'Loại phòng mong muốn',
           helperText: others.isEmpty
-              ? 'Viện chưa có loại phòng khác'
+              ? (transferPending
+                    ? 'Đang có lịch chuyển giường chờ thực hiện'
+                    : 'Hiện chưa có loại phòng khác còn giường phù hợp')
               : current != null
               ? 'Hiện tại: $current'
               : null,

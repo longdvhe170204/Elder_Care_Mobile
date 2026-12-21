@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/notifications/notification_api.dart' show newIdempotencyKey;
+import '../../common/theme/app_theme.dart' show Tones;
 import '../balance/family_documents_screen.dart' show FileSharer, shareFile;
 import 'arrival_schedule_text.dart';
 
@@ -212,6 +213,14 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     return '${two(d.day)}/${two(d.month)}/${d.year}';
   }
 
+  /// Loại phòng kèm vị trí giường mới (khi yêu cầu đã duyệt) để người đại diện biết đi thăm.
+  String _bedText(String type, Map<String, dynamic> r, Map<String, dynamic>? value) {
+    final base = _newValue(type, value);
+    final where = r['newBedLocation'];
+    if (type != 'BED' || where is! String || where.isEmpty) return base;
+    return base.isEmpty || base == 'đổi phòng' ? where : '$base, $where';
+  }
+
   String _newValue(String type, Map<String, dynamic>? value) {
     switch (type) {
       case 'CARE_LEVEL':
@@ -266,6 +275,39 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
     }
   }
 
+  /// Màu và biểu tượng của trạng thái (DESIGN.md 3.5): thành công xanh lá, không thành công đỏ, chờ bạn ký vàng, đã hủy xám.
+  static (Color, IconData) _statusStyle(BuildContext context, Map<String, dynamic> r) {
+    final scheme = Theme.of(context).colorScheme;
+    final tones = Theme.of(context).extension<Tones>()!;
+    final addendum = r['addendum'] as Map<String, dynamic>?;
+    return switch (r['status']) {
+      'APPLIED' => (tones.settledInk, Icons.check_circle_outline),
+      'APPLY_FAILED' || 'REJECTED' => (scheme.error, Icons.error_outline),
+      'APPROVED' when addendum?['status'] == 'PENDING_SIGNATURE' => (tones.attentionInk, Icons.edit_note_outlined),
+      'APPROVED' => (tones.occupiedInk, Icons.schedule_outlined),
+      'CANCELLED' => (scheme.error, Icons.cancel_outlined),
+      'SUPERSEDED' => (scheme.onSurfaceVariant, Icons.cancel_outlined),
+      _ => (scheme.secondary, Icons.hourglass_empty_outlined),
+    };
+  }
+
+  /// Dòng "Nhãn: giá trị": nhãn trước dấu hai chấm tô đậm, màu chữ chính.
+  static Widget _labeled(BuildContext context, String label, String value, {TextStyle? style}) {
+    final base = style ?? Theme.of(context).textTheme.bodyMedium!;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$label:',
+            style: base.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface),
+          ),
+          TextSpan(text: value.isEmpty ? '' : ' $value'),
+        ],
+      ),
+      style: base,
+    );
+  }
+
   /// Dòng kèm trạng thái: ngày hẹn ký (Q-559), ngày hiệu lực, lý do không thành công.
   static String? statusDetail(Map<String, dynamic> r) {
     final addendum = r['addendum'] as Map<String, dynamic>?;
@@ -284,6 +326,10 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
       case 'REJECTED':
         final reason = r['returnReason'];
         return reason is String && reason.isNotEmpty ? 'Viện từ chối: $reason' : null;
+      case 'CANCELLED':
+        // Lý do hủy do Hành chính ghi (vd. không có phòng trống); đề nghị đổi mức đã thống nhất giữ mức có câu riêng
+        final why = r['returnReason'];
+        return decisionText(r) == null && why is String && why.isNotEmpty ? 'Lý do hủy: $why' : null;
       default:
         return null;
     }
@@ -300,7 +346,9 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
         r['careLevelReview'] == 'AWAITING_FAMILY_DECISION' &&
         assessed != null &&
         assessed == current) {
-      return 'Sau khi trao đổi với Bác sĩ, bạn giữ mức chăm sóc $assessed nên đề nghị này đã hủy.';
+      final wanted = _careLevels[(r['newValue'] as Map<String, dynamic>?)?['careLevel']];
+      return 'Sau khi trao đổi với Bác sĩ, bạn thống nhất giữ mức chăm sóc hiện tại ($assessed), '
+          '${wanted == null ? 'không đổi mức' : 'không đổi sang mức $wanted đã đề nghị'} nên đề nghị này đã hủy.';
     }
     if (decision == null || assessed == null) return null;
     if (decision['decision'] == 'FOLLOW_ASSESSMENT') {
@@ -315,7 +363,7 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
           : 'Sau khi trao đổi với Bác sĩ, bạn chốt mức chăm sóc $assessed thay cho mức $first đã đề nghị.';
     }
     final wanted = _careLevels[(r['newValue'] as Map<String, dynamic>?)?['careLevel']] ?? '';
-    return 'Bác sĩ đánh giá mức $assessed; bạn vẫn giữ mức $wanted đã đề nghị.';
+    return 'Sau khi trao đổi với Bác sĩ, bạn giữ mức $wanted đã đề nghị.';
   }
 
   @override
@@ -398,20 +446,45 @@ class _ChangeRequestHistoryState extends State<ChangeRequestHistory> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (final t in types)
-                    Text(
-                      [_changeTypes[t] ?? t, _newValue(t, newValue)].where((s) => s.isNotEmpty).join(': '),
-                      style: text.titleSmall,
-                    ),
-                  const SizedBox(height: 4),
-                  Text(status(r), style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                  if (statusDetail(r) case final detail?) Text(detail, style: text.bodyMedium),
+                    _labeled(context, _changeTypes[t] ?? t, _bedText(t, r, newValue), style: text.titleSmall),
+                  const SizedBox(height: 10),
+                  Builder(
+                    builder: (context) {
+                      final (color, icon) = _statusStyle(context, r);
+                      return Row(
+                        children: [
+                          Icon(icon, size: 20, color: color),
+                          const SizedBox(width: 6),
+                          Text(
+                            status(r),
+                            style: text.titleSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  if (statusDetail(r) case final detail?) ...[
+                    const SizedBox(height: 4),
+                    Text(detail, style: text.bodyMedium),
+                  ],
                   if (decisionText(r) case final decided?) ...[
                     const SizedBox(height: 4),
-                    Text(decided, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    Text(
+                      decided,
+                      style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
                   ],
-                  const SizedBox(height: 8),
-                  Text('Ngày hiệu lực mong muốn ${_date(r['requestedEffectiveDate'])}', style: text.bodySmall),
-                  if (r['reason'] is String) Text('Lý do: ${r['reason']}', style: text.bodySmall),
+                  const Divider(height: 24),
+                  _labeled(
+                    context,
+                    'Ngày hiệu lực mong muốn',
+                    _date(r['requestedEffectiveDate']),
+                    style: text.bodyMedium,
+                  ),
+                  if (r['reason'] is String) ...[
+                    const SizedBox(height: 2),
+                    _labeled(context, 'Lý do', '${r['reason']}', style: text.bodyMedium),
+                  ],
                   // Q-562: chỉ khi đã ký mới xem được phụ lục
                   if ((r['addendum'] as Map<String, dynamic>?)?['signedFileId'] is int) ...[
                     const SizedBox(height: 8),
