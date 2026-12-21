@@ -303,7 +303,10 @@ class _FollowUpFormState extends State<_FollowUpForm> {
                 for (final s in _staff.where((s) => _assigned?.contains(s.id) ?? false))
                   DropdownMenuItem<String?>(value: s.id, child: Text(s.label)),
               ],
-              onChanged: (v) => setState(() => _performerId = v),
+              // Không ai để chọn thì khóa ô, hiện sẵn "Việc chung của tầng" thay vì mở danh sách chỉ có một dòng
+              onChanged: _staff.any((s) => _assigned?.contains(s.id) ?? false)
+                  ? (v) => setState(() => _performerId = v)
+                  : null,
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
