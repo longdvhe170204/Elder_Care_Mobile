@@ -55,7 +55,7 @@ FakeBackend backendWithDayCareContract() => FakeBackend()
   ..on('POST', '/residency-change-requests', 201, {'id': 13, 'status': 'DRAFT'});
 
 Future<void> fillValid(WidgetTester tester) async {
-  await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+  await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
   await choose(tester, 'Giá trị mới', 'Nội trú ngắn ngày');
   await tester.enterText(endDateField(), '25/12/2026');
   await tester.enterText(dateField(), '25/11/2026');
@@ -113,7 +113,7 @@ void main() {
     expect(find.text('Hợp đồng HD-031'), findsOneWidget);
     // D yêu cầu 2026-12-18: bỏ dòng tóm tắt hợp đồng; giá trị hiện tại hiện dưới ô giá trị mới
     expect(find.textContaining('Hiện tại: Nội trú dài hạn, mức Thường xuyên'), findsNothing);
-    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.tap(find.text('Loại điều chỉnh'));
     await tester.pumpAndSettle();
     // Q-561: người đại diện đề nghị đổi mức chăm sóc
     expect(find.text('Mức chăm sóc'), findsOneWidget);
@@ -144,7 +144,7 @@ void main() {
   // Kiểm thử BF-08 2026-12-18: bỏ nút chọn nhanh ngày (Ngày mai, Đầu tháng sau), ngày chọn trên lịch hoặc gõ
   testWidgets('goiY_lyDo_dienVaoO_khongConNutChonNhanhNgay', (tester) async {
     await pumpScreen(tester, backendWithContract());
-    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
 
     expect(find.textContaining('Ngày mai ('), findsNothing);
     expect(find.text('Đầu tháng sau'), findsNothing);
@@ -194,7 +194,7 @@ void main() {
 
   testWidgets('FR_043_mucThuongXuyen_khongDuocChonBanTru', (tester) async {
     await pumpScreen(tester, backendWithContract());
-    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
     expect(find.textContaining('Bán trú chỉ áp dụng mức chăm sóc cơ bản'), findsOneWidget);
     await tester.tap(find.text('Giá trị mới'));
     await tester.pumpAndSettle();
@@ -205,7 +205,7 @@ void main() {
     final backend = backendWithContract(level: 'BASIC')
       ..on('POST', '/residency-change-requests', 201, {'id': 14, 'status': 'DRAFT'});
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Bán trú');
     await tester.enterText(dateField(), '25/11/2026');
     await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình đổi lịch sinh hoạt');
@@ -244,7 +244,7 @@ void main() {
     final backend = backendWithContract(level: 'BASIC')
       ..on('POST', '/residency-change-requests', 201, {'id': 15, 'status': 'DRAFT'});
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Bán trú');
     await tester.tap(find.widgetWithText(FilterChip, 'Thứ Hai'));
     await tester.pumpAndSettle();
@@ -259,7 +259,7 @@ void main() {
         {'roomTypeId': 2, 'name': 'Phòng đôi', 'current': false, 'unitPrice': 9000000, 'billingPeriod': 'MONTH'},
       ]);
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Nội trú dài hạn');
     // D 2026-12-19: gia đình chọn loại phòng mong muốn, giá theo kỳ sau khi đổi; Hành chính chọn giường
     expect(backend.calls('GET', '/residency-change-requests/room-type-options').last.url.queryParameters, {
@@ -300,7 +300,7 @@ void main() {
         {'roomTypeId': 2, 'name': 'Phòng đôi', 'current': false, 'unitPrice': 9000000, 'billingPeriod': 'MONTH'},
       ]);
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Nội trú ngắn ngày');
     await tester.enterText(endDateField(), '25/12/2026');
     await tester.enterText(dateField(), '25/11/2026');
@@ -335,7 +335,7 @@ void main() {
   testWidgets('BF08_hopDongBanTru_khongConLoaiLichDenRieng', (tester) async {
     // D 2026-12-19: gia đình không đề nghị đổi riêng lịch đến bán trú trên app
     await pumpScreen(tester, backendWithDayCareContract());
-    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.tap(find.text('Loại điều chỉnh'));
     await tester.pumpAndSettle();
     expect(find.text('Lịch đến (bán trú)'), findsNothing);
     expect(find.text('Loại lưu trú'), findsWidgets);
@@ -349,7 +349,7 @@ void main() {
       ])
       ..on('POST', '/residency-change-requests', 201, {'id': 14, 'status': 'DRAFT'});
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Loại phòng');
+    await choose(tester, 'Loại điều chỉnh', 'Loại phòng');
 
     expect(backend.calls('GET', '/residency-change-requests/room-type-options').single.url.queryParameters, {
       'contractId': '31',
@@ -370,6 +370,41 @@ void main() {
     });
   });
 
+  testWidgets('Q548_loaiPhongHetGiuongPhuHop_biAn', (tester) async {
+    // D 2026-12-21: chỉ loại phòng còn giường Trống phù hợp mới chọn được
+    final backend = backendWithContract()
+      ..on('GET', '/residency-change-requests/room-type-options', 200, [
+        {'roomTypeId': 1, 'name': 'Phòng bốn giường', 'current': true, 'hasFreeBed': true, 'billingPeriod': 'MONTH'},
+        {'roomTypeId': 2, 'name': 'Phòng đôi', 'current': false, 'hasFreeBed': false, 'billingPeriod': 'MONTH'},
+        {'roomTypeId': 3, 'name': 'Phòng đơn', 'current': false, 'hasFreeBed': true, 'billingPeriod': 'MONTH'},
+      ]);
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Loại điều chỉnh', 'Loại phòng');
+    await tester.tap(find.text('Loại phòng mong muốn'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Phòng đơn'), findsOneWidget);
+    expect(find.textContaining('Phòng đôi'), findsNothing);
+  });
+
+  testWidgets('Q548_coLichChuyenGiuongCho_giaiThichVaoOLoaiPhong', (tester) async {
+    final backend = backendWithContract()
+      ..on('GET', '/residency-change-requests/room-type-options', 200, [
+        {'roomTypeId': 1, 'name': 'Phòng bốn giường', 'current': true, 'hasFreeBed': false, 'transferPending': true},
+        {'roomTypeId': 2, 'name': 'Phòng đôi', 'current': false, 'hasFreeBed': false, 'transferPending': true},
+      ]);
+    await pumpScreen(tester, backend);
+    await choose(tester, 'Loại điều chỉnh', 'Loại phòng');
+    expect(find.text('Đang có lịch chuyển giường chờ thực hiện'), findsOneWidget);
+  });
+
+  testWidgets('BF08_hopDongBanTru_khongConLoaiDoiMucChamSoc', (tester) async {
+    // DAY_CARE_BASIC_ONLY: bán trú chỉ có mức Cơ bản
+    await pumpScreen(tester, backendWithDayCareContract());
+    await tester.tap(find.text('Loại điều chỉnh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mức chăm sóc'), findsNothing);
+  });
+
   testWidgets('Q550_themDichVu_chonDichVuKemGia_guiDongThem', (tester) async {
     final backend = backendWithContract()
       ..on('GET', '/residency-change-requests/service-options', 200, [
@@ -378,7 +413,7 @@ void main() {
       ])
       ..on('POST', '/residency-change-requests', 201, {'id': 15, 'status': 'DRAFT'});
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Thêm dịch vụ');
+    await choose(tester, 'Loại điều chỉnh', 'Thêm dịch vụ');
 
     expect(find.text('Đưa đi khám – chưa có đơn giá'), findsOneWidget);
     await tester.enterText(dateField(), '25/11/2026');
@@ -408,7 +443,7 @@ void main() {
   testWidgets('Q564_tangMuc_guiMucMongMuon', (tester) async {
     final backend = backendWithContract()..on('POST', '/residency-change-requests', 201, {'id': 15, 'status': 'DRAFT'});
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Mức chăm sóc');
+    await choose(tester, 'Loại điều chỉnh', 'Mức chăm sóc');
 
     expect(find.text('Hiện tại: Thường xuyên'), findsOneWidget);
     await choose(tester, 'Mức chăm sóc mong muốn', 'Đặc biệt');
@@ -429,21 +464,21 @@ void main() {
 
   testWidgets('haMuc_khongConDongGiaiThich', (tester) async {
     await pumpScreen(tester, backendWithContract());
-    await choose(tester, 'Nội dung thay đổi', 'Mức chăm sóc');
+    await choose(tester, 'Loại điều chỉnh', 'Mức chăm sóc');
     await choose(tester, 'Mức chăm sóc mong muốn', 'Cơ bản');
     expect(find.textContaining('Bác sĩ sẽ đánh giá lại'), findsNothing);
   });
 
   testWidgets('Q548_banTru_khongCoLoaiPhong', (tester) async {
     await pumpScreen(tester, backendWithDayCareContract());
-    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.tap(find.text('Loại điều chỉnh'));
     await tester.pumpAndSettle();
     expect(find.text('Loại phòng'), findsNothing);
   });
 
   testWidgets('BF08_hopDongNoiTru_khongCoLoaiLichDen', (tester) async {
     await pumpScreen(tester, backendWithContract());
-    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.tap(find.text('Loại điều chỉnh'));
     await tester.pumpAndSettle();
     expect(find.text('Lịch đến (bán trú)'), findsNothing);
   });
@@ -499,7 +534,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hợp đồng HD-031').last);
     await tester.pumpAndSettle();
-    await choose(tester, 'Nội dung thay đổi', 'Loại lưu trú');
+    await choose(tester, 'Loại điều chỉnh', 'Loại lưu trú');
     await choose(tester, 'Giá trị mới', 'Bán trú');
 
     // Chuyển sang hợp đồng đã là Bán trú: giá trị cũ phải xóa, Bán trú không còn trong lựa chọn
@@ -517,7 +552,7 @@ void main() {
     final backend = backendWithFixedTermContract();
     await pumpScreen(tester, backend);
     // ngày kết thúc hiện hành (đã tính gia hạn) hiện dưới ô ngày kết thúc mới, không còn dòng tóm tắt
-    await choose(tester, 'Nội dung thay đổi', 'Ngày kết thúc hợp đồng');
+    await choose(tester, 'Loại điều chỉnh', 'Ngày kết thúc hợp đồng');
     expect(find.text('Giá trị mới'), findsNothing);
     expect(find.text('Hiện tại: kết thúc 15/12/2026'), findsOneWidget);
     expect(find.textContaining('liên hệ Hành chính'), findsNothing);
@@ -541,7 +576,7 @@ void main() {
   testWidgets('BF08_thoiHan_ngayTrungHienTaiHoacTruocNgayHieuLuc_baoTaiO', (tester) async {
     final backend = backendWithFixedTermContract();
     await pumpScreen(tester, backend);
-    await choose(tester, 'Nội dung thay đổi', 'Ngày kết thúc hợp đồng');
+    await choose(tester, 'Loại điều chỉnh', 'Ngày kết thúc hợp đồng');
     final field = find.widgetWithText(TextField, 'Ngày kết thúc mới (dd/MM/yyyy)');
     await tester.enterText(dateField(), '25/11/2026');
     await tester.enterText(find.widgetWithText(TextField, 'Lý do'), 'Gia đình đổi kế hoạch');
@@ -559,7 +594,7 @@ void main() {
 
   testWidgets('BF08_hopDongKhongCoNgayKetThuc_khongCoLoaiThoiHan', (tester) async {
     await pumpScreen(tester, backendWithContract());
-    await tester.tap(find.text('Nội dung thay đổi'));
+    await tester.tap(find.text('Loại điều chỉnh'));
     await tester.pumpAndSettle();
     expect(find.text('Ngày kết thúc hợp đồng'), findsNothing);
   });

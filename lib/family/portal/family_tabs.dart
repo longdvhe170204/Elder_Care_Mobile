@@ -332,6 +332,18 @@ class _IncidentSummary extends StatelessWidget {
                 title: Text(headline, style: theme.textTheme.titleSmall),
                 subtitle: Text(detail),
               ),
+              if (incidents.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Trong 30 ngày qua: ${incidents.length} sự cố, ${done.length} đã xử lý xong'
+                      '${active.isEmpty ? '' : ', ${active.length} đang chăm sóc'}.',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
               if (facilityPhone != null && (active.isNotEmpty || hospitalized))
                 Align(
                   alignment: Alignment.centerRight,
