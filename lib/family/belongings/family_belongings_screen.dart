@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -55,26 +56,53 @@ class _FamilyBelongingsScreenState extends State<FamilyBelongingsScreen> {
   String? _error;
   String? _notice;
   final _withdrawKeys = <int, String>{};
+  late final Timer _refresh;
+  late final AppLifecycleListener _lifecycle;
+  int _request = 0;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshIfVisible);
+    _refresh = Timer.periodic(const Duration(seconds: 10), (_) => _refreshIfVisible());
     _load();
   }
 
+  @override
+  void dispose() {
+    _refresh.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _refreshIfVisible() {
+    if (!mounted || _loading || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (ModalRoute.isCurrentOf(context) == true && TickerMode.valuesOf(context).enabled) _load();
+  }
+
   Future<void> _load() async {
+    // Lần tải sau khi rút đồng ý được ưu tiên hơn phản hồi định kỳ đang chờ.
+    final request = ++_request;
+    _loading = true;
     try {
       final list = await widget.api.getList('/family-portal/residents/${widget.residentId}/belongings');
-      if (mounted) setState(() => _items = list.cast<Map<String, dynamic>>());
+      if (!mounted || request != _request) return;
+      setState(() {
+        _items = list.cast<Map<String, dynamic>>();
+        _error = null;
+      });
     } on ApiProblem catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(
         () => _error = e.status == 403
             ? 'Chỉ người đại diện và người được phép đón đang hiệu lực xem được đồ gửi.'
             : backendMessage(e),
       );
     } on Exception catch (e) {
-      if (mounted) setState(() => _error = backendMessage(e));
+      if (mounted && request == _request) setState(() => _error = backendMessage(e));
+    } finally {
+      if (request == _request) _loading = false;
     }
   }
 
