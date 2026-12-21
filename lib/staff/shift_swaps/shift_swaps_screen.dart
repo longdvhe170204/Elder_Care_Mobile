@@ -4,7 +4,6 @@ import '../../common/api/api_client.dart';
 import '../../common/api/problem_message.dart';
 import '../../common/format/date_time.dart';
 import '../../common/notifications/notification_api.dart' show newIdempotencyKey;
-import '../../common/widgets/person_picker_field.dart';
 import '../../common/widgets/status_pill.dart';
 import 'swap_labels.dart';
 
@@ -278,7 +277,10 @@ class SwapCreateSheet extends StatefulWidget {
 }
 
 class _SwapCreateSheetState extends State<SwapCreateSheet> {
-  final _recipient = TextEditingController();
+  int? _recipient;
+  List<Map<String, dynamic>>? _recipients;
+  bool _manual = false;
+  int _revision = 0;
   final _reason = TextEditingController();
   final _key = newIdempotencyKey();
   List<Map<String, dynamic>> _mine = const [];
@@ -309,22 +311,63 @@ class _SwapCreateSheetState extends State<SwapCreateSheet> {
     }
   }
 
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectShift(int? id) async {
+    setState(() {
+      _shiftX = id;
+      _recipients = null;
+      _manual = false;
+      _recipient = null;
+    });
+    await _loadOptions();
+    if (!mounted || id == null || id != _shiftX) return;
+    try {
+      final rows = await widget.api.getList('/shift-swaps/recipients?shiftXId=$id');
+      if (mounted && id == _shiftX) {
+        setState(() => _recipients = rows.cast<Map<String, dynamic>>());
+      }
+    } on Exception catch (e) {
+      if (mounted && id == _shiftX) {
+        setState(() {
+          _manual = true;
+          _message = backendMessage(e);
+        });
+      }
+    }
+  }
+
   Future<void> _loadOptions() async {
-    final recipient = int.tryParse(_recipient.text.trim());
+    final recipient = _recipient;
+    final revision = ++_revision;
+    setState(() {
+      _shiftY = null;
+      _options = const [];
+      _message = null;
+    });
     if (_kind != 'MUTUAL' || _shiftX == null || recipient == null) return;
     try {
       final rows = await widget.api.getList('/shift-swaps/recipient-shifts?shiftXId=$_shiftX&recipientId=$recipient');
-      if (mounted) setState(() => _options = rows.cast<Map<String, dynamic>>());
+      if (mounted && revision == _revision) {
+        setState(() {
+          _options = rows.cast<Map<String, dynamic>>();
+          if (_options.isEmpty) _message = 'Người nhận không có ca phù hợp để đổi hai chiều.';
+        });
+      }
     } on Exception catch (e) {
-      if (mounted) setState(() => _message = backendMessage(e));
+      if (mounted && revision == _revision) setState(() => _message = backendMessage(e));
     }
   }
 
   Future<void> _submit() async {
-    final recipient = int.tryParse(_recipient.text.trim());
+    final recipient = _recipient;
     if (_busy) return;
     if (_shiftX == null || recipient == null || _reason.text.trim().isEmpty || (_kind == 'MUTUAL' && _shiftY == null)) {
-      setState(() => _message = 'Chọn ca, nhập mã người nhận, ca của người nhận (nếu đổi hai chiều) và lý do.');
+      setState(() => _message = 'Chọn ca, người nhận, ca của người nhận (nếu đổi hai chiều) và nhập lý do.');
       return;
     }
     setState(() {
@@ -372,10 +415,10 @@ class _SwapCreateSheetState extends State<SwapCreateSheet> {
                 ButtonSegment(value: 'MUTUAL', label: Text('Đổi hai chiều')),
               ],
               selected: {_kind},
-              onSelectionChanged: (s) => setState(() {
+              onSelectionChanged: (s) {
                 _kind = s.first;
-                _shiftY = null;
-              }),
+                _loadOptions();
+              },
             ),
             DropdownButtonFormField<int>(
               key: const ValueKey('swap-shift-x'),
@@ -388,20 +431,44 @@ class _SwapCreateSheetState extends State<SwapCreateSheet> {
                     child: Text(formatDateTime(DateTime.parse(s['startsAt'] as String))),
                   ),
               ],
-              onChanged: (v) {
-                setState(() => _shiftX = v);
-                _loadOptions();
-              },
+              onChanged: _selectShift,
             ),
-            // Demo 2026-11-25: chọn người nhận theo tên; không tải được danh sách thì nhập mã như trước
-            PersonPickerField(
-              key: const ValueKey('swap-recipient'),
-              load: () => loadStaffOptions(widget.api),
-              controller: _recipient,
-              label: 'Người nhận',
-              fallbackLabel: 'Mã nhân viên người nhận',
-              onChanged: (_) => _loadOptions(),
-            ),
+            if (_manual)
+              TextField(
+                key: const ValueKey('swap-recipient'),
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Mã nhân viên người nhận'),
+                onChanged: (value) {
+                  _recipient = int.tryParse(value.trim());
+                  _loadOptions();
+                },
+              )
+            else
+              DropdownButtonFormField<int>(
+                key: const ValueKey('swap-recipient'),
+                initialValue: _recipient,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Người nhận',
+                  helperText: _recipients?.isEmpty == true ? 'Không có người nhận phù hợp với ca này.' : null,
+                ),
+                items: [
+                  for (final person in _recipients ?? const <Map<String, dynamic>>[])
+                    DropdownMenuItem(
+                      value: person['id'] as int,
+                      child: Text(
+                        person['position'] == null
+                            ? person['fullName'] as String
+                            : '${person['fullName']} (${person['position']})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) {
+                  _recipient = value;
+                  _loadOptions();
+                },
+              ),
             if (_kind == 'MUTUAL')
               DropdownButtonFormField<int>(
                 key: const ValueKey('swap-shift-y'),

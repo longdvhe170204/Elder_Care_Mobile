@@ -206,9 +206,11 @@ void main() {
     expect(find.text('Bận'), findsOneWidget);
   });
 
-  // Demo 2026-11-25: đọc được danh sách nhân viên thì chọn người nhận theo tên thay cho ô nhập mã
   testWidgets('FR_019_chonNguoiNhanTheoTen', (tester) async {
     backend.on('GET', '/staff', 200, [
+      {'id': 1, 'fullName': 'Người cùng ca'},
+    ]);
+    backend.on('GET', '/shift-swaps/recipients', 200, [
       {'id': 2, 'fullName': 'Trần Văn Nhận', 'position': 'Nhân viên chăm sóc'},
     ]);
     await open(tester, backend);
@@ -219,6 +221,7 @@ void main() {
     await tester.tap(find.textContaining('20/11/2026').last);
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Mã nhân viên người nhận'), findsNothing);
+    expect(backend.calls('GET', '/shift-swaps/recipients').single.url.queryParameters, {'shiftXId': '20'});
     await tester.tap(find.text('Người nhận'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Trần Văn Nhận (Nhân viên chăm sóc)').last);
@@ -227,5 +230,35 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
     await tester.pumpAndSettle();
     expect((jsonDecode(backend.calls('POST', '/shift-swaps').single.body) as Map)['recipientId'], 2);
+  });
+
+  testWidgets('FR_019_mutualReloadsRecipientShiftWhenChangingKindAndClearsItOnShiftChange', (tester) async {
+    backend.on('GET', '/shift-swaps/recipients', 200, [
+      {'id': 2, 'fullName': 'Người khác ca'},
+    ]);
+    backend.on('GET', '/shift-swaps/recipient-shifts', 200, [
+      {'shiftId': 33, 'startsAt': '2026-11-22T11:00:00Z'},
+    ]);
+    await open(tester, backend);
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder.last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.byKey(const ValueKey('create-request')));
+    await tap(find.byKey(const ValueKey('swap-shift-x')));
+    await tap(find.textContaining('20/11/2026'));
+    await tap(find.text('Người nhận'));
+    await tap(find.text('Người khác ca'));
+    await tap(find.text('Đổi hai chiều'));
+    await tap(find.byKey(const ValueKey('swap-shift-y')));
+    await tap(find.textContaining('22/11/2026'));
+    await tap(find.byKey(const ValueKey('swap-shift-x')));
+    await tap(find.textContaining('21/11/2026'));
+    expect(backend.calls('GET', '/shift-swaps/recipients').last.url.queryParameters['shiftXId'], '21');
+    expect(find.textContaining('22/11/2026'), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('swap-reason')), 'Việc gia đình');
+    await tap(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
+    expect(backend.calls('POST', '/shift-swaps'), isEmpty);
   });
 }
