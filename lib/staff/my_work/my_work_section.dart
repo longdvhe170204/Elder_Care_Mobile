@@ -53,6 +53,7 @@ const _stepLabels = {
   'SIGN_ADDENDUM': 'Ghi nhận phụ lục đã ký',
   'CREATE_CARE_LEVEL_CHANGE_REQUEST': 'Lập yêu cầu đổi mức chăm sóc',
   'FINALIZE_STATEMENTS': 'Chốt hoặc trả lại',
+  'FINALIZE_STATEMENT': 'Duyệt và chốt bảng',
   'DECIDE_PURCHASE_ASSISTANCE': 'Đồng ý hoặc từ chối',
   'DECIDE_PICKUP_EXCEPTION': 'Duyệt hoặc từ chối',
   'CONFIRM_BED_READY': 'Xác nhận sẵn sàng',

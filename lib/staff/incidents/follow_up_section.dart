@@ -245,6 +245,9 @@ class _FollowUpFormState extends State<_FollowUpForm> {
             DropdownButtonFormField<int>(
               initialValue: _typeId,
               isExpanded: true,
+              // Danh sách dài (hơn 15 loại): giới hạn chiều cao để không phủ gần hết màn hình, cuộn để xem thêm
+              menuMaxHeight: 280,
+              borderRadius: BorderRadius.circular(12),
               decoration: InputDecoration(
                 labelText: 'Loại công việc',
                 errorText: _submitted && _typeId == null ? 'Chọn loại công việc' : null,
@@ -284,6 +287,8 @@ class _FollowUpFormState extends State<_FollowUpForm> {
               key: ValueKey('performer-${_assigned?.join(',')}'),
               initialValue: _performerId,
               isExpanded: true,
+              menuMaxHeight: 280,
+              borderRadius: BorderRadius.circular(12),
               decoration: InputDecoration(
                 labelText: 'Người làm',
                 helperText: _assigned == null
