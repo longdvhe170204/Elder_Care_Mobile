@@ -11,6 +11,7 @@ import '../../common/widgets/header_app_bar.dart';
 import '../../common/widgets/page_body.dart';
 import '../alerts/alert_follow_up_screen.dart';
 import '../alerts/alert_labels.dart';
+import '../medication/dose_detail_screen.dart';
 import '../medication/dose_sheet.dart';
 import '../medication/medication_labels.dart';
 import '../medication/medication_round_repository.dart';
@@ -38,7 +39,8 @@ String careCommandKey() {
   return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
 }
 
-/// Mở khung ghi liều dùng chung cho checklist theo tuần và checklist đã tải.
+/// Mở liều dùng chung cho checklist theo tuần và checklist đã tải: liều ghi được thì mở khung ghi, liều đã ghi hoặc
+/// chưa ghi được thì mở màn xem lại. Trả `true` khi vừa ghi kết quả.
 Future<bool> openChecklistDose(
   BuildContext context, {
   required MedicationRoundRepository medication,
@@ -46,15 +48,20 @@ Future<bool> openChecklistDose(
   required String doseKey,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  List<Map<String, dynamic>> items;
+  final Map<String, dynamic> item;
+  final String? queuedType;
+  final bool recordable;
   try {
-    final round = await medication.load(accountId);
-    items = round.round.items.where((item) {
-      final dose = item['dose'] as Map;
-      return dose['doseKey'] == doseKey &&
-          doseRecordable(dose['status'] as String?) &&
-          !round.queued.containsKey(doseKey);
-    }).toList();
+    final load = await medication.load(accountId);
+    final inRound = load.round.items.where((i) => (i['dose'] as Map)['doseKey'] == doseKey).firstOrNull;
+    queuedType = load.queued[doseKey];
+    recordable = inRound != null && queuedType == null && doseRecordable((inRound['dose'] as Map)['status'] as String?);
+    item = inRound ?? await medication.dose(doseKey);
+  } on ApiProblem catch (problem) {
+    if (context.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(problem.detail ?? 'Không tải được liều thuốc.')));
+    }
+    return false;
   } on Exception {
     if (context.mounted) {
       messenger.showSnackBar(const SnackBar(content: Text('Không tải được liều thuốc. Kiểm tra kết nối rồi thử lại.')));
@@ -62,8 +69,12 @@ Future<bool> openChecklistDose(
     return false;
   }
   if (!context.mounted) return false;
-  if (items.isEmpty) {
-    messenger.showSnackBar(const SnackBar(content: Text('Liều này chưa ghi nhận được lúc này.')));
+  if (!recordable) {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => DoseDetailScreen(item: item, accountId: accountId, queuedType: queuedType),
+      ),
+    );
     return false;
   }
   final result = await Navigator.of(context).push<DoseSheetResult>(
@@ -73,7 +84,7 @@ Future<bool> openChecklistDose(
         body: DoseSheet(
           repository: medication,
           accountId: accountId,
-          items: items,
+          items: [item],
           newKey: medicationCommandKey,
           clock: medication.clock,
         ),

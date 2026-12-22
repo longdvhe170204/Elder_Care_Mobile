@@ -49,6 +49,9 @@ class MedicationRoundRepository {
     }
   }
 
+  /// Một liều đã ghép để xem lại, kể cả liều ngoài vòng phát thuốc của ca hiện tại.
+  Future<Map<String, dynamic>> dose(String doseKey) async => (await _compose([await gateway.dose(doseKey)])).single;
+
   Future<Map<String, String>> _queued(int accountId) async => {
     for (final record in await queue.unsynced(accountId))
       if (record.recordType == doseResultRecordType)
