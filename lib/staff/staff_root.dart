@@ -346,7 +346,7 @@ class _StaffRootState extends State<StaffRoot> {
         'Thuốc gia đình gửi',
         'Thuốc gia đình gửi',
         LucideIcons.packageOpen,
-        () => FamilyMedicationScreen(api: api),
+        () => FamilyMedicationScreen(api: api, canReceive: (_session.user?.roles ?? const {}).contains('AC-03')),
       ),
       StaffFeature.incidents => ('Sự cố', 'Danh sách sự cố', LucideIcons.siren, () => IncidentsScreen(api: api)),
       StaffFeature.alerts => ('Cảnh báo', 'Cảnh báo cần xử lý', LucideIcons.bellRing, () => AlertsScreen(api: api)),

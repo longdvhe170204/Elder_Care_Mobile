@@ -11,10 +11,11 @@ import 'medication_round_screen.dart';
 /// kèm người chứng kiến, ghi dùng hết, báo gia đình sắp hết. Lệnh trực tuyến, gửi `Idempotency-Key`. Không theo dõi số
 /// lượng còn (Q-393). Cùng chữ với màn web.
 class FamilyMedicationScreen extends StatefulWidget {
-  const FamilyMedicationScreen({super.key, required this.api, this.newKey = medicationCommandKey});
+  const FamilyMedicationScreen({super.key, required this.api, this.newKey = medicationCommandKey, this.canReceive = false});
 
   final ApiClient api;
   final String Function() newKey;
+  final bool canReceive;
 
   @override
   State<FamilyMedicationScreen> createState() => _FamilyMedicationScreenState();
@@ -180,11 +181,13 @@ class _FamilyMedicationScreenState extends State<FamilyMedicationScreen> {
           child: const Text('Đổi người cao tuổi'),
         ),
         const Spacer(),
-        FilledButton(
-          onPressed: () =>
-              _sheet((_) => _ReceiveSheet(api: widget.api, residentId: _resident!['id'] as int, newKey: widget.newKey)),
-          child: const Text('Tiếp nhận lô mới'),
-        ),
+        // Chỉ Bác sĩ tiếp nhận thuốc gia đình gửi (D yêu cầu 2026-12-22)
+        if (widget.canReceive)
+          FilledButton(
+            onPressed: () =>
+                _sheet((_) => _ReceiveSheet(api: widget.api, residentId: _resident!['id'] as int, newKey: widget.newKey)),
+            child: const Text('Tiếp nhận lô mới'),
+          ),
       ],
     ),
     if (_batches == null && _error == null) const LinearProgressIndicator(),
