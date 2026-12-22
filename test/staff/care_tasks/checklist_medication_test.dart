@@ -60,6 +60,38 @@ void main() {
     expect(find.text('Nguyễn Thị Lan'), findsWidgets);
   });
 
+  final recorded = {
+    ...dose('10-202611050800', prescriptionId: 10, status: 'ADMINISTERED', scheduled: '2026-11-05T01:00:00Z'),
+    'closedBy': 'Trần Thị Mai',
+    'result': {'administeredAt': '2026-11-05T01:07:00Z', 'note': 'Uống hết', 'measurements': <Object>[]},
+  };
+
+  Future<void> openRecorded(WidgetTester tester) async {
+    await view(tester, canRecord: true);
+    await tester.tap(find.text('Paracetamol 500 mg'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết liều thuốc'), findsOneWidget);
+    expect(find.text('Nguyễn Thị Lan'), findsOneWidget);
+    expect(find.text('Đã dùng'), findsOneWidget);
+    expect(find.textContaining('08:07'), findsOneWidget);
+    expect(find.text('Uống hết'), findsOneWidget);
+    expect(find.text('Trần Thị Mai'), findsOneWidget);
+    expect(find.text('Liều này chưa ghi nhận được lúc này.'), findsNothing);
+    expect(find.text('Lưu kết quả'), findsNothing);
+  }
+
+  testWidgets('lieuDaGhi_bamXemLaiKetQua', (tester) async {
+    round.backend.on('GET', '/medication-doses/rounds', 200, [recorded]);
+    await openRecorded(tester);
+  });
+
+  testWidgets('lieuDaGhi_ngoaiVongPhatThuoc_taiChiTiet', (tester) async {
+    round.backend.on('GET', '/medication-doses/rounds', 200, <Object>[]);
+    round.backend.on('GET', '/medication-doses/10-202611050800', 200, recorded);
+    await openRecorded(tester);
+  });
+
   testWidgets('lieuThuoc_khongQuyen_chiXem', (tester) async {
     await view(tester, canRecord: false);
     await tester.tap(find.text('Paracetamol 500 mg'));

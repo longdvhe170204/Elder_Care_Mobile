@@ -30,6 +30,9 @@ enum DoseOutcome {
 /// Các operation app nhân viên dùng cho vòng phát thuốc (api-006 tag `dose`, api-001 `GET /residents/{id}`).
 abstract interface class MedicationRoundGateway {
   Future<List<Map<String, dynamic>>> rounds();
+
+  /// Một liều theo `doseKey` kèm kết quả đã ghi (api-006 `GET /medication-doses/{doseKey}`).
+  Future<Map<String, dynamic>> dose(String doseKey);
   Future<Map<String, dynamic>> prescription(int id);
   Future<Map<String, dynamic>> medication(int id);
   Future<Map<String, dynamic>> resident(int id);
@@ -110,6 +113,12 @@ class ApiMedicationRoundGateway implements MedicationRoundGateway {
       result.add({...dose, 'previousShift': earlier, 'status': status});
     }
     return result;
+  }
+
+  @override
+  Future<Map<String, dynamic>> dose(String doseKey) async {
+    final dose = await _object('/medication-doses/$doseKey');
+    return {...dose, 'status': dose['currentStatus'] ?? dose['status']};
   }
 
   @override
