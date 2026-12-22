@@ -86,6 +86,32 @@ void main() {
     expect(find.text('Chưa có kế hoạch chăm sóc đang hiệu lực.'), findsOneWidget);
   });
 
+  testWidgets('Q571_chuaCoKeHoach_vanHienViecTheoMuc', (tester) async {
+    final backend = FakeBackend()
+      ..on('GET', '/residents/77/care-plans', 200, <dynamic>[])
+      ..on('GET', '/residents/77/care-plan-linked-schedule', 200, {
+        'medications': <dynamic>[],
+        'meals': <dynamic>[],
+        'careLevelTasks': [
+          {
+            'time': '06:30',
+            'name': 'Hỗ trợ vệ sinh buổi sáng',
+            'taskTypeId': 5,
+            'performerRole': 'CAREGIVER',
+            'importance': 'NORMAL',
+            'effectiveFrom': '2020-01-01',
+          },
+        ],
+      });
+    await show(tester, backend);
+    await tester.tap(find.text('Người kiểm thử'));
+    await tester.pumpAndSettle();
+    expect(find.text('Việc theo mức chăm sóc'), findsOneWidget);
+    expect(find.text('Hỗ trợ vệ sinh buổi sáng'), findsOneWidget);
+    expect(find.text('Mỗi ngày: 06:30 · Nhân viên chăm sóc'), findsOneWidget);
+    expect(find.text('Bác sĩ chưa lập kế hoạch riêng.'), findsOneWidget);
+  });
+
   testWidgets('khongCoQuyen_hienLyDoBackend', (tester) async {
     final backend = FakeBackend()
       ..on('GET', '/residents/77/care-plans', 403, {'status': 403, 'detail': 'Không có quyền xem kế hoạch'});

@@ -20,6 +20,9 @@ String _hm(Object? time) {
   return value.length >= 5 ? value.substring(0, 5) : value;
 }
 
+// Mốc vừa khai áp dụng từ ngày mai
+bool _upcoming(Object? from) => from is String && DateTime.parse(from).isAfter(DateTime.now());
+
 String _frequency(Map<String, dynamic> item) {
   final times = (item['times'] as List? ?? []).map(_hm).join(', ');
   return switch (item['frequencyType']) {
@@ -70,6 +73,9 @@ class _ResidentPlan extends StatefulWidget {
 
 class _ResidentPlanState extends State<_ResidentPlan> {
   Map<String, dynamic>? _plan;
+
+  // Q-571: việc riêng của mức chăm sóc, có sẵn trong kế hoạch
+  List<Map<String, dynamic>> _levelTasks = const [];
   bool _loaded = false;
   String? _error;
 
@@ -82,8 +88,10 @@ class _ResidentPlanState extends State<_ResidentPlan> {
   Future<void> _load() async {
     try {
       final plans = await widget.api.getList('/residents/${widget.residentId}/care-plans');
+      final levelTasks = await _loadLevelTasks();
       if (!mounted) return;
       setState(() {
+        _levelTasks = levelTasks;
         _plan = plans
             .map((p) => Map<String, dynamic>.from(p as Map))
             .where((p) => p['status'] == 'EFFECTIVE')
@@ -101,6 +109,43 @@ class _ResidentPlanState extends State<_ResidentPlan> {
     }
   }
 
+  // Không đọc được thì vẫn hiện kế hoạch Bác sĩ lập
+  Future<List<Map<String, dynamic>>> _loadLevelTasks() async {
+    try {
+      final linked = await widget.api.get('/residents/${widget.residentId}/care-plan-linked-schedule');
+      return [for (final t in linked?['careLevelTasks'] as List? ?? []) Map<String, dynamic>.from(t as Map)];
+    } on Exception {
+      return const [];
+    }
+  }
+
+  List<Widget> _levelTaskRows(TextTheme text) => [
+    if (_levelTasks.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Text('Việc theo mức chăm sóc', style: text.titleSmall),
+      ),
+    for (final task in _levelTasks)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(task['name'] as String? ?? '', style: text.bodyLarge),
+            Text(
+              [
+                'Mỗi ngày: ${_hm(task['time'])}',
+                _roles[task['performerRole']] ?? '${task['performerRole']}',
+                ?_importance[task['importance']],
+                if (_upcoming(task['effectiveFrom'])) 'Áp dụng từ ${formatDate(task['effectiveFrom'] as String)}',
+              ].join(' · '),
+              style: text.bodySmall,
+            ),
+          ],
+        ),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -112,7 +157,15 @@ class _ResidentPlanState extends State<_ResidentPlan> {
           : _error != null
           ? Text(_error!)
           : plan == null
-          ? const Text('Chưa có kế hoạch chăm sóc đang hiệu lực.')
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _levelTasks.isEmpty ? 'Chưa có kế hoạch chăm sóc đang hiệu lực.' : 'Bác sĩ chưa lập kế hoạch riêng.',
+                ),
+                ..._levelTaskRows(text),
+              ],
+            )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -144,6 +197,7 @@ class _ResidentPlanState extends State<_ResidentPlan> {
                     ),
                   ),
                 if ((plan['items'] as List? ?? []).isEmpty) const Text('Kế hoạch chưa có mục công việc.'),
+                ..._levelTaskRows(text),
               ],
             ),
     );
